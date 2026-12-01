@@ -196,6 +196,7 @@ export const es: Record<MessageKey, string> = {
   'result.copy': 'Guardada en la carpeta de Embedder. Cuando se abra, use Archivo > Guardar proyecto como para dejarla donde quiera.',
   'result.next': 'Para añadir más alojamientos, abra primero esta copia y después elija Cargar el proyecto de nuevo.',
   'result.open': 'Abrir en OrcaSlicer',
+  'result.openAgain': 'Abrir de nuevo',
   'result.asked': 'Se pidió a OrcaSlicer que abra la copia.',
   'result.none': 'No se pudo iniciar OrcaSlicer desde aquí. Abra el archivo de abajo con Archivo > Abrir proyecto.',
   'result.copyPath': 'Copiar ruta',

@@ -207,6 +207,7 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'result.copy': 'Zapisano w folderze Embeddera. Po jej otwarciu użyj Plik > Zapisz projekt jako, aby zachować ją w wybranym miejscu.',
   'result.next': 'Aby dodać więcej kieszeni, najpierw otwórz tę kopię, a potem wybierz Wczytaj projekt ponownie.',
   'result.open': 'Otwórz w OrcaSlicer',
+  'result.openAgain': 'Otwórz ponownie',
   'result.asked': 'Poproszono OrcaSlicer o otwarcie kopii.',
   'result.none': 'Nie można stąd uruchomić OrcaSlicer. Otwórz poniższy plik przez Plik > Otwórz projekt.',
   'result.copyPath': 'Kopiuj ścieżkę',

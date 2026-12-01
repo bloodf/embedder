@@ -197,6 +197,7 @@ export const zhCN: Record<MessageKey, string> = {
   'result.copy': '已保存在 Embedder 的文件夹中。打开后，请使用“文件 > 项目另存为”将其保存到你想要的位置。',
   'result.next': '要添加更多凹槽，请先打开此副本，然后选择“重新加载项目”。',
   'result.open': '在 OrcaSlicer 中打开',
+  'result.openAgain': '再次打开',
   'result.asked': '已请求 OrcaSlicer 打开副本。',
   'result.none': '无法从这里启动 OrcaSlicer。请使用“文件 > 打开项目”打开下面的文件。',
   'result.copyPath': '复制路径',
