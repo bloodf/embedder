@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-01
+
+### Changed
+- Shared Orca UI foundation 5.14.2. Once OrcaSlicer was asked to open the new copy, the button reads **Open again** and is no longer the main action, and the line under it is said as a state: waiting for OrcaSlicer, or a warning when OrcaSlicer could not be started.
+
+### Fixed
+- The page tests are reliable with parallel workers. Chrome slowed down the timers and animation frames of every tab but the newest (a 10 ms timer took about 400 ms), the software-WebGL scenarios competed for the CPU, and a drag waited for the page to settle between its steps; under load, a drag could take longer than the page's own 1.5 s plan timeout and send a second plan. Tabs now run in real time, the 3D scenarios run in one lane of their own, and the steps of a drag or a held key follow each other without waiting.
+
 ## [0.11.1] - 2026-11-28
 
 ### Fixed

@@ -196,6 +196,7 @@ export const de: Record<MessageKey, string> = {
   'result.copy': 'Im Ordner von Embedder gespeichert. Speichern Sie sie nach dem Öffnen mit Datei > Projekt speichern als, wo Sie möchten.',
   'result.next': 'Um weitere Taschen hinzuzufügen, öffnen Sie zuerst diese Kopie und wählen Sie dann Projekt erneut laden.',
   'result.open': 'In OrcaSlicer öffnen',
+  'result.openAgain': 'Erneut öffnen',
   'result.asked': 'OrcaSlicer wurde gebeten, die Kopie zu öffnen.',
   'result.none': 'OrcaSlicer konnte von hier aus nicht gestartet werden. Öffnen Sie die Datei unten mit Datei > Projekt öffnen.',
   'result.copyPath': 'Pfad kopieren',

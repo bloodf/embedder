@@ -21,7 +21,9 @@ const said = computed(() => {
 type PauseItem = NonNullable<typeof s.result>['pauses'][number]['items'][number];
 /** "2 pcs Ø6 × 3 mm disc (N up)": what goes in at a pause, in the page's words (the G-code comment is English). */
 const itemText = (i: PauseItem) => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') });
-const labels = computed(() => ({ heading: t('result.heading'), open: t('result.open'), copyPath: t('result.copyPath'), copied: t('common.copied'), path: t('result.pathLabel') }));
+// Once OrcaSlicer was asked to open the copy, Open is the second try, not the step still to do (`asked`).
+const asked = computed(() => s.opened === 'asked');
+const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.value ? 'result.openAgain' : 'result.open'), copyPath: t('result.copyPath'), copied: t('common.copied'), path: t('result.pathLabel') }));
 </script>
 
 <!-- After Apply the job is over: the new copy is the project now, so the page offers to open it and asks for
@@ -39,7 +41,8 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t('result.o
     </Message>
 
     <OuiSavedCopy :title="name" :meta="t('result.meta', { time: fmt.time(s.applies / 1000) })" :file="s.result.name" :path="s.result.path" :labels="labels"
-                  :failed="s.opened === 'none'" :status="s.opened ? t(s.opened === 'asked' ? 'result.asked' : 'result.none') : undefined" :opening="tracker.isBusy('open')" @open="openResult">
+                  :failed="s.opened === 'none'" :status="s.opened ? t(asked ? 'result.asked' : 'result.none') : undefined"
+                  :status-state="s.opened ? (asked ? 'pending' : 'warn') : undefined" :asked="asked" :opening="tracker.isBusy('open')" @open="openResult">
       <template #actions>
         <Button :label="t('load.again')" severity="secondary" :disabled="!!s.loading" data-test="result-reload" @click="loadProject"><template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
       </template>

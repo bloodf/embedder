@@ -27,9 +27,11 @@ const delay = ms => new Promise(r => setTimeout(r, ms));
 /** `gpu`: software WebGL (SwiftShader) instead of --disable-gpu, for the screenshots in shots.mjs. */
 export async function launch({ gpu = false } = {}) {
   const profile = await mkdtemp(join(tmpdir(), 'orca-page-test-'));
+  // The scenarios share one browser, one tab each. Chrome treats every tab but the newest as in the background and
+  // throttles its timers and animation frames (setTimeout(10) took ~400 ms): turn that off, so each tab runs in real time.
   const graphics = gpu ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--disable-gpu'];
   const proc = spawn(findChrome(), ['--headless=new', '--disable-extensions', '--disable-component-extensions-with-background-pages', '--use-mock-keychain', '--password-store=basic', ...graphics,
-    '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
+    '--disable-background-networking', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
     '--allow-file-access-from-files', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let log = '';
   proc.stderr.on('data', c => { log += c; });
@@ -178,11 +180,12 @@ const dialogEl = () => document.querySelector('.p-dialog');
 const dialogOpen = () => !!dialogEl();
 async function click(el) { assert(el, 'element to click'); el.click(); await settle(); }
 let __n = 0;
-async function cdp(req) { const id = 'r' + (++__n); __cdp(JSON.stringify({ ...req, id })); await until(() => __t.acks.has(id), 'cdp ' + req.op); await settle(); }
+// quiet: do not wait for the page to settle afterwards (the steps of one gesture, settled once at its end)
+async function cdp(req, quiet) { const id = 'r' + (++__n); __cdp(JSON.stringify({ ...req, id })); await until(() => __t.acks.has(id), 'cdp ' + req.op); if (!quiet) await settle(); }
 async function type(el, value) { assert(el, 'element to type into'); el.focus(); if (el.select) el.select(); await cdp({ op: 'key', key: 'Backspace' }); if (value !== '') await cdp({ op: 'type', text: value }); }
-const press = (key, shift) => cdp({ op: 'key', key, shift: !!shift });
+const press = (key, shift, quiet) => cdp({ op: 'key', key, shift: !!shift }, quiet);
 /** One real mouse event at a point of the window: 'mousePressed', 'mouseMoved' (held: with the button down), 'mouseReleased'. */
-const pointer = (type, x, y, held) => cdp({ op: 'mouse', type, x, y, held: !!held });
+const pointer = (type, x, y, held, quiet) => cdp({ op: 'mouse', type, x, y, held: !!held }, quiet);
 async function mouse(el) { assert(el, 'element for a real click'); el.scrollIntoView({ block: 'center' }); await settle(); const r = el.getBoundingClientRect(); await cdp({ op: 'clickAt', x: r.left + r.width / 2, y: r.top + r.height / 2 }); }
 async function answer(which) { await until(dialogOpen, 'dialog'); const el = dialogEl(); await click(q('[data-dlg="' + which + '"]', el)); await until(() => dialogEl() !== el, 'dialog closed'); }
 const yes = () => answer('confirm');
