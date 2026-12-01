@@ -17,6 +17,8 @@ on:
 permissions:
   id-token: write
   contents: write # gh release upload (the wheel and SHA256SUMS)
+  attestations: write # build provenance for the wheel
+  artifact-metadata: write
 
 env:
   TAG: ${{ github.event.release.tag_name }}
@@ -79,6 +81,11 @@ jobs:
           unzip -p dist/embedder_any.whl "embedder-$VERSION.dist-info/METADATA" | grep -Fx "Version: $VERSION"
           unzip -p dist/embedder_any.whl embedder/__init__.py | grep -F "VERSION = '$VERSION'"
           cat dist/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      # Users check a downloaded wheel with: gh attestation verify embedder_any.whl -R bloodf/embedder
+      - name: Attest the wheel's build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/embedder_any.whl
       - name: Changelog section for this version
         run: |
           release_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
