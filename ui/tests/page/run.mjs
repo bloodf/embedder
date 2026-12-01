@@ -157,11 +157,13 @@ async function place3d(s, extra) {
   await answerPlans(args => planAt(args, extra));
   return m;
 }
-/** Press on one spot and move to another in a few steps, the button still down. */
+/** Press on one spot and move to another in a few steps, the button still down. The steps follow each other like a
+ *  hand's, without waiting for frames between them: under load, frames slow down and a drag that took longer than the
+ *  page's PLAN_WAIT_MS would rightly send a second plan. */
 async function dragTo(from, to) {
   const a = spot(from), b = spot(to);
   await pointer('mousePressed', a.x, a.y);
-  for (let k = 1; k <= 4; k++) await pointer('mouseMoved', a.x + ((b.x - a.x) * k) / 4, a.y + ((b.y - a.y) * k) / 4, true);
+  for (let k = 1; k <= 4; k++) await pointer('mouseMoved', a.x + ((b.x - a.x) * k) / 4, a.y + ((b.y - a.y) * k) / 4, true, k < 4);
 }
 const drop = s => pointer('mouseReleased', spot(s).x, spot(s).y);
 `;
@@ -660,6 +662,8 @@ test('apply writes a copy with the staged and removed pockets; open asks OrcaSli
   eq(last('cmd', 'project.open').args, {path}, 'open arguments');
   await reply(last('cmd', 'project.open'), {open: 'asked'});
   assert(text(q('.oui-saved-status')).includes('asked to open') && !byTest('saved-path'), 'opened: ' + text(q('.oui-saved-status')));
+  eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'pending', 'asked, not known to be open: the line is a state');
+  assert(text(byTest('saved-open')) === 'Open again' && byTest('saved-open').classList.contains('p-button-secondary'), 'asked: Open is the second try, no longer the main action');
   eq([text(byTest('result-reload')), text(byTest('reload'))], ['Load project again', 'Load project again'], 'the way on is on the card, named as in the bar');
   await click(byTest('result-reload'));
   await until(() => cmds('project.load').length === 2, 'loads again');
@@ -687,6 +691,8 @@ test('when OrcaSlicer cannot be asked to open the copy, the result says where th
   await until(() => last('cmd', 'project.open'), 'open sent');
   await reply(last('cmd', 'project.open'), {open: 'none'});
   assert(text(q('.oui-saved-status')).includes('could not be started'), 'said: ' + text(q('.oui-saved-status')));
+  eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'warn', 'said as a warning');
+  assert(text(byTest('saved-open')) === 'Open in OrcaSlicer' && !byTest('saved-open').classList.contains('p-button-secondary'), 'not opened: Open is still the step to do');
   eq(text(byTest('saved-path')), path, 'now the path is shown');
   eq(text(byTest('saved-copy')), 'Copy path', 'with a button to copy it');
 `);
@@ -1310,7 +1316,7 @@ test('arrow keys step the pocket in hand along its face, R turns it, Delete remo
   assert(Math.abs(dist(step.args.point, from) - 5) < 1e-3, 'Shift: 5 mm: ' + step.args.point);
   const start = step.args.point, base = cmds('pocket.plan').length;
   await sleep(150);   // past the pause between two plans, so the first press is planned at once
-  await press('ArrowRight'); await press('ArrowRight'); await press('ArrowRight');
+  await press('ArrowRight', false, true); await press('ArrowRight', false, true); await press('ArrowRight');   // a held key: no waiting between repeats
   await sleep(300);
   eq(cmds('pocket.plan').length, base + 1, 'one plan is out while the key repeats');
   await answerPlans(planAt);
@@ -1565,8 +1571,13 @@ test('in one column the view stays put under the pointer while the plan above it
 `, { gl: true, width: 480 });
 
 // ------------------------------------------------------------------ runner
+// The 3D scenarios render with software WebGL, which takes a whole core per page: run side by side they slow each
+// other's frames past the page's own timings (a drag holds its next plan back for PLAN_WAIT_MS), so they get one
+// lane of their own, next to the WORKERS lanes of the rest.
 const workers = Number(process.env.WORKERS ?? 4);
 if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('WORKERS must be a positive integer');
+const glWorkers = Number(process.env.GL_WORKERS ?? 1);
+if (!Number.isSafeInteger(glWorkers) || glWorkers < 1) throw new Error('GL_WORKERS must be a positive integer');
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
 const page = await builtPage();
@@ -1576,9 +1587,10 @@ const glBrowser = chosen.some(s => s.gl) ? await launch({ gpu: true }) : null;
 let failed = 0;
 const results = [];
 try {
-  await Promise.all(Array.from({ length: Math.min(workers, chosen.length) }, async (_, worker) => {
-    for (let k = worker; k < chosen.length; k += workers) {
-      const sc = chosen[k];
+  const lanes = (list, n) => Array.from({ length: Math.min(n, list.length) }, (_, w) => list.filter((_, i) => i % n === w));
+  const indexed = chosen.map((sc, k) => ({ sc, k }));
+  await Promise.all([...lanes(indexed.filter(x => !x.sc.gl), workers), ...lanes(indexed.filter(x => x.sc.gl), glWorkers)].map(async lane => {
+    for (const { sc, k } of lane) {
       const boot = { version: 'test', lang: sc.lang ?? 'en', pref: sc.pref ?? 'auto' };
       const file = join(dir, `p${k}.html`);
       await writeFile(file, preparePage(page, boot));
