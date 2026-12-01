@@ -65,6 +65,7 @@ GitHub": `on: release: types: [published]`, `id-token: write`, audience `orcaclo
   published. Rebuilding the wheel on one machine is byte-identical (the build uses fixed zip timestamps and the
   committed page). The same commit built on another OS should match, since the wheel reads only committed files; a
   difference is something to explain.
+- `gh attestation verify embedder_any.whl -R bloodf/embedder` passes for the downloaded release wheel.
 - The hub page lists the new version and changelog.
 
 ## Local gates
