@@ -6,8 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-01
+
 ### Added
 - **Verifiable release wheels.** Each release wheel now carries a GitHub build provenance attestation, so you can check that a downloaded `embedder_any.whl` was built by this repository's release workflow: `gh attestation verify embedder_any.whl -R bloodf/embedder`.
+
+### Changed
+- Vue plugin for Vite 6.1.0 (build dependency update; no visible change on this page).
 
 ## [0.11.3] - 2026-12-01
 
