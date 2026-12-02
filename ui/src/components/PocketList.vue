@@ -2,8 +2,7 @@
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
-import Message from 'primevue/message';
-import { OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
@@ -35,7 +34,9 @@ function where(p: Staged): string {
 // rows (naming the objects when the plate has several), and the rows it covers only carry a mark.
 const holds = computed(() => sharedWarnings(s.staged).map(w => {
   const text = tMaybe(`warn.${w.code}`, w.code);
-  return { code: w.code, text: several.value ? t('list.forObjects', { names: listOf(w.objects.map(objectName)), text }) : text };
+  const [first, rest] = splitLead(text);   // the bold lead is the warning's first sentence, after the objects it is for
+  const lead = several.value ? t('list.forObjects', { names: listOf(w.objects.map(objectName)), text: first }) : first;
+  return { code: w.code, lead, rest };
 }));
 const held = (p: Staged) => (p.plan.warnings ?? []).filter(w => HOLD_WARNINGS.includes(w));
 const heldTitle = (p: Staged) => held(p).map(w => tMaybe(`warn.${w}`, w)).join(' ');
@@ -60,9 +61,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
     <OuiEmpty v-if="!s.staged.length" compact :icon="layers" tone="lime" :title="empty[0]" :text="empty[1]" data-test="staged-empty" />
     <template v-else>
       <div v-if="holds.length" class="em-holds" data-test="hold-warnings">
-        <Message v-for="w in holds" :key="w.code" severity="warn" size="small" data-test="hold-warning">
-          <template #icon><OuiIcon :icon="warning" :size="14" /></template>{{ w.text }}
-        </Message>
+        <OuiBanner v-for="w in holds" :key="w.code" tone="warn" :title="w.lead" data-test="hold-warning"><template v-if="w.rest">{{ w.rest }}</template></OuiBanner>
       </div>
       <ul class="oui-list em-staged" data-test="staged">
         <!-- The row is a toggle: pressed, the pocket is in hand (the form changes it, the 3D view moves it). -->

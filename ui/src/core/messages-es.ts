@@ -9,7 +9,6 @@ export const es: Record<MessageKey, string> = {
   'nav.embed': 'Incrustar',
   'nav.settings': 'Ajustes',
   'state.loading': 'Cargando',
-  'state.applied': 'Copia guardada',
   'state.error': 'No está listo',
   'hello.failed': 'Embedder no pudo iniciarse.',
   'hello.hint': 'Reinicie OrcaSlicer. Si sigue ocurriendo, los detalles técnicos ayudan a informar del problema.',

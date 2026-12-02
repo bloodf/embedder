@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Message from 'primevue/message';
-import { OuiIcon } from '@orca-plugins/ui-foundation/src/components';
-import { info, layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
+import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
+import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
+import { splitLead } from '../app/logic';
 import { locale, t, tMaybe, fmt, insertLabel } from '../core/i18n';
 
 const mm = (v: number | null | undefined) => (v == null ? '—' : fmt.number(v, 2));
@@ -18,6 +18,9 @@ const fit = computed(() => {
     : shape === 'square' ? t('fit.square', { d: x }) : t('fit.rectangle', { x, y });
   return t('fit.deep', { fit: across, h });
 });
+/** Warnings and the note as banners: the first sentence is the bold lead, the rest the text after it. */
+const warnings = computed(() => (s.plan?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
+const note = computed(() => splitLead(s.note));
 const planned = computed(() => !!s.hit && !!s.plan && !s.plan.blocked);
 /** "· top · embedded" after the insert: on which face, how. */
 const how = computed(() => {
@@ -45,9 +48,7 @@ const at = computed(() => {
       <p v-else-if="s.plan?.blocked" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
         {{ t('plan.blocked', { reason: tMaybe(`block.${s.plan.blocked.code}`, s.plan.blocked.detail || s.plan.blocked.code) }) }}</p>
       <template v-else-if="s.plan">
-        <Message v-for="w in s.plan.warnings ?? []" :key="w" severity="warn" size="small" data-test="plan-warning">
-          <template #icon><OuiIcon :icon="warning" :size="14" /></template>{{ tMaybe(`warn.${w}`, w) }}
-        </Message>
+        <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="plan-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
         <dl class="em-facts oui-num">
           <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label) }}</span>{{ how }}</dd>
           <template v-if="s.plan.mode === 'embedded'">
@@ -59,13 +60,10 @@ const at = computed(() => {
       <p v-else class="em-note">{{ t('plan.working') }}</p>
       <!-- Said here, in the live region next to the plan, and not as a banner above the page: that would push the 3D
            view down under the pointer. -->
-      <Message v-if="s.note" severity="info" size="small" data-test="plan-note">
-        <template #icon><OuiIcon :icon="info" :size="14" /></template>{{ s.note }}
-      </Message>
+      <OuiBanner v-if="s.note" tone="info" :title="note[0]" data-test="plan-note"><template v-if="note[1]">{{ note[1] }}</template></OuiBanner>
     </div>
     <p v-if="planned" class="oui-sr" data-test="plan-at-live" :aria-live="s.dragging ? 'off' : 'polite'">{{ t('plan.at') }}: {{ at }}</p>
-    <details v-if="planned && s.plan" class="em-plan-more" data-test="plan-more">
-      <summary>{{ t('plan.more') }}</summary>
+    <OuiDisclosure v-if="planned && s.plan" class="em-plan-more" :title="t('plan.more')" data-test="plan-more">
       <dl class="em-facts oui-num">
         <dt>{{ t('plan.at') }}</dt><dd data-test="plan-at">{{ at }}</dd>
         <dt>{{ t('plan.size') }}</dt><dd data-test="plan-size">{{ fit }}</dd>
@@ -73,7 +71,7 @@ const at = computed(() => {
         <template v-if="outer"><dt>{{ t('plan.outer') }}</dt><dd data-test="plan-outer">{{ outer }} mm</dd></template>
         <template v-if="s.plan.mode === 'embedded'"><dt>{{ t('plan.cavity') }}</dt><dd>{{ t('plan.cavityRange', { floor: mm(s.plan.floor), top: mm(s.plan.top) }) }}</dd></template>
       </dl>
-    </details>
+    </OuiDisclosure>
   </section>
 </template>
 
@@ -87,7 +85,4 @@ const at = computed(() => {
 .em-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--oui-s4); }
 .em-facts dt { display: inline-flex; align-items: center; gap: var(--oui-s1); color: var(--oui-muted); }
 .em-facts dd { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
-.em-plan-more > summary { width: fit-content; padding: 2px var(--oui-s1); border-radius: var(--oui-radius-sm); color: var(--oui-muted); font-size: var(--oui-text-sm); font-weight: 600; cursor: pointer; }
-.em-plan-more > summary:hover { color: var(--oui-text); }
-.em-plan-more > .em-facts { padding: var(--oui-s2) var(--oui-s4) var(--oui-s1); }
 </style>

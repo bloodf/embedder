@@ -2661,7 +2661,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-en.png in the panel at 846,96,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1218837,
+      "bytes": 1198616,
       "date": "2026-11-16"
     },
     {
@@ -2670,7 +2670,7 @@
       "operation": "crop to 1:1, scale to 900x900, panel-main-dark-en.png in the panel at 490,292,865,667",
       "width": 900,
       "height": 900,
-      "bytes": 800613,
+      "bytes": 793489,
       "date": "2026-11-16"
     },
     {
@@ -2679,7 +2679,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-placement-dark-en.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1252476,
+      "bytes": 1230007,
       "date": "2026-11-16"
     },
     {
@@ -2688,7 +2688,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-magnets-dark-en.png in the panel at 847,96,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1278849,
+      "bytes": 1261187,
       "date": "2026-11-16"
     },
     {
@@ -2697,7 +2697,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-nfc-dark-en.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1247420,
+      "bytes": 1225811,
       "date": "2026-11-16"
     },
     {
@@ -2706,7 +2706,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-pause-dark-en.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1293755,
+      "bytes": 1287811,
       "date": "2026-11-16"
     },
     {
@@ -2715,7 +2715,7 @@
       "operation": "crop to 2:1, scale to 1280x640, panel-main-dark-en.png in the panel at 723,60,1209,545",
       "width": 1280,
       "height": 640,
-      "bytes": 749880,
+      "bytes": 739110,
       "date": "2026-11-16"
     },
     {
@@ -2724,7 +2724,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-en.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1315545,
+      "bytes": 1296356,
       "date": "2026-11-16"
     },
     {
@@ -2733,7 +2733,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-light-en.png in the panel at 845,95,1530,755",
       "width": 1600,
       "height": 900,
-      "bytes": 1251184,
+      "bytes": 1231458,
       "date": "2026-11-16"
     },
     {
@@ -2742,7 +2742,7 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 236589,
+      "bytes": 225745,
       "date": "2026-11-16"
     },
     {
@@ -2751,7 +2751,7 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 211837,
+      "bytes": 200066,
       "date": "2026-11-16"
     },
     {
@@ -2760,7 +2760,7 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 102253,
+      "bytes": 81208,
       "date": "2026-11-16"
     },
     {
@@ -2769,7 +2769,7 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 97864,
+      "bytes": 77002,
       "date": "2026-11-16"
     },
     {
@@ -2778,7 +2778,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-placement-dark-pt-BR.png in the panel at 846,95,1527,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1270823,
+      "bytes": 1242824,
       "date": "2026-11-16"
     },
     {
@@ -2787,7 +2787,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-magnets-dark-pt-BR.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1247893,
+      "bytes": 1223069,
       "date": "2026-11-16"
     },
     {
@@ -2796,7 +2796,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-nfc-dark-pt-BR.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1272684,
+      "bytes": 1246836,
       "date": "2026-11-16"
     },
     {
@@ -2805,7 +2805,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-pause-dark-pt-BR.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1229810,
+      "bytes": 1222178,
       "date": "2026-11-16"
     },
     {
@@ -2814,7 +2814,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-pt-BR.png in the panel at 846,95,1527,754",
       "width": 1600,
       "height": 900,
-      "bytes": 1265485,
+      "bytes": 1240482,
       "date": "2026-11-16"
     },
     {
@@ -2823,7 +2823,7 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-light-pt-BR.png in the panel at 846,95,1527,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1239467,
+      "bytes": 1214024,
       "date": "2026-11-16"
     },
     {
@@ -2832,7 +2832,7 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 263841,
+      "bytes": 246192,
       "date": "2026-11-16"
     },
     {
@@ -2841,7 +2841,7 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 238026,
+      "bytes": 220510,
       "date": "2026-11-16"
     },
     {
@@ -2850,7 +2850,7 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 112223,
+      "bytes": 94213,
       "date": "2026-11-16"
     },
     {
@@ -2859,7 +2859,7 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 107983,
+      "bytes": 88872,
       "date": "2026-11-16"
     }
   ],

@@ -6,6 +6,7 @@ import InputNumber from 'primevue/inputnumber';
 import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiListRow, OuiSettings, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files, insert, refresh, rfid, ruler, settings as cog, tag, trash } from '@orca-plugins/ui-foundation/src/icons';
 import { s, saveSettings, deletePreset, tracker } from '../app/store';
+import { splitLead } from '../app/logic';
 import { replanStaged } from '../app/project';
 import { ask } from '../core/dialog';
 import { t, tn, langPref, setLangPref, autoLocale, fmt, locale, sizeLabel } from '../core/i18n';
@@ -25,6 +26,7 @@ const knobs: { key: Knob; max: number }[] = [
 const form = reactive<{ xy_clearance: number | null; z_clearance: number | null; cover_magnet: number | null; cover_nfc: number | null; magnet_grade: MagnetGrade; fridge_surface: FridgeSurface }>({
   xy_clearance: null, z_clearance: null, cover_magnet: null, cover_nfc: null, magnet_grade: 'N35', fridge_surface: 'steel' });
 const gradeOptions = computed(() => (['N35', 'N42', 'N52', 'ferrite'] as MagnetGrade[]).map(value => ({ value, label: t(`grade.${value}`) })));
+const presetsEmpty = computed(() => splitLead(t('settings.presetsEmpty')));
 const surfaceOptions = computed(() => (['steel', 'stainless', 'board'] as FridgeSurface[]).map(value => ({ value, label: t(`surface.${value}`) })));
 function reset() {
   const v = s.settings;
@@ -125,7 +127,7 @@ async function remove(p: Preset) {
 
       <OuiFormSection id="set-presets" :icon="tag" :title="t('settings.presets')">
         <template v-if="s.user.length" #status><span class="oui-chip oui-num">{{ s.user.length }}</span></template>
-        <OuiEmpty v-if="!s.user.length" compact :icon="tag" :title="t('settings.presetsEmpty')" data-test="presets-empty" />
+        <OuiEmpty v-if="!s.user.length" compact :icon="tag" :title="presetsEmpty[0]" :text="presetsEmpty[1]" data-test="presets-empty" />
         <ul v-else class="oui-list" data-test="user-presets">
           <OuiListRow v-for="p in s.user" :key="p.id">
             <span class="em-kind em-kind-lg" :data-kind="p.kind"><OuiIcon :icon="p.kind === 'nfc' ? rfid : insert" :size="16" /></span>
