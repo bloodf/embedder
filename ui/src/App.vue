@@ -53,7 +53,7 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
     <div v-show="s.tab === 'settings'" id="em-view-settings" class="em-view" role="tabpanel" aria-labelledby="oui-tab-settings"><SettingsView /></div>
   </main>
   <ConfirmDialog />
-  <OuiToastHost :close-label="t('common.close')" :label="t('msg.region')" />
+  <OuiToastHost :label="t('msg.region')" />
 </template>
 
 <style>

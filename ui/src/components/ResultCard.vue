@@ -31,7 +31,7 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.val
      Load project again before any more pockets (a second Apply on the old copy would drop the first one's). -->
 <template>
   <section v-if="s.result" class="em-result" data-test="result" :aria-label="t('result.title')">
-    <OuiBanner tone="success" :title="t('result.title')" data-test="result-banner" dismissible :dismiss-key="'result:' + s.applies + ':' + s.result.path" :close-label="t('common.close')"><span>{{ said }}</span></OuiBanner>
+    <OuiBanner tone="success" :title="t('result.title')" data-test="result-banner" dismissible :dismiss-key="'result:' + s.applies + ':' + s.result.path"><span>{{ said }}</span></OuiBanner>
 
     <!-- What to do at the printer is the main line: where the print stops and what goes in. -->
     <div v-if="s.result.pauses.length" class="oui-hero em-result-pauses" data-test="result-pauses">

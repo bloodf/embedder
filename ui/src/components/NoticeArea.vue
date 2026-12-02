@@ -34,7 +34,7 @@ watchEffect(() => { for (const p of tracker.pending.values()) if (p.key !== 'loa
     </div>
     <div role="status" aria-live="polite" class="em-stack">
       <OuiBanner v-for="[k, p] in waiting" :key="'p-' + k + ':' + p.startedAt" :show="tracker.pending.get(k) === p" :delay="SLOW_MS" tone="neutral" role="none" :icon="hourglass" :title="t('msg.waiting', { action: p.label })"
-        data-test="waiting" dismissible :dismiss-key="'waiting:' + p.key + ':' + p.startedAt" :close-label="t('common.close')" />
+        data-test="waiting" dismissible :dismiss-key="'waiting:' + p.key + ':' + p.startedAt" />
     </div>
   </section>
 </template>

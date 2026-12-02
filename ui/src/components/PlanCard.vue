@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { OuiBanner, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
+import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
 import { splitLead } from '../app/logic';
@@ -63,8 +63,7 @@ const at = computed(() => {
       <OuiBanner v-if="s.note" tone="info" :title="note[0]" data-test="plan-note"><template v-if="note[1]">{{ note[1] }}</template></OuiBanner>
     </div>
     <p v-if="planned" class="oui-sr" data-test="plan-at-live" :aria-live="s.dragging ? 'off' : 'polite'">{{ t('plan.at') }}: {{ at }}</p>
-    <details v-if="planned && s.plan" class="em-plan-more" data-test="plan-more">
-      <summary>{{ t('plan.more') }}</summary>
+    <OuiDisclosure v-if="planned && s.plan" class="em-plan-more" :title="t('plan.more')" data-test="plan-more">
       <dl class="em-facts oui-num">
         <dt>{{ t('plan.at') }}</dt><dd data-test="plan-at">{{ at }}</dd>
         <dt>{{ t('plan.size') }}</dt><dd data-test="plan-size">{{ fit }}</dd>
@@ -72,7 +71,7 @@ const at = computed(() => {
         <template v-if="outer"><dt>{{ t('plan.outer') }}</dt><dd data-test="plan-outer">{{ outer }} mm</dd></template>
         <template v-if="s.plan.mode === 'embedded'"><dt>{{ t('plan.cavity') }}</dt><dd>{{ t('plan.cavityRange', { floor: mm(s.plan.floor), top: mm(s.plan.top) }) }}</dd></template>
       </dl>
-    </details>
+    </OuiDisclosure>
   </section>
 </template>
 
@@ -86,7 +85,4 @@ const at = computed(() => {
 .em-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--oui-s4); }
 .em-facts dt { display: inline-flex; align-items: center; gap: var(--oui-s1); color: var(--oui-muted); }
 .em-facts dd { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
-.em-plan-more > summary { width: fit-content; padding: 2px var(--oui-s1); border-radius: var(--oui-radius-sm); color: var(--oui-muted); font-size: var(--oui-text-sm); font-weight: 600; cursor: pointer; }
-.em-plan-more > summary:hover { color: var(--oui-text); }
-.em-plan-more > .em-facts { padding: var(--oui-s2) var(--oui-s4) var(--oui-s1); }
 </style>
