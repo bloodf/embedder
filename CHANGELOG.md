@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-02
+
 ### Changed
 - Shared Orca UI foundation 5.17.1 (no other visible change on this page).
 
