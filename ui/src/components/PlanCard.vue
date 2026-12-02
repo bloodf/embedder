@@ -76,9 +76,11 @@ const at = computed(() => {
 </template>
 
 <style>
-/* In the form's footer: as wide as the footer, and never taller than a share of the window (several warnings scroll
-   inside it), so the button under it stays on screen. */
-.em-plan { flex: 1 1 100%; display: grid; gap: var(--oui-s2); min-width: 0; max-height: 46vh; overflow-y: auto; }
+/* In the form's footer: as wide as the footer. Beside the 3D view (the panels are one screen and the page does not
+   scroll) it is never taller than a share of the window (several warnings scroll inside it), so the button under it
+   stays on screen. In one column the page scrolls, so the plan grows with it: a capped plan was a scroll in a scroll. */
+.em-plan { flex: 1 1 100%; display: grid; gap: var(--oui-s2); min-width: 0; }
+@container oui-page (min-width: 860px) { .em-plan { max-height: 46vh; overflow-y: auto; } }
 .em-plan-block { gap: var(--oui-s2); padding: var(--oui-s3) var(--oui-s4); }
 .em-plan-block:not([data-tone]) { box-shadow: inset 0 0 0 1px var(--oui-border); }
 .em-plan-block > .em-note > .oui-icon { color: var(--oui-muted); }

@@ -77,7 +77,7 @@ const working = computed(() => !!s.project && !s.loading && !s.result && s.proje
    the window, this block takes what the bar and the banners above leave (it is stretched by the page's grid, no
    height is worked out here), and each panel scrolls inside itself and keeps its footer, so the pocket in hand, Add
    pocket and Apply are always in sight. Two columns: the form beside the 3D view with the list under the view. Three
-   columns when there is room. A short window keeps a workable height and the page scrolls. */
+   columns when there is room. A short window (640 px or less) lets the panels grow and the page scrolls. */
 .em-grid { display: grid; gap: var(--oui-s3); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .em-stage-panel { height: 440px; }
 @container oui-page (min-width: 860px) {
@@ -94,5 +94,15 @@ const working = computed(() => !!s.project && !s.loading && !s.result && s.proje
 }
 @container oui-page (min-width: 1200px) {   /* 1280 px windows keep three columns beside a classic scrollbar */
   .em-grid, .em-grid:has(> .em-fallback) { grid-template-columns: 320px minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); grid-template-areas: 'form stage list'; }
+}
+/* A window too short for the one-screen panels: the page is the one scroller. The panels grow with their content
+   and the 3D view keeps its one-column height (they scrolled inside a page that scrolled as well).
+   ponytail: a fixed 640 px threshold (the panels' 480 px floor, the bar and a banner); a measured fit if banners grow. */
+@media (max-height: 640px) {
+  .em-work[data-fit] { min-height: 0; }
+  .em-grid, .em-grid:has(> .em-fallback) { flex: none; grid-template-rows: none; }
+  .em-grid > .em-stage-panel { height: 440px; }
+  .em-grid > :is(.em-form, .em-list) > .oui-panel-body { flex: none; overflow-y: visible; }
+  .em-grid .em-plan { max-height: none; overflow-y: visible; }
 }
 </style>
