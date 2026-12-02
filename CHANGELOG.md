@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-02
+
 ### Changed
 - Shared Orca UI foundation 5.16.0: Settings is centred on wide windows, secondary buttons have a visible edge in the light theme, and the foundation's own Close labels follow the page language.
 - Pocket warnings, fridge-magnet hold advisories and the note under the plan now use the same banner as every other notice on the page.
