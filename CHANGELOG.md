@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Shared Orca UI foundation 5.17.1 (no other visible change on this page).
+
+### Fixed
+- One scroll per view: in a narrow window the plan under the form (its warnings) no longer scrolls inside the scrolling page, and in a window 640 px tall or less the form and the pocket list grow with the page instead of scrolling inside it.
+
 ## [0.11.6] - 2026-12-02
 
 ### Changed

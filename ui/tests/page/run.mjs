@@ -1154,6 +1154,40 @@ test('one column when the window is narrow, in the order form, view, list; nothi
   assert(icon.left >= bin.left && icon.right <= bin.right && bin.right <= r('.em-list').right, 'and an icon button holds its icon, inside the panel');
 `, { width: 480, lang: 'pt_BR' });
 
+// ------------------------------------------------------------------ one scroll owner per view
+// The foundation's NEST check (ui-foundation 5.17.1, scripts/shots.mjs): a box that scrolls inside another scrolling box,
+// or inside a page that scrolls itself, is a scroll in a scroll. Popovers and dialogs (position: fixed) and boxes marked
+// data-scroll-ok are left out. Every view, at the review's window sizes and OrcaSlicer's dock.
+const NEST = `(() => {
+  const scrolls = e => { const s = getComputedStyle(e); return /auto|scroll/.test(s.overflowY) && e.clientHeight > 0 && e.scrollHeight > e.clientHeight + 1; };
+  const name = e => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
+  const fixed = e => { for (let a = e; a; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true; return false; };
+  const all = [...document.querySelectorAll('body *')].filter(scrolls);
+  const page = document.documentElement.scrollHeight > innerHeight + 1;
+  return all.filter(e => !e.closest('[data-scroll-ok]') && !fixed(e)).flatMap(e => {
+    const up = all.filter(a => a !== e && a.contains(e));
+    return up.length ? [name(e) + ' in ' + up.map(name).join(' > ')] : page ? [name(e) + ' in the scrolling page'] : [];
+  });
+})()`;
+// A project with many pockets already in it (a long list) and a plan with every warning (a tall plan in the form).
+const MANY = `({...PROJECT, existing: Array.from({length: 24}, (_, i) => ({id: String(20 + i), object_id: '1', name: 'Embedder 6x3 magnet ' + i, label: '6x3 magnet', mode: 'embedded'}))})`;
+const WARNED = `({...PLAN, warnings: ['thin_cover', 'nfc_near_magnet', 'breaks_surface', 'existing_gcode_at_layer', 'weak_magnet_hold', 'excessive_magnet_hold']})`;
+const VIEWS = {
+  'empty': `await ready();`,
+  'loaded': `await loaded(${MANY});`,
+  'planned': `await loaded(${MANY}); await place(${WARNED}); await settle();`,
+  'settings': `await ready(); await tab('settings');`,
+  'dialog': `await ready(); await tab('settings'); await until(() => last('cmd', 'copies.status'), 'status asked');
+    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2}); await click(byTest('copies-clear')); await until(() => q('.p-dialog'), 'the question');`,
+};
+for (const [view, steps] of Object.entries(VIEWS)) for (const [width, height] of [[1280, 720], [1900, 1000], [420, 800], [380, 700], [960, 520]])
+  test(`one scroll owner: ${view} at ${width}x${height}`, `
+  ${steps}
+  await settle(); await sleep(150);
+  const nested = ${NEST};
+  assert(!nested.length, 'a scroll in a scroll: ' + nested.join(' | '));
+`, { width, height });
+
 // ------------------------------------------------------------------ moving pockets
 test('a pocket of the list taken in hand is changed by the form in place; a change that blocks it is not taken', `
   await loaded();
@@ -1597,7 +1631,7 @@ try {
       const p = await (sc.gl ? glBrowser : browser).newPage();
       const started = Date.now();
       try {
-        await p.size(sc.width ?? 1280, 900);
+        await p.size(sc.width ?? 1280, sc.height ?? 900);
         await p.init(MOCK_HOST + (sc.gl ? '' : NO_WEBGL) + 'try { localStorage.clear(); } catch {}');
         if (sc.intl) await p.call('Emulation.setLocaleOverride', { locale: sc.intl });   // the system's own language
         await p.goto(pathToFileURL(file).href);
@@ -1609,6 +1643,8 @@ try {
         })()`;
         const probe = await p.evaluate(body);
         if (probe.violations.length || probe.rejections.length || probe.errors.length) throw new Error('page problems: ' + JSON.stringify(probe));
+        // SHOTS=<dir>: a screenshot of each scenario's end, to look at (the scroll-owner views at each size).
+        if (process.env.SHOTS) await writeFile(join(process.env.SHOTS, sc.name.replace(/[^\w.-]+/g, '_') + '.png'), await p.screenshot());
         results.push({ name: sc.name, ok: true, ms: Date.now() - started });
         console.log(`ok   ${sc.name}`);
       } catch (e) {
