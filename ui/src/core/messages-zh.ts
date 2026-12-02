@@ -10,7 +10,6 @@ export const zhCN: Record<MessageKey, string> = {
   'nav.embed': '嵌入',
   'nav.settings': '设置',
   'state.loading': '加载中',
-  'state.applied': '副本已写入',
   'state.error': '未就绪',
   'hello.failed': 'Embedder 无法启动。',
   'hello.hint': '请重启 OrcaSlicer。如果仍然出现，技术详情有助于反馈问题。',

@@ -12,7 +12,6 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'nav.embed': 'Osadzanie',
   'nav.settings': 'Ustawienia',
   'state.loading': 'Wczytywanie',
-  'state.applied': 'Kopia zapisana',
   'state.error': 'Niegotowe',
   'hello.failed': 'Nie udało się uruchomić Embeddera.',
   'hello.hint': 'Uruchom OrcaSlicer ponownie. Jeśli problem wraca, szczegóły techniczne pomogą go zgłosić.',

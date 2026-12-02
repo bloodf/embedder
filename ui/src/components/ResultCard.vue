@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import Button from 'primevue/button';
-import Message from 'primevue/message';
 import { OuiBanner, OuiIcon, OuiReadout, OuiSavedCopy } from '@orca-plugins/ui-foundation/src/components';
-import { pause, refresh, warning } from '@orca-plugins/ui-foundation/src/icons';
+import { pause, refresh } from '@orca-plugins/ui-foundation/src/icons';
 import { s, tracker } from '../app/store';
 import { loadProject, openResult } from '../app/project';
 import { t, tn, tMaybe, fmt, insertLabel } from '../core/i18n';
+import { splitLead } from '../app/logic';
 
 // The copy is named after the project it was made from: its file name (a time stamp and an id) and the folder it is
 // kept in are storage details. The shared card shows the path only when OrcaSlicer could not open the copy and the
@@ -18,6 +18,7 @@ const said = computed(() => {
   if (!r.pockets && r.removed) return tn('result.removedOnly', r.removed, { name: name.value });
   return [tn('result.added', r.pockets, { name: name.value }), r.removed ? tn('result.alsoRemoved', r.removed) : ''].filter(Boolean).join(' ');
 });
+const warnings = computed(() => (s.result?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
 type PauseItem = NonNullable<typeof s.result>['pauses'][number]['items'][number];
 /** "2 pcs Ø6 × 3 mm disc (N up)": what goes in at a pause, in the page's words (the G-code comment is English). */
 const itemText = (i: PauseItem) => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') });
@@ -36,9 +37,7 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.val
     <div v-if="s.result.pauses.length" class="oui-hero em-result-pauses" data-test="result-pauses">
       <OuiReadout v-for="p in s.result.pauses" :key="p.top_z" :icon="pause" :label="t('plan.pause')" :value="'Z ' + fmt.number(p.top_z, 2)" unit="mm" size="lg" :sub="p.items.map(itemText).join(', ')" />
     </div>
-    <Message v-for="w in s.result.warnings" :key="w" severity="warn" size="small">
-      <template #icon><OuiIcon :icon="warning" :size="14" /></template>{{ tMaybe(`warn.${w}`, w) }}
-    </Message>
+    <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="result-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
 
     <OuiSavedCopy :title="name" :meta="t('result.meta', { time: fmt.time(s.applies / 1000) })" :file="s.result.name" :path="s.result.path" :labels="labels"
                   :failed="s.opened === 'none'" :status="s.opened ? t(asked ? 'result.asked' : 'result.none') : undefined"

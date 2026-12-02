@@ -17,12 +17,11 @@ const tabs = computed(() => [
   { value: 'embed', label: t('nav.embed'), icon: magnet },
   { value: 'settings', label: t('nav.settings'), icon: settings },
 ]);
-// The bar's chip is for what is out of the ordinary: the plugin not answering, a load under way, a copy just written.
-// No project, or a project loaded, has none: the page (or the project line next to it) already says so.
+// The bar's chip is for what is out of the ordinary: the plugin not answering, a load under way.
+// No project, a project loaded or a copy just written has none: the page (or its success banner) already says so.
 const state = computed<{ kind: OuiState; label: string } | null>(() =>
   s.error ? { kind: 'error', label: t('state.error') }
   : s.loading ? { kind: 'busy', label: t('state.loading') }
-  : s.result ? { kind: 'ok', label: t('state.applied') }
   : null);
 </script>
 
@@ -62,10 +61,10 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
    Traditional Chinese one isn't picked first for the shared Han characters. It comes before Manrope, so the quotes
    and punctuation between Chinese words are drawn full width too. */
 html:lang(zh-CN) { --oui-font: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
-/* Embedder's brand colours for the two kinds of insert (assets/asset-manifest.json, palette.magnet and palette.nfc).
-   On the root, where the 3D view reads them. */
-:root { --em-magnet: #8c4b08; --em-nfc: #6541a6; --em-ink: #202731; }
-:root.orca-dark { --em-magnet: #f2bc7a; --em-nfc: #c7b5ff; }
+/* Embedder's brand colours for the kinds of insert (assets/asset-manifest.json, palette.magnet and palette.nfc; nuts
+   take a steel blue of their own). On the root, where the 3D view reads them. */
+:root { --em-magnet: #8c4b08; --em-nfc: #6541a6; --em-nut: #2b6cb0; --em-ink: #202731; }
+:root.orca-dark { --em-magnet: #f2bc7a; --em-nfc: #c7b5ff; --em-nut: #9cc3ef; }
 /* A classic scrollbar (Windows) appearing when the page grows must not narrow the page and flip the Embed layout. */
 html { scrollbar-gutter: stable; }
 .em-mark-insert { fill: var(--em-ink); }
@@ -80,6 +79,7 @@ html { scrollbar-gutter: stable; }
 /* Shared by the Embed panels and Settings: what kind of insert a thing is, as a dot (in a line of text) or a tile (on a row). */
 .em-kind { flex: none; display: inline-grid; place-items: center; width: 10px; height: 10px; border-radius: 50%; color: var(--em-magnet); background: currentColor; }
 .em-kind[data-kind='nfc'] { color: var(--em-nfc); border-radius: 2px; }
+.em-kind[data-kind='nut'] { color: var(--em-nut); border-radius: 2px; }
 .em-kind.em-kind-lg { width: 28px; height: 28px; border-radius: var(--oui-radius); background: color-mix(in srgb, currentColor 16%, transparent); font-weight: 700; }
 .em-row-id { flex: 1 1 0; display: grid; gap: 1px; min-width: 0; }
 .em-row-id > .oui-strong { overflow-wrap: anywhere; }
