@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-03
+
+### Changed
+- Vue 3.5.47 (no visible change). The page tests use the shared Chrome launcher from ui-foundation 5.18.1.
+
 ## [0.11.7] - 2026-12-02
 
 ### Changed
