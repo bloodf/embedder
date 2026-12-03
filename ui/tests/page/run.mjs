@@ -8,7 +8,7 @@ import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launch, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
+import { launch, workers as workerCount, MOCK_HOST, HELPERS, preparePage } from './cdp.mjs';
 import { en } from '../../src/core/messages.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -1608,16 +1608,15 @@ test('in one column the view stays put under the pointer while the plan above it
 // The 3D scenarios render with software WebGL, which takes a whole core per page: run side by side they slow each
 // other's frames past the page's own timings (a drag holds its next plan back for PLAN_WAIT_MS), so they get one
 // lane of their own, next to the WORKERS lanes of the rest.
-const workers = Number(process.env.WORKERS ?? 4);
-if (!Number.isSafeInteger(workers) || workers < 1) throw new Error('WORKERS must be a positive integer');
+const workers = workerCount();   // WORKERS, default 2, at most 4: pages of the one browser
 const glWorkers = Number(process.env.GL_WORKERS ?? 1);
 if (!Number.isSafeInteger(glWorkers) || glWorkers < 1) throw new Error('GL_WORKERS must be a positive integer');
 const filter = process.argv[2];
 const chosen = scenarios.filter(s => !filter || s.name.includes(filter));
 const page = await builtPage();
 const dir = await mkdtemp(join(tmpdir(), 'embedder-page-'));
-const browser = await launch();
-const glBrowser = chosen.some(s => s.gl) ? await launch({ gpu: true }) : null;
+// One browser for every lane; with software WebGL when a 3D scenario runs (the others get NO_WEBGL).
+const browser = await launch({ gpu: chosen.some(s => s.gl) });
 let failed = 0;
 const results = [];
 try {
@@ -1628,7 +1627,7 @@ try {
       const boot = { version: 'test', lang: sc.lang ?? 'en', pref: sc.pref ?? 'auto' };
       const file = join(dir, `p${k}.html`);
       await writeFile(file, preparePage(page, boot));
-      const p = await (sc.gl ? glBrowser : browser).newPage();
+      const p = await browser.newPage();
       const started = Date.now();
       try {
         await p.size(sc.width ?? 1280, sc.height ?? 900);
@@ -1658,7 +1657,6 @@ try {
   }));
 } finally {
   await browser.close();
-  await glBrowser?.close();
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 if (process.env.RESULTS) await writeFile(process.env.RESULTS, JSON.stringify(results, null, 2));
