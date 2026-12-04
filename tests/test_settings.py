@@ -43,10 +43,10 @@ class StoreTests(unittest.TestCase):
             path = os.path.join(d, "settings.json")
             settings.Store(path).update({"xy_clearance": 0.15})
             self.assertEqual(settings.Store(path).effective()["xy_clearance"], 0.15)
-            self.assertEqual(os.listdir(d), ["settings.json"])
+            self.assertEqual(sorted(os.listdir(d)), ["settings.json", "settings.json.bak"])   # no temporary file or lock left
             with open(path, "w") as f:
                 f.write("{broken")
-            self.assertEqual(settings.Store(path).effective(), settings.DEFAULTS)
+            self.assertEqual(settings.Store(path).effective()["xy_clearance"], 0.15)   # from the backup, not dropped
 
     def test_callables(self):
         box = []

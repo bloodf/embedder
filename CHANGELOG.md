@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Two OrcaSlicer windows open at once no longer overwrite each other's settings: each save re-reads the file under a lock and changes only what it was given, each writer uses its own temporary file, and a window sees a preset or setting the other one saved.
+- A settings file that no longer parses falls back to the last saved copy (`settings.json.bak`) instead of quietly resetting every setting and preset.
+- Loading a project in one window no longer deletes the project copy another window is working on; job folders a crashed window left behind are cleaned after a week.
+- The tab icon is written whole, so another window never reads it half-written.
+
 ## [0.11.9] - 2026-12-04
 
 ### Fixed

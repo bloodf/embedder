@@ -28,6 +28,7 @@ GLOBAL_BLOCKS = ("by_object", "no_pause_gcode", "raft")
 COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3mf$")
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
+STALE_JOB_DAYS = 7           # another window's job folder untouched this long was left behind (a crash)
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
 
@@ -129,6 +130,7 @@ class Session:
         self.job = None          # the loaded project; it stays usable until a newer load succeeds
         self.pending = None      # id of the load in flight: its export or parse may still fail
         self.written = set()     # copies applied in this OrcaSlicer session: any of them may be open
+        self.mine = set()        # job folders this window made; another window's are its own to clean
 
     # -------------------------------------------------------------- lifecycle
 
@@ -140,6 +142,7 @@ class Session:
         with self.lock:   # under the lock: a load finishing now must not list this folder as old
             os.makedirs(folder)
             self.pending = job_id
+            self.mine.add(job_id)
         return job_id, os.path.join(folder, "source.3mf")
 
     def _current(self, job_id):
@@ -179,7 +182,8 @@ class Session:
             if self.pending != job_id:
                 raise SessionError("stale_job", "a newer load replaced this one")
             self.job, self.pending = loaded, None
-            old = [os.path.join(jobs, n) for n in os.listdir(jobs) if n != job_id]
+            old = [os.path.join(jobs, n) for n in os.listdir(jobs) if n != job_id and (n in self.mine or _stale(os.path.join(jobs, n)))]
+            self.mine = {job_id}
         if old:   # off this thread; a worker still reading one of them gets stale_job
             threading.Thread(target=lambda: [shutil.rmtree(d, ignore_errors=True) for d in old], daemon=True).start()
         return self._describe(loaded)
@@ -721,6 +725,13 @@ class Session:
         """Delete every copy that may go; {removed, freed, failed} plus the status afterwards."""
         removed, freed, failed = self._delete(self._old_copies()[0])
         return {"removed": removed, "freed": freed, "failed": failed, **self.copies_status()}
+
+
+def _stale(folder):
+    try:
+        return time.time() - os.stat(folder).st_mtime > STALE_JOB_DAYS * 86400
+    except OSError:
+        return False
 
 
 def _round(v):
