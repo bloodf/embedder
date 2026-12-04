@@ -1,7 +1,6 @@
 """One flat, validated settings store for the Embedder page. Free of the `orca` module."""
 
 import json
-import math
 import os
 import threading
 
@@ -41,9 +40,9 @@ def _clean(key, value):
             return None
         good = [(k, v) for k, v in value.items() if isinstance(k, str) and 0 < len(k) <= 40 and v in pocket.SHAPES]
         return dict(good[-MAX_POCKET_SHAPES:])     # the newest: the page adds a pick last
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    low, high = RANGES[key]
+    low, high = RANGES[key]   # compared, not converted: NaN, infinity and a whole number too big for a float all fail
     return float(value) if low <= value <= high else None
 
 

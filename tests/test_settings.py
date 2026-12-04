@@ -90,6 +90,19 @@ class StoreTests(unittest.TestCase):
             settings.Store(path).update({"pocket_shapes": {"user-b": "circle", "user-a": "square"}})
             self.assertEqual(list(settings.Store(path).effective()["pocket_shapes"]), ["user-b", "user-a"])
 
+    def test_a_huge_whole_number_in_the_file_is_ignored_not_a_crash(self):
+        """A hand-edited settings.json with a 400-digit number: float() overflows, so math.isfinite raised and every
+        command failed until the file was deleted. Out of range: ignored like any other bad value."""
+        huge = "1" + "0" * 400
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"xy_clearance": %s, "user_presets": [{"id": "user-a", "name": "A", "kind": "magnet", '
+                        '"shape": "disc", "d": %s, "t": 2}]}' % (huge, huge))
+            out = settings.Store(path).effective()
+        self.assertEqual(out["xy_clearance"], 0.2)
+        self.assertEqual(out["user_presets"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
