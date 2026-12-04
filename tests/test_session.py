@@ -1,6 +1,7 @@
 import base64
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -786,6 +787,12 @@ class Apply(Base):
         self.assertIn(out["name"], left)
         self.assertEqual(out["pruned"], 2 + 14 - session.KEEP_COPIES)
 
+    @staticmethod
+    def ended_pid():
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait()
+        return proc.pid
+
     def test_clear_old_copies_keeps_what_orca_may_have_open(self):
         r = self.load()
         first = self.apply(r["job"], [self.pocket()])
@@ -800,10 +807,11 @@ class Apply(Base):
         cleared = self.s.clear_copies()
         self.assertEqual((cleared["removed"], cleared["freed"], cleared["failed"], cleared["count"]), (1, 1000, 0, 0))
         self.assertEqual(self.names(), sorted([first["name"], second["name"], os.path.basename(other)]))
-        fresh = session.Session(self.storage, self.store.effective)   # a new OrcaSlicer session, or another window
-        self.assertEqual(fresh.copies_status()["count"], 0, "another window's copies are left for a week")
-        week = time.time() - session.STALE_JOB_DAYS * 86400 - 60
-        os.utime(os.path.join(self.storage, first["name"]), (week, week))
+        # a new OrcaSlicer session: the process that wrote the copies has ended, so they may go at once
+        for c in (first, second):
+            with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
+                f.write(str(self.ended_pid()))
+        fresh = session.Session(self.storage, self.store.effective)
         self.assertEqual(fresh.copies_status()["count"], 1)
         fresh.clear_copies()
         self.assertEqual(self.names(), sorted([second["name"], os.path.basename(other)]))

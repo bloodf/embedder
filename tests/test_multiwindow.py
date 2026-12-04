@@ -4,6 +4,7 @@ step on each other. Each Store / Session here stands for one window."""
 import builtins
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -201,30 +202,128 @@ class SharedJobs(Tmp):
         self.assertFalse(os.path.exists(old))
 
 
-if __name__ == "__main__":
-    unittest.main()
+def dead_pid():
+    """The pid of a process that has just ended."""
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+def owned_by(path, pid):
+    with open(path + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
+        f.write(str(pid))
+
 
 class SharedCopies(Tmp):
+    """Each applied copy records the OrcaSlicer process that wrote it (<copy>.owner). A copy whose process has ended
+    may go at once; one a live other window wrote may be open there and waits a week."""
+
+    def setUp(self):
+        super().setUp()
+        store = settings.Store()
+        self.a, self.b = session.Session(self.dir, store.effective), session.Session(self.dir, store.effective)
+
     def apply(self, s):
         job_id, source = s.new_job()
         fixtures.cube(source)
         r = s.load(job_id, "/p/Part.3mf", 1, {})
         return s.apply({"job": r["job"], "pockets": [], "remove": []})["path"]
 
-    def test_another_windows_copies_are_left_for_a_week(self):
-        store = settings.Store()
-        a, b = session.Session(self.dir, store.effective), session.Session(self.dir, store.effective)
-        a1, a2 = self.apply(a), self.apply(a)
-        self.apply(b)
-        self.assertTrue(os.path.exists(a1) and os.path.exists(a2), "the other window may have them open")
-        self.assertEqual(b.copies_status()["count"], 0)
-        self.assertEqual(b.clear_copies()["removed"], 0)
+    def test_each_copy_records_its_process(self):
+        out = self.apply(self.a)
+        with open(out + session.OWNER_SUFFIX, encoding="utf-8") as f:
+            self.assertEqual(f.read(), str(os.getpid()))
+
+    def test_a_copy_from_an_ended_session_goes_at_once(self):
+        a1, _ = self.apply(self.a), self.apply(self.a)
+        self.apply(self.b)
+        owned_by(a1, dead_pid())
+        self.assertEqual(self.b.copies_status()["count"], 1)
+        self.assertEqual(self.b.clear_copies()["removed"], 1)
+        self.assertFalse(os.path.exists(a1) or os.path.exists(a1 + session.OWNER_SUFFIX), "the copy and its owner note")
+
+    def test_a_copy_of_a_live_other_window_waits_a_week(self):
+        a1, _ = self.apply(self.a), self.apply(self.a)
+        self.apply(self.b)
+        owned_by(a1, os.getppid())   # a process that is running and is not this one
+        self.assertEqual(self.b.clear_copies()["removed"], 0)
         past = time.time() - session.STALE_JOB_DAYS * 86400 - 60
         os.utime(a1, (past, past))
-        self.assertEqual(b.copies_status()["count"], 1)
-        self.assertEqual(b.clear_copies()["removed"], 1)
-        self.assertFalse(os.path.exists(a1))
-        self.assertTrue(os.path.exists(a2))
+        self.assertEqual(self.b.clear_copies()["removed"], 1)
+
+    def test_this_processes_copies_stay_as_it_may_have_them_open(self):
+        a1, _ = self.apply(self.a), self.apply(self.a)
+        self.apply(self.b)   # another Session in this same OrcaSlicer process: a1 says os.getpid()
+        self.assertEqual(self.b.clear_copies()["removed"], 0)
+
+    def test_a_copy_without_a_readable_owner_waits_a_week(self):
+        a1, _ = self.apply(self.a), self.apply(self.a)
+        self.apply(self.b)
+        for note in (None, "", "x", "0", "-5"):
+            if note is None:
+                os.remove(a1 + session.OWNER_SUFFIX)
+            else:
+                with open(a1 + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
+                    f.write(note)
+            self.assertEqual(self.b.copies_status()["count"], 0, repr(note))
+        past = time.time() - session.STALE_JOB_DAYS * 86400 - 60
+        os.utime(a1, (past, past))
+        self.assertEqual(self.b.copies_status()["count"], 1)
+
+    def test_an_owner_note_that_cannot_be_written_does_not_fail_the_apply(self):
+        stem = os.path.join(self.dir, "x")
+        os.mkdir(stem + session.OWNER_SUFFIX)   # a folder in the way
+        session._note_owner(stem)
+        self.assertIsNone(session._owner(stem))
+
+    def test_a_job_folder_gone_while_checked_is_not_stale(self):
+        self.assertFalse(session._stale(os.path.join(self.dir, "missing")))
+
+    def test_an_owner_note_whose_copy_is_gone_is_cleaned(self):
+        note = os.path.join(self.dir, "Gone-embedder-20250101-000000-abcdef.3mf" + session.OWNER_SUFFIX)
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("1")
+        self.b.copies_status()
+        self.assertFalse(os.path.exists(note))
+
+
+class ProcessAlive(unittest.TestCase):
+    def test_posix(self):
+        self.assertTrue(session.pid_alive(os.getpid()))
+        self.assertFalse(session.pid_alive(dead_pid()))
+        with mock.patch("os.kill", side_effect=PermissionError):
+            self.assertTrue(session.pid_alive(1), "another user's process is running")
+        with mock.patch("os.kill", side_effect=OSError("odd")):
+            self.assertTrue(session.pid_alive(1), "unsure: kept")
+
+    def test_windows(self):
+        class Kernel32:
+            def __init__(self, handle, error=0, code=259):
+                self.handle, self.error, self.code, self.closed = handle, error, code, False
+
+            def OpenProcess(self, access, inherit, pid):
+                return self.handle
+
+            def GetLastError(self):
+                return self.error
+
+            def GetExitCodeProcess(self, handle, out):
+                out._obj.value = self.code
+                return 1
+
+            def CloseHandle(self, handle):
+                self.closed = True
+        import ctypes
+        self.enterContext(mock.patch.object(session, "ctypes", ctypes, create=True))   # imported only on Windows
+        self.assertFalse(session._alive_nt(5, Kernel32(0, error=87)))     # no such process
+        self.assertTrue(session._alive_nt(5, Kernel32(0, error=5)))       # access denied: it exists
+        k = Kernel32(42)
+        self.assertTrue(session._alive_nt(5, k))                          # STILL_ACTIVE
+        self.assertTrue(k.closed)
+        self.assertFalse(session._alive_nt(5, Kernel32(42, code=0)))      # ended, handle still held somewhere
+        with mock.patch.object(session.os, "name", "nt"), mock.patch.object(session, "_alive_nt", return_value=False) as nt:
+            self.assertFalse(session.pid_alive(7))
+            nt.assert_called_once_with(7)
 
 
 if __name__ == "__main__":
