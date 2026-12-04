@@ -214,19 +214,21 @@ def _cmd_presets_list(page, args):
 
 
 def _cmd_presets_save(page, args):
-    store = get_store(page)
-    raw = args.get("preset")
-    users = presets.upsert(store.effective()["user_presets"], raw)
-    saved = users[-1] if not (isinstance(raw, dict) and raw.get("id")) else next(u for u in users if u["id"] == raw["id"])
-    return {"id": saved["id"], "user": store.update({"user_presets": users})["user_presets"]}
+    raw, saved = args.get("preset"), []
+
+    def change(cfg):   # read and written under the store's lock: another window's preset saved meanwhile stays
+        users = presets.upsert(cfg["user_presets"], raw)
+        saved.append(users[-1] if not (isinstance(raw, dict) and raw.get("id")) else next(u for u in users if u["id"] == raw["id"]))
+        return {"user_presets": users}
+    user = get_store(page).mutate(change)["user_presets"]
+    return {"id": saved[0]["id"], "user": user}
 
 
 def _cmd_presets_delete(page, args):
-    store = get_store(page)
-    cfg = store.effective()
-    users = presets.delete(cfg["user_presets"], args.get("id"))
+    pid = args.get("id")
     # its picked shape goes with it (None forgets one pick; the other picks, another window's too, stay)
-    return {"user": store.update({"user_presets": users, "pocket_shapes": {args.get("id"): None}})["user_presets"]}
+    change = lambda cfg: {"user_presets": presets.delete(cfg["user_presets"], pid), "pocket_shapes": {pid: None}}
+    return {"user": get_store(page).mutate(change)["user_presets"]}
 
 
 def _cmd_project_load(page, args, msg_id):

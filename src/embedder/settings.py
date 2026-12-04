@@ -176,9 +176,15 @@ class Store:
 
     def update(self, changes):
         """Validate and persist {key: value}; unknown or invalid keys are ignored. Returns effective()."""
+        return self.mutate(lambda current: changes)
+
+    def mutate(self, fn):
+        """update(fn(effective())), with the read and the write under one lock, so a change another window saves
+        in between is never written over. fn may raise to change nothing."""
         with self.lock, self._locked():
             if self.path:
                 self.data = self._read()   # what the other windows saved meanwhile stays
+            changes = fn(self.effective())
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
                 if key == "pocket_shapes" and isinstance(value, dict):   # merged by key: another window's picks stay
