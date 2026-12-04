@@ -75,25 +75,88 @@ class SharedSettings(Tmp):
         got = settings.Store(self.path).effective()
         self.assertEqual([got[k] for k in keys], [0.5] * 4)
 
+
+
+HOLD = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import settings
+lock = settings.Store(sys.argv[2])._locked()
+lock.__enter__()
+print("held", flush=True)
+time.sleep(60)
+"""
+
+
+class SettingsLock(Tmp):
+    """A save never writes without the lock the other windows take. The OS lets go of it when a window's process
+    ends, so only a live window that hangs can hold it: then the save fails and says why."""
+
+    def hold(self, store):
+        cm = store._locked()
+        cm.__enter__()
+        self.addCleanup(cm.__exit__, None, None, None)
+        return cm
+
     def test_a_save_waits_for_the_other_windows_lock(self):
-        os.mkdir(self.path + ".lock")
-        threading.Timer(0.2, os.rmdir, (self.path + ".lock",)).start()
+        cm = self.hold(settings.Store(self.path))
+        threading.Timer(0.2, cm.__exit__, (None, None, None)).start()
         start = time.monotonic()
         settings.Store(self.path).update({"xy_clearance": 0.3})
         self.assertGreaterEqual(time.monotonic() - start, 0.15)
-        self.assertFalse(os.path.exists(self.path + ".lock"), "released")
+        self.assertEqual(settings.Store(self.path).effective()["xy_clearance"], 0.3)
 
-    def test_a_lock_left_by_a_crashed_window_is_taken_over(self):
-        os.mkdir(self.path + ".lock")
-        old = time.time() - 3600
-        os.utime(self.path + ".lock", (old, old))
-        self.assertEqual(settings.Store(self.path).update({"xy_clearance": 0.3})["xy_clearance"], 0.3)
-
-    def test_a_lock_that_is_never_released_does_not_block_saving_forever(self):
-        os.mkdir(self.path + ".lock")
+    def test_a_lock_held_past_the_wait_fails_the_save_and_writes_nothing(self):
+        settings.Store(self.path).update({"xy_clearance": 0.3})
+        with open(self.path, encoding="utf-8") as f:
+            before = f.read()
+        self.hold(settings.Store(self.path))
         with mock.patch.object(settings, "LOCK_WAIT", 0.1):
-            self.assertEqual(settings.Store(self.path).update({"xy_clearance": 0.3})["xy_clearance"], 0.3)
-        self.assertTrue(os.path.isdir(self.path + ".lock"), "someone else's lock is left alone")
+            with self.assertRaises(settings.SettingsLocked) as cm:
+                settings.Store(self.path).update({"xy_clearance": 0.5})
+        self.assertEqual(cm.exception.code, "settings_locked")
+        self.assertIn("another OrcaSlicer window", cm.exception.detail)
+        with open(self.path, encoding="utf-8") as f:
+            self.assertEqual(f.read(), before, "nothing written")
+
+    def test_the_lock_of_a_window_that_died_is_free_at_once(self):
+        proc = subprocess.Popen([sys.executable, "-c", HOLD, os.path.join(ROOT, "src", "embedder"), self.path],
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(proc.wait)
+        self.assertEqual(proc.stdout.readline().strip(), "held")
+        proc.kill()
+        proc.wait()
+        proc.stdout.close()
+        start = time.monotonic()
+        self.assertEqual(settings.Store(self.path).update({"xy_clearance": 0.3})["xy_clearance"], 0.3)
+        self.assertLess(time.monotonic() - start, 1.0, "no waiting for a lock nobody holds")
+
+    def test_a_folder_where_no_lock_can_be_taken_fails_the_save(self):
+        real = builtins.open
+
+        def no_lock(file, *a, **kw):
+            if str(file).endswith(settings.LOCK_SUFFIX):
+                raise PermissionError(file)
+            return real(file, *a, **kw)
+        with mock.patch("builtins.open", no_lock), mock.patch.object(settings, "LOCK_WAIT", 0.05):
+            with self.assertRaises(settings.SettingsLocked):
+                settings.Store(self.path).update({"xy_clearance": 0.3})
+        self.assertFalse(os.path.exists(self.path), "nothing written")
+
+    def test_windows_locks_one_byte_and_lets_go(self):
+        calls = []
+
+        class Msvcrt:
+            LK_NBLCK, LK_UNLCK = 2, 0
+
+            @staticmethod
+            def locking(fd, mode, n):
+                calls.append((mode, n))
+                if len(calls) == 1:
+                    raise OSError(36, "busy")   # the first try finds it held
+        with mock.patch.object(settings.os, "name", "nt"), mock.patch.object(settings, "msvcrt", Msvcrt, create=True):
+            settings.Store(self.path).update({"xy_clearance": 0.3})
+        self.assertEqual(calls, [(2, 1), (2, 1), (0, 1)])
 
 
 class SharedPocketShapes(Tmp):
@@ -147,22 +210,6 @@ class SettingsEdges(Tmp):
             with open(p, "w", encoding="utf-8") as f:
                 f.write("{")
         self.assertEqual(settings.Store(self.path).effective(), settings.DEFAULTS)
-
-    def test_a_folder_where_no_lock_can_be_made_still_saves(self):
-        with mock.patch("os.mkdir", side_effect=PermissionError("read-only")):
-            self.assertEqual(settings.Store(self.path).update({"xy_clearance": 0.3})["xy_clearance"], 0.3)
-
-    def test_a_lock_released_while_it_is_checked_is_taken(self):
-        os.mkdir(self.path + ".lock")
-        real = os.stat
-
-        def stat(p, *a, **kw):
-            if str(p).endswith(".lock"):
-                os.rmdir(p)   # the other window lets go right now
-                raise FileNotFoundError(p)
-            return real(p, *a, **kw)
-        with mock.patch("os.stat", stat):
-            self.assertEqual(settings.Store(self.path).update({"xy_clearance": 0.3})["xy_clearance"], 0.3)
 
     def test_raw_is_what_the_file_holds_now(self):
         a, b = settings.Store(self.path), settings.Store(self.path)

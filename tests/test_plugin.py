@@ -152,6 +152,21 @@ class Bridge(Base):
             other[0].join()
         self.assertEqual(sorted(p["name"] for p in settings.Store(path).effective()["user_presets"]), ["B", "B"])
 
+    def test_a_save_another_window_holds_up_is_refused_and_logged(self):
+        self.call("hello")
+        held = settings.Store(os.path.join(self.storage, "settings.json"))._locked()
+        held.__enter__()
+        self.addCleanup(held.__exit__, None, None, None)
+        logged = []
+        with mock.patch.object(settings, "LOCK_WAIT", 0.05), mock.patch.object(plugin, "log", logged.append):
+            self.assertEqual(self.error("settings.save", settings={"xy_clearance": 0.3}), "settings_locked")
+            self.assertEqual(self.error("presets.save", preset={"name": "A", "kind": "magnet", "shape": "disc", "d": 6, "t": 2}),
+                             "settings_locked")
+            self.page.on_message({"type": "ui_language", "value": "en"})   # a notice: logged, never raised
+        self.assertEqual(len(logged), 3, logged)
+        self.assertTrue(all("another OrcaSlicer window" in line for line in logged), logged)
+        self.assertEqual(self.call("settings.get")["xy_clearance"], 0.2, "nothing saved")
+
     def test_page_html_has_boot_and_language(self):
         orca.host.app_language = "pt_BR"
         html = self.page.get_ui()
