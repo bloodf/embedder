@@ -184,9 +184,17 @@ class Package:
         return tuple(out)
 
     def instances_rigid(self, object_id):
+        """A pocket planned on the first instance shows on instance k at m_k * inverse(m_0) in the plate frame: it
+        prints the same only when that is a turn about the bed's Z plus a move across the bed."""
         mats = [i.transform for i in self.items if i.object_id == object_id]
-        first = geometry.inverse(mats[0]) if mats else None
-        return all(geometry.rigid_z(geometry.mul(first, m)) and abs(m[11] - mats[0][11]) < 1e-6 for m in mats[1:])
+        if len(mats) < 2:
+            return True
+        try:
+            first = geometry.inverse(mats[0])
+        except ValueError:   # a flattened instance: nothing to compare against
+            return False
+        rel = [geometry.mul(m, first) for m in mats[1:]]
+        return all(geometry.rigid_z(r) and abs(r[11]) < 1e-6 for r in rel)
 
     def variable_layers(self, object_id):
         return self.profile or self.objects[object_id].index in self.ranges
@@ -273,6 +281,8 @@ def _mesh(oid, verts, tris):
         raise ThreeMFError("bad_mesh", "object %s has a triangle outside its vertices" % oid)
     if not verts:
         return MeshData(verts, tris)
+    if not math.isfinite(sum(verts)):   # NaN or infinity anywhere (a float32 past 3.4e38 reads as infinity)
+        raise ThreeMFError("bad_mesh", "object %s has a vertex that is not a finite number" % oid)
     axes = [verts[k::3] for k in range(3)]
     return MeshData(verts, tris, tuple(min(a) for a in axes) + tuple(max(a) for a in axes))
 
@@ -571,14 +581,17 @@ def _component_tag(main_obj_text, first_part, new_id, matrix, prod):
     return '    <component%s objectid="%s"%s transform="%s"/>\n' % (attrs, new_id, uid, geometry.to_3mf(matrix))
 
 
-def _add_part(pkg, ed, add, new_id):
+def _add_part(pkg, ed, add, new_id, removed=()):
     obj = pkg.objects.get(add.object_id)
     if obj is None or obj.plain:
         raise ThreeMFError("unsupported_object", obj.name if obj else str(add.object_id))   # the detail is the name
     if pkg.has_cut_connectors(obj.id):
         raise ThreeMFError("cut_object", obj.name)
     matrix = _component_matrix(pkg, add)
-    target = obj.parts[0].file
+    # the part whose file and p:path the new one copies: one that stays (a removed one has no <component> left)
+    ref = next((p for p in obj.parts if p.id not in removed and p.subtype == "normal_part"),
+               next((p for p in obj.parts if p.id not in removed), obj.parts[0]))
+    target = ref.file
     text = ed.get(target)
     mesh = _mesh_object(new_id, add.verts, add.tris, _prefix(text, PROD_URI))
     if target == pkg.main_name:   # inline meshes: define the new one before the object that references it
@@ -590,7 +603,7 @@ def _add_part(pkg, ed, add, new_id):
         ed.set(target, _insert_before(text, (0, len(text)), "</resources>", mesh))
     main = ed.get(pkg.main_name)
     span = _object_span(main, obj.id)
-    tag = _component_tag(main[span[0]:span[1]], obj.parts[0].id, new_id, matrix, _prefix(main, PROD_URI))
+    tag = _component_tag(main[span[0]:span[1]], ref.id, new_id, matrix, _prefix(main, PROD_URI))
     ed.set(pkg.main_name, _insert_before(main, span, "</components>", tag))
     cfg = ed.get(SETTINGS)
     ed.set(SETTINGS, _insert_before(cfg, _object_span(cfg, obj.id), "</object>",
@@ -700,7 +713,7 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                 models = {pkg.main_name, SETTINGS, *(p.file for o in pkg.objects.values() for p in o.parts)}
                 next_id = _max_id([ed.get(n) for n in sorted(models) if n in zin.namelist()]) + 1
                 for k, add in enumerate(additions):
-                    _add_part(pkg, ed, add, str(next_id + k))
+                    _add_part(pkg, ed, add, str(next_id + k), set(removals))
             names = zin.namelist()
             gcodes = gcode_xml(ed.get(GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
             if gcodes is not None:

@@ -6,6 +6,8 @@ import shutil
 import sys
 import tempfile
 import time
+import threading
+import types
 import unittest
 from unittest import mock
 
@@ -18,6 +20,8 @@ import fixtures  # noqa: E402
 
 orca = fake_orca.install_orca()
 import plugin  # noqa: E402
+import presets  # noqa: E402
+import settings  # noqa: E402
 import threemf  # noqa: E402
 
 LIVE = {"layer_height": "0.2", "initial_layer_print_height": "0.2", "machine_pause_gcode": "M601",
@@ -119,6 +123,34 @@ class Bridge(Base):
         self.assertEqual(self.call("presets.delete", id=saved["id"])["user"], [])
         self.assertEqual(self.call("settings.get")["pocket_shapes"], {"magnet-disc-6x3": "square"}, "its shape went with it")
         self.assertEqual(self.error("presets.delete", id="user-x"), "unknown_preset")
+
+    def test_presets_saved_in_two_windows_at_once_both_stay(self):
+        """Window B saves a preset while window A is between reading the list and writing it back."""
+        path = os.path.join(self.storage, "settings.json")
+        a, b = settings.Store(path), settings.Store(path)
+        page_a, page_b = types.SimpleNamespace(store=a), types.SimpleNamespace(store=b)
+        real_upsert, real_delete, other = presets.upsert, presets.delete, []
+
+        def meanwhile(fn):
+            def wrapped(*args):
+                if not other:   # only A's first edit: B runs its whole save in the gap
+                    t = threading.Thread(target=plugin._cmd_presets_save, args=(page_b, {"preset": {"name": "B", "kind": "magnet", "shape": "disc", "d": 5, "t": 2}}))
+                    other.append(t)
+                    t.start()
+                    time.sleep(0.3)
+                return fn(*args)
+            return wrapped
+        with mock.patch.object(plugin, "get_store", lambda page: page.store), mock.patch.object(presets, "upsert", meanwhile(real_upsert)):
+            plugin._cmd_presets_save(page_a, {"preset": {"name": "A", "kind": "magnet", "shape": "disc", "d": 6, "t": 2}})
+            other[0].join()
+        self.assertEqual(sorted(p["name"] for p in settings.Store(path).effective()["user_presets"]), ["A", "B"])
+        # and a delete in A while B adds one
+        other.clear()
+        a_id = next(p["id"] for p in a.effective()["user_presets"] if p["name"] == "A")
+        with mock.patch.object(plugin, "get_store", lambda page: page.store), mock.patch.object(presets, "delete", meanwhile(real_delete)):
+            plugin._cmd_presets_delete(page_a, {"id": a_id})
+            other[0].join()
+        self.assertEqual(sorted(p["name"] for p in settings.Store(path).effective()["user_presets"]), ["B", "B"])
 
     def test_page_html_has_boot_and_language(self):
         orca.host.app_language = "pt_BR"
