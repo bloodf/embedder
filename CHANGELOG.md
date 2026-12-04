@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Copies of an object turned about the bed's vertical axis, with the object lying on its side, now take embedded pockets. A copy turned about its own tilted axis, whose pocket would print tipped over, is refused instead of allowed. A flattened copy is refused instead of causing an internal error.
+- Adding a pocket while removing the first part listed for an object (an Embedder pocket moved to the top in OrcaSlicer) no longer writes a project OrcaSlicer can't read.
+- Presets saved or deleted in two OrcaSlicer windows at once both stay: the list is read and written under one lock.
+- Listing old copies no longer fails when another window deletes one at that moment.
+- A project with a vertex that is not a finite number is refused as a broken mesh, instead of loading and spreading NaN into the view and the pockets.
+
 ## [0.11.13] - 2026-12-04
 
 ### Changed
