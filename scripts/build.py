@@ -30,6 +30,22 @@ def page_html(name):
     return (SRC / "ui" / name).read_text("utf-8")
 
 
+STRIPPED = ("mesh",)   # shared modules packed without comments and docstrings, for the wheel budget
+
+
+def strip_source(source):
+    """The same code without comments and docstrings: an AST round trip (ast.unparse keeps no comments) that drops
+    each module, class and function docstring. Python's own unparser, so the code means the same.
+    ponytail: local copy; switch to ui-foundation's shared strip helper (5.21.1) once it lands."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body \
+                and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant) \
+                and isinstance(node.body[0].value.value, str):
+            node.body = node.body[1:] or [ast.Pass()]
+    return ast.unparse(tree) + "\n"
+
+
 def foundation_version():
     """The shared Orca UI foundation the page and mesh.py come from (ui/node_modules, pinned in ui/package.json)."""
     path = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "package.json"
@@ -64,6 +80,7 @@ def wheel_files(project):
     if size > PAGE_LIMIT:
         raise SystemExit("app.html is %d bytes, over the %d-byte limit (90%% of WebView2's 1,572,864)" % (size, PAGE_LIMIT))
     sources = {"__init__": plugin, **{m: (SRC / (m + ".py")).read_text("utf-8") for m in MODULES}}
+    sources.update({m: strip_source(sources[m]) for m in STRIPPED})
     assets = "".join("%s = %r\n" % (const, (SRC / "ui" / name).read_bytes()) for const, name in ASSETS.items())
     # The notices also travel inside the plugin's own code: OrcaSlicer installs the package, not the dist-info.
     notices = {lic.stem: lic.read_text("utf-8") for lic in third_party_licences()}

@@ -94,20 +94,59 @@ class MeshEntry(test_plugin.Base):
         self.assertEqual(self.call("hello")["version"], plugin.VERSION)
 
 
+sys.path[:0] = [os.path.join(ROOT, "scripts")]
+import build  # noqa: E402
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 class Vendored(unittest.TestCase):
-    def test_mesh_py_is_the_foundation_copy(self):
-        with open(VENDORED, encoding="utf-8") as a, open(os.path.join(FOUNDATION, "python", "mesh.py"), encoding="utf-8") as b:
-            self.assertEqual(a.read(), b.read(), "copy ui/node_modules/@orca-plugins/ui-foundation/python/mesh.py")
+    """src/embedder/mesh.py is the foundation's file, kept readable; the wheel packs it without comments and
+    docstrings (build.strip_source), which keeps the wheel under its budget."""
+
+    def test_mesh_py_is_the_foundation_code(self):
+        self.assertEqual(build.strip_source(read(VENDORED)), build.strip_source(read(os.path.join(FOUNDATION, "python", "mesh.py"))),
+                         "copy ui/node_modules/@orca-plugins/ui-foundation/python/mesh.py")
+
+    def test_the_wheel_packs_mesh_py_stripped(self):
+        files = build.wheel_files({"version": "9.9.9"})
+        packed = files["embedder/mesh.py"].decode()
+        self.assertEqual(packed, build.strip_source(read(VENDORED)))
+        self.assertNotIn("#", "".join(line.split('"')[0] for line in packed.splitlines()), "no comments")
+        self.assertLess(len(packed), len(read(VENDORED)) * 0.8)
+
+    def test_the_strip_drops_only_comments_and_docstrings(self):
+        src = '"""Module."""\n# a comment\nimport os  # trailing\n\n\ndef f(x):\n    """Doc."""\n    return "#not" + x\n\n\n' \
+              'class C:\n    """Doc."""\n\n\nclass D:\n    """Only a doc."""\n    x = "keep"\n'
+        out = build.strip_source(src)
+        self.assertNotIn("Module.", out)
+        self.assertNotIn("Doc.", out)
+        self.assertNotIn("comment", out)
+        self.assertIn("'#not'", out)
+        ns = {}
+        exec(compile(out, "stripped", "exec"), ns)   # noqa: S102 - the test's own snippet
+        self.assertEqual(ns["f"]("y"), "#noty")
+        self.assertEqual(ns["D"].x, "keep")
+        self.assertTrue(isinstance(ns["C"], type))
+
+    def test_the_stripped_mesh_behaves_the_same(self):
+        ns = {"__name__": "stripped_mesh"}
+        exec(compile(build.strip_source(read(VENDORED)), "mesh.py", "exec"), ns)   # noqa: S102
+        m = ns["Mesh"]("embedder", "Embedder", "1")
+        m.join(page={"kind": "tab"})
+        self.addCleanup(m.leave)
+        self.assertEqual(sys.modules["orca_plugin_mesh"].entries["embedder"]["page"], {"kind": "tab"})
+        self.assertEqual(ns["CATALOG"]["embedder"]["name"], "Embedder")
 
     def test_the_built_plugin_names_the_foundation_version(self):
-        sys.path[:0] = [os.path.join(ROOT, "scripts")]
-        import build
         with open(os.path.join(FOUNDATION, "package.json"), encoding="utf-8") as f:
             version = json.load(f)["version"]
         files = build.wheel_files({"version": "9.9.9"})
         self.assertIn("FOUNDATION = %r" % version, files["embedder/__init__.py"].decode())
         self.assertIn("from . import mesh", files["embedder/__init__.py"].decode())
-        self.assertIn("embedder/mesh.py", files)
 
 
 if __name__ == "__main__":
