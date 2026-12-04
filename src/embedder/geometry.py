@@ -80,6 +80,8 @@ def from_3mf(text):
     a = [float(v) for v in text.split()]
     if len(a) != 12:
         raise ValueError("a 3MF transform has 12 numbers")
+    if not all(map(math.isfinite, a)):
+        raise ValueError("a 3MF transform has a number that is not finite")
     return (a[0], a[3], a[6], a[9], a[1], a[4], a[7], a[10], a[2], a[5], a[8], a[11], 0.0, 0.0, 0.0, 1.0)
 
 
@@ -92,6 +94,8 @@ def from_config(text):
     a = tuple(float(v) for v in text.split())
     if len(a) != 16:
         raise ValueError("a config matrix has 16 numbers")
+    if not all(map(math.isfinite, a)):
+        raise ValueError("a config matrix has a number that is not finite")
     return a
 
 

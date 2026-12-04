@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- On Windows, a copy another open window may still use is kept when its process can't be checked. A failed exit-code read used to count as "ended" and let the copy be deleted.
+- A project with a transform that is not a finite number (NaN or infinity) on a build item or a part is refused as damaged, instead of loading with NaN in every mesh of the object.
+
 ## [0.11.15] - 2026-12-04
 
 ### Fixed

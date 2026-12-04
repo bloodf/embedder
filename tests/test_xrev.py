@@ -168,5 +168,34 @@ class NonFiniteVertices(Tmp):
             self.assertEqual(cm.exception.code, "bad_mesh", bad)
 
 
+
+class NonFiniteTransforms(Tmp):
+    """Round 2: a NaN or infinite transform on a build item or a component put NaN into every mesh of the object."""
+
+    def test_a_transform_that_is_not_finite_is_refused(self):
+        for bad in ("NaN", "inf", "-inf", "1e999"):
+            for where in ("item", "component"):
+                src = fixtures.build(self.path("src.3mf"))
+                with zipfile.ZipFile(src) as z:
+                    entries = [(i, z.read(i)) for i in z.infolist()]
+                with zipfile.ZipFile(src, "w") as z:
+                    for info, data in entries:
+                        if info.filename == MAIN:
+                            text = data.decode()
+                            tag = "<item " if where == "item" else "<component "
+                            at = text.index('transform="', text.index(tag)) + len('transform="')
+                            data = (text[:at] + bad + text[at + 1:]).encode()   # its first number
+                        z.writestr(info, data)
+                with self.assertRaises(threemf.ThreeMFError, msg=(bad, where)):
+                    threemf.read(src)
+
+    def test_the_matrix_readers_refuse_non_finite_numbers(self):
+        for text in ("nan 0 0 0 1 0 0 0 1 0 0 0", "1 0 0 0 1 0 0 0 1 inf 0 0"):
+            with self.assertRaises(ValueError, msg=text):
+                g.from_3mf(text)
+        with self.assertRaises(ValueError):
+            g.from_config("1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 nan")
+
+
 if __name__ == "__main__":
     unittest.main()

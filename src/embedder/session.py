@@ -767,15 +767,32 @@ def _forget(note):
         pass
 
 
-def _alive_nt(pid, kernel32=None):
-    """Windows: OpenProcess + GetExitCodeProcess. Access denied means it exists."""
-    k = kernel32 or ctypes.windll.kernel32
+_KERNEL32 = None
+
+
+def _kernel32():
+    """kernel32 with its own last error kept per call (use_last_error) and the 64-bit HANDLE OpenProcess returns."""
+    global _KERNEL32
+    if _KERNEL32 is None:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        k.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+        k.CloseHandle.argtypes = (ctypes.c_void_p,)
+        _KERNEL32 = k
+    return _KERNEL32
+
+
+def _alive_nt(pid, kernel32=None, last_error=None):
+    """Windows: OpenProcess + GetExitCodeProcess. Access denied means it exists; anything unsure means alive."""
+    k = kernel32 or _kernel32()
     handle = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
     if not handle:
-        return k.GetLastError() != 87            # ERROR_INVALID_PARAMETER: no such process
+        return (last_error or ctypes.get_last_error)() != 87   # ERROR_INVALID_PARAMETER: no such process
     try:
         code = ctypes.c_ulong()
-        k.GetExitCodeProcess(handle, ctypes.byref(code))
+        if not k.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True   # the code could not be read: keep the copy
         return code.value == 259                 # STILL_ACTIVE
     finally:
         k.CloseHandle(handle)
