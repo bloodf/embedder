@@ -14,6 +14,9 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 
+if os.name == "nt":   # imported with the module: a first import inside the plugin's scope writes bytecode (audited)
+    import ctypes
+
 import geometry
 import pocket
 import presets
@@ -29,6 +32,7 @@ COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3m
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
+OWNER_SUFFIX = ".owner"      # <copy>.owner: the pid of the OrcaSlicer process that wrote the copy
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
 
@@ -626,6 +630,7 @@ class Session:
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
                 threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
+                _note_owner(out)
                 return out
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
@@ -673,12 +678,14 @@ class Session:
     # -------------------------------------------------------------- applied copies
 
     def _old_copies(self):
-        """The applied copies that may be deleted, newest first: (path, mtime, size). Kept: the newest copy of each
-        project, every copy written in this session, and any other copy changed in the last STALE_JOB_DAYS, since
-        this OrcaSlicer or another window may have any of those open."""
-        found = []
-        for name in os.listdir(self.storage):
+        """The applied copies that may be deleted, newest first: (path, mtime, size). Kept, since an OrcaSlicer may have
+        them open: the newest copy of each project, every copy this process wrote, and for STALE_JOB_DAYS a copy of
+        another window that is still running (or whose writer is unknown). A copy of an ended session goes at once."""
+        found, names = [], set(os.listdir(self.storage))
+        for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
+            if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names:
+                _forget(path)   # its copy was deleted by hand
             if m and os.path.isfile(path) and not os.path.islink(path):
                 st = os.stat(path)
                 found.append((path, m.group(1), st.st_mtime, st.st_size))
@@ -689,7 +696,7 @@ class Session:
         for path, project, mtime, size in found:
             if project not in seen:
                 seen.add(project)
-            elif path not in written and time.time() - mtime > STALE_JOB_DAYS * 86400:   # another window's copy: it may have it open, for a week
+            elif path not in written and _free(path, mtime):
                 old.append((path, mtime, size))
         return old, len(found) - len(old)
 
@@ -701,10 +708,12 @@ class Session:
             try:
                 os.remove(path)
             except FileNotFoundError:
+                _forget(path + OWNER_SUFFIX)
                 continue
             except OSError:
                 failed += 1
                 continue
+            _forget(path + OWNER_SUFFIX)
             removed, freed = removed + 1, freed + size
         return removed, freed, failed
 
@@ -726,6 +735,70 @@ class Session:
         """Delete every copy that may go; {removed, freed, failed} plus the status afterwards."""
         removed, freed, failed = self._delete(self._old_copies()[0])
         return {"removed": removed, "freed": freed, "failed": failed, **self.copies_status()}
+
+
+def _note_owner(copy):
+    """Best effort: a copy without a note is treated as a live other window's."""
+    try:
+        with open(copy + OWNER_SUFFIX, "w", encoding="utf-8") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+
+
+def _owner(copy):
+    try:
+        with open(copy + OWNER_SUFFIX, encoding="utf-8") as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+    return pid if pid > 0 else None   # os.kill(0) would signal our own process group
+
+
+def _forget(note):
+    try:
+        os.remove(note)
+    except OSError:
+        pass
+
+
+def _alive_nt(pid, kernel32=None):
+    """Windows: OpenProcess + GetExitCodeProcess. Access denied means it exists."""
+    k = kernel32 or ctypes.windll.kernel32
+    handle = k.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return k.GetLastError() != 87            # ERROR_INVALID_PARAMETER: no such process
+    try:
+        code = ctypes.c_ulong()
+        k.GetExitCodeProcess(handle, ctypes.byref(code))
+        return code.value == 259                 # STILL_ACTIVE
+    finally:
+        k.CloseHandle(handle)
+
+
+def pid_alive(pid):
+    """Whether process `pid` runs. Unsure is alive: a copy is then kept, never deleted under an open window.
+    ponytail: no start-time check against pid reuse (reading it needs a process query OrcaSlicer audits on POSIX);
+    a reused pid only keeps a copy, at most STALE_JOB_DAYS."""
+    if os.name == "nt":
+        return _alive_nt(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:   # PermissionError: another user's process, so it runs
+        return True
+    return True
+
+
+def _free(copy, mtime):
+    """A copy that is not this process's may go: its writer ended, or a week passed."""
+    owner = _owner(copy)
+    if owner == os.getpid():
+        return False
+    if owner is not None and not pid_alive(owner):
+        return True
+    return time.time() - mtime > STALE_JOB_DAYS * 86400
 
 
 def _stale(folder):
