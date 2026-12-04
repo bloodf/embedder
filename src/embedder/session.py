@@ -28,7 +28,7 @@ GLOBAL_BLOCKS = ("by_object", "no_pause_gcode", "raft")
 COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3mf$")
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
-STALE_JOB_DAYS = 7           # another window's job folder untouched this long was left behind (a crash)
+STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
 
@@ -674,7 +674,8 @@ class Session:
 
     def _old_copies(self):
         """The applied copies that may be deleted, newest first: (path, mtime, size). Kept: the newest copy of each
-        project and every copy written in this session, since OrcaSlicer may have any of those open."""
+        project, every copy written in this session, and any other copy changed in the last STALE_JOB_DAYS, since
+        this OrcaSlicer or another window may have any of those open."""
         found = []
         for name in os.listdir(self.storage):
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
@@ -688,7 +689,7 @@ class Session:
         for path, project, mtime, size in found:
             if project not in seen:
                 seen.add(project)
-            elif path not in written:
+            elif path not in written and time.time() - mtime > STALE_JOB_DAYS * 86400:   # another window's copy: it may have it open, for a week
                 old.append((path, mtime, size))
         return old, len(found) - len(old)
 

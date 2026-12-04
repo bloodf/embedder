@@ -771,7 +771,8 @@ class Apply(Base):
         newest = self.copy("Old-embedder-20260101-000000-aaaaaa.3mf", days_old=40)
         stale = self.copy("Old-embedder-20250101-000000-bbbbbb.3mf", days_old=50)
         chain = self.copy("Old-embedder-20250101-000000-bbbbbb-embedder-20250102-000000-cccccc-2.3mf", days_old=45)
-        many = [self.copy("Many-embedder-20261101-0000%02d-dddddd.3mf" % n, days_old=1 + n / 100) for n in range(14)]
+        many = [self.copy("Many-embedder-20261101-0000%02d-dddddd.3mf" % n, days_old=8 + n / 100) for n in range(14)]
+        recent = self.copy("Many-embedder-20261201-000000-eeeeee.3mf", days_old=3)   # another window may have it open
         mine = self.copy("notes.3mf", days_old=400)
         r = self.load()
         out = self.apply(r["job"], [self.pocket()])
@@ -779,11 +780,11 @@ class Apply(Base):
         self.assertIn(os.path.basename(newest), left)                 # the newest copy of a project stays, however old
         self.assertNotIn(os.path.basename(stale), left)               # older than KEEP_DAYS
         self.assertNotIn(os.path.basename(chain), left)               # a copy of a copy counts as the same project
-        self.assertIn(os.path.basename(many[0]), left)
-        self.assertEqual(sum(os.path.basename(m) in left for m in many), 1 + session.KEEP_COPIES)
+        self.assertIn(os.path.basename(recent), left)
+        self.assertEqual(sum(os.path.basename(m) in left for m in many), session.KEEP_COPIES)
         self.assertIn(os.path.basename(mine), left)                   # not an Embedder copy: never touched
         self.assertIn(out["name"], left)
-        self.assertEqual(out["pruned"], 2 + 14 - 1 - session.KEEP_COPIES)
+        self.assertEqual(out["pruned"], 2 + 14 - session.KEEP_COPIES)
 
     def test_clear_old_copies_keeps_what_orca_may_have_open(self):
         r = self.load()
@@ -799,7 +800,10 @@ class Apply(Base):
         cleared = self.s.clear_copies()
         self.assertEqual((cleared["removed"], cleared["freed"], cleared["failed"], cleared["count"]), (1, 1000, 0, 0))
         self.assertEqual(self.names(), sorted([first["name"], second["name"], os.path.basename(other)]))
-        fresh = session.Session(self.storage, self.store.effective)   # a new OrcaSlicer session
+        fresh = session.Session(self.storage, self.store.effective)   # a new OrcaSlicer session, or another window
+        self.assertEqual(fresh.copies_status()["count"], 0, "another window's copies are left for a week")
+        week = time.time() - session.STALE_JOB_DAYS * 86400 - 60
+        os.utime(os.path.join(self.storage, first["name"]), (week, week))
         self.assertEqual(fresh.copies_status()["count"], 1)
         fresh.clear_copies()
         self.assertEqual(self.names(), sorted([second["name"], os.path.basename(other)]))
