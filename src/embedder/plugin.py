@@ -320,9 +320,15 @@ class EmbedderPage(orca.pages.PagesPluginCapabilityBase):
                         same = f.read() == png
                 except OSError:
                     same = False
-                if not same:
-                    with open(path, "wb") as f:
-                        f.write(png)
+                if not same:   # another OrcaSlicer window may read it meanwhile: never a half-written icon
+                    tmp = "%s.%d-%d.tmp" % (path, os.getpid(), threading.get_ident())
+                    try:
+                        with open(tmp, "wb") as f:
+                            f.write(png)
+                        os.replace(tmp, path)
+                    finally:
+                        if os.path.exists(tmp):
+                            os.remove(tmp)
                 return path
             except OSError as e:
                 log("icon: can't write %s (%s)" % (path, e))

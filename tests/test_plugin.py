@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "embedder"), os.path.join(ROOT, "tests")]
@@ -73,6 +74,24 @@ class Bridge(Base):
         with open(icon, "rb") as f:
             self.assertEqual(f.read(), plugin._asset("icon.png"))
 
+    def test_the_icon_is_never_half_written_where_another_window_reads_it(self):
+        path = os.path.join(self.storage, "embedder-icon.png")
+        with open(path, "wb") as f:
+            f.write(b"old icon")
+        real, writes = open, []
+
+        def spy(file, mode="r", *a, **kw):
+            if "w" in mode:
+                writes.append(str(file))
+            return real(file, mode, *a, **kw)
+        with mock.patch("builtins.open", spy):
+            self.assertEqual(self.page.get_icon(), path)
+        self.assertNotIn(path, writes)
+        self.assertTrue(writes and all(str(os.getpid()) in w for w in writes), writes)
+        with open(path, "rb") as f:
+            self.assertEqual(f.read(), plugin._asset("icon.png"))
+        self.assertEqual(sorted(n for n in os.listdir(self.storage) if n.startswith("embedder-icon")), ["embedder-icon.png"])
+
     def test_hello_settings_and_unknown(self):
         r = self.call("hello")
         self.assertEqual(r["settings"]["cover_nfc"], 0.6)
@@ -84,7 +103,7 @@ class Bridge(Base):
         self.assertNotIn("error", self.reply(99))
 
     def test_a_language_that_cannot_be_saved_does_not_raise_into_the_host(self):
-        os.makedirs(os.path.join(self.storage, "settings.json.tmp"))   # the settings file can't be written
+        os.makedirs(os.path.join(self.storage, "settings.json"))   # a folder in its place: the settings can't be written
         self.page.on_message({"type": "ui_language", "value": "en"})
         self.assertEqual(self.error("settings.save", settings={"xy_clearance": 0.3}), "internal")
 
