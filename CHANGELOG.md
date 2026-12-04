@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-04
+
 ### Fixed
 - A project whose printable area lists a point without a Y value loads, as if it had no printable area, instead of failing with an internal error.
 - A settings file with a whole number too big for a float no longer makes every command fail; the value is ignored like any other invalid one.
