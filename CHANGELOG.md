@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.11] - 2026-12-04
+
 ### Fixed
 - A pocket shape picked for a preset in one OrcaSlicer window is no longer undone by a pick in another: the page sends only the pick, and the plugin lays it over the shapes already kept.
 - Deleting old applied copies (after an apply, or with Clear) no longer removes a copy another window may have open: another window's copies are left alone until they are a week old.
