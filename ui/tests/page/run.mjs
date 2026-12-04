@@ -441,7 +441,7 @@ test('the pocket shape starts at the insert\'s own, a pick is planned and kept p
   eq(last('cmd', 'pocket.plan').args.pocket_shape, 'square', 'sent as pocket_shape');
   await reply(last('cmd', 'pocket.plan'), {...PLAN, shape: 'square'});
   await until(() => last('cmd', 'settings.save'), 'kept for the preset');
-  eq(last('cmd', 'settings.save').args.settings.pocket_shapes, {'nfc-sticker-25': 'circle', 'magnet-disc-6x3': 'square'}, 'added to the ones kept');
+  eq(last('cmd', 'settings.save').args.settings.pocket_shapes, {'magnet-disc-6x3': 'square'}, 'only the pick: the plugin keeps the others, those of another window too');
   await reply(last('cmd', 'settings.save'), {...saved, pocket_shapes: {'nfc-sticker-25': 'circle', 'magnet-disc-6x3': 'square'}});
   eq(picked(), ['Square'], 'shown as picked');
   eq(toasts().length, 0, 'kept quietly');
@@ -453,7 +453,7 @@ test('the pocket shape starts at the insert\'s own, a pick is planned and kept p
   eq(last('cmd', 'settings.save').args.settings.pocket_shapes['magnet-disc-6x3'], 'circle', 'first the first');
   await reply(last('cmd', 'settings.save'), {...saved, pocket_shapes: {'nfc-sticker-25': 'circle', 'magnet-disc-6x3': 'circle'}});
   await until(() => cmds('settings.save').length === n + 2, 'the second quick pick is not lost');
-  eq(last('cmd', 'settings.save').args.settings.pocket_shapes, {'nfc-sticker-25': 'circle', 'magnet-disc-6x3': 'rectangle'}, 'then the newest');
+  eq(last('cmd', 'settings.save').args.settings.pocket_shapes, {'magnet-disc-6x3': 'rectangle'}, 'then the newest');
   await reply(last('cmd', 'settings.save'), {...saved, pocket_shapes: {'nfc-sticker-25': 'circle', 'magnet-disc-6x3': 'rectangle'}});
   await sleep(100);
   eq(cmds('settings.save').length, n + 2, 'and nothing more');
