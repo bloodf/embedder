@@ -8,6 +8,7 @@ import ntpath
 import os
 import re
 import shutil
+import stat
 import sys
 import threading
 import time
@@ -686,9 +687,13 @@ class Session:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
             if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names:
                 _forget(path)   # its copy was deleted by hand
-            if m and os.path.isfile(path) and not os.path.islink(path):
-                st = os.stat(path)
-                found.append((path, m.group(1), st.st_mtime, st.st_size))
+            if m:
+                try:
+                    st = os.lstat(path)   # one look: another window may delete it at any moment
+                except OSError:
+                    continue
+                if stat.S_ISREG(st.st_mode):   # a file, not a folder or a link
+                    found.append((path, m.group(1), st.st_mtime, st.st_size))
         found.sort(key=lambda c: c[2], reverse=True)
         with self.lock:
             written = set(self.written)
