@@ -362,15 +362,61 @@ class ProcessAlive(unittest.TestCase):
                 self.closed = True
         import ctypes
         self.enterContext(mock.patch.object(session, "ctypes", ctypes, create=True))   # imported only on Windows
-        self.assertFalse(session._alive_nt(5, Kernel32(0, error=87)))     # no such process
-        self.assertTrue(session._alive_nt(5, Kernel32(0, error=5)))       # access denied: it exists
+        alive = lambda k: session._alive_nt(5, k, last_error=k.GetLastError)
+        self.assertFalse(alive(Kernel32(0, error=87)))     # no such process
+        self.assertTrue(alive(Kernel32(0, error=5)))       # access denied: it exists
         k = Kernel32(42)
-        self.assertTrue(session._alive_nt(5, k))                          # STILL_ACTIVE
+        self.assertTrue(alive(k))                          # STILL_ACTIVE
         self.assertTrue(k.closed)
-        self.assertFalse(session._alive_nt(5, Kernel32(42, code=0)))      # ended, handle still held somewhere
+        self.assertFalse(alive(Kernel32(42, code=0)))      # ended, handle still held somewhere
         with mock.patch.object(session.os, "name", "nt"), mock.patch.object(session, "_alive_nt", return_value=False) as nt:
             self.assertFalse(session.pid_alive(7))
             nt.assert_called_once_with(7)
+
+    def test_windows_keeps_a_copy_when_the_exit_code_cannot_be_read(self):
+        """GetExitCodeProcess failing left the code at 0: "ended", and a live window's copy could be deleted."""
+        import ctypes
+        self.enterContext(mock.patch.object(session, "ctypes", ctypes, create=True))
+
+        class Failing:
+            def OpenProcess(self, access, inherit, pid):
+                return 42
+
+            def GetExitCodeProcess(self, handle, out):
+                return 0   # failed; out untouched
+
+            def CloseHandle(self, handle):
+                self.closed = True
+        k = Failing()
+        self.assertTrue(session._alive_nt(5, k, last_error=lambda: 0))
+        self.assertTrue(k.closed)
+
+    def test_windows_loads_kernel32_with_its_last_error_and_a_pointer_handle(self):
+        import ctypes
+        made = []
+
+        class Fn:
+            def __init__(self, result):
+                self.result, self.restype, self.argtypes = result, None, None
+
+            def __call__(self, *a):
+                return self.result(*a)
+
+        class Dll:
+            def __init__(self, name, use_last_error=False):
+                made.append((name, use_last_error))
+                self.OpenProcess = Fn(lambda *a: None)
+                self.GetExitCodeProcess = Fn(lambda *a: 1)
+                self.CloseHandle = Fn(lambda *a: 1)
+        self.enterContext(mock.patch.object(session, "ctypes", ctypes, create=True))
+        self.enterContext(mock.patch.object(ctypes, "WinDLL", Dll, create=True))
+        self.enterContext(mock.patch.object(ctypes, "get_last_error", lambda: 87, create=True))
+        self.enterContext(mock.patch.object(session, "_KERNEL32", None, create=True))
+        self.assertFalse(session._alive_nt(5))   # OpenProcess failed, and the last error says: no such process
+        self.assertEqual(made, [("kernel32", True)])
+        k = session._kernel32()
+        self.assertIs(k.OpenProcess.restype, ctypes.c_void_p)
+        self.assertEqual(made, [("kernel32", True)], "loaded once")
 
 
 if __name__ == "__main__":
