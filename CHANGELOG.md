@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.10] - 2026-12-04
+
 ### Fixed
 - Two OrcaSlicer windows open at once no longer overwrite each other's settings: each save re-reads the file under a lock and changes only what it was given, each writer uses its own temporary file, and a window sees a preset or setting the other one saved.
 - A settings file that no longer parses falls back to the last saved copy (`settings.json.bak`) instead of quietly resetting every setting and preset.
