@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-04
+
 ### Added
 - Embedder joins the plugin mesh, so the other bloodf plugins in the same OrcaSlicer can see it is loaded, and its version. It publishes a small entry in memory only: no file, and no new permission.
 
