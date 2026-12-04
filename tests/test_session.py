@@ -573,6 +573,14 @@ class Plan(Base):
         self.assertEqual(res2["count"], 1)
         self.assertEqual(res2["items"][0]["args"]["object"], 1)
 
+    def test_auto_fridge_cover_that_is_not_a_number_is_a_bad_request(self):
+        """cover went straight into float(): a string was an internal error, not the page's bad_request."""
+        r = self.load(fixtures.build, objects=[fixtures.cube_object("a", size=40)])
+        for bad in ("x", [1], {"a": 1}, True, -1, 11):
+            self.assertEqual(self.error(self.s.auto_fridge, {"job": r["job"], "object": 0, "count": 1, "cover": bad}), "bad_request", bad)
+        ok = self.s.auto_fridge({"job": r["job"], "object": 0, "count": 1, "cover": 0.4})
+        self.assertEqual(ok["items"][0]["args"]["cover"], 0.4)
+
     def test_auto_fridge_physics_sizing_and_weak_hold_warning(self):
         # Moderate tall column (45x45x60 mm, 15% infill) -> scales up to 2x2 = 4 magnets
         mid = {"name": "mid", "parts": [fixtures.part("mid", fixtures.box(45, 45, 60))]}

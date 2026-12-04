@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A project whose printable area lists a point without a Y value loads, as if it had no printable area, instead of failing with an internal error.
+- A settings file with a whole number too big for a float no longer makes every command fail; the value is ignored like any other invalid one.
+- Placing bottom magnet pockets with a cover that is not a number is refused as a bad request instead of an internal error.
+
 ## [0.11.8] - 2026-12-03
 
 ### Changed

@@ -364,7 +364,7 @@ def _bed(value):
         pts = [tuple(float(c) for c in str(p).split("x")) for p in value or []]
     except ValueError:
         return None
-    if len(pts) < 3:
+    if len(pts) < 3 or any(len(p) < 2 for p in pts):   # "200" has no y
         return None
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
     return (min(xs), min(ys)), (max(xs), max(ys))

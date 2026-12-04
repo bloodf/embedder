@@ -890,9 +890,11 @@ test('a command that answers at once is never said to be still working; one that
   await sleep(900);
   eq(seen, 0, 'no banner came and went, and none for a background read');
   await tab('embed');
-  await click(byTest('auto-fridge-2'));
+  // Timed from the click: under load the settle after a click can itself outlast SLOW_MS, and then the banner is right.
+  const clicked = performance.now();
+  byTest('auto-fridge-2').click();
   await sleep(250);
-  assert(!byTest('waiting'), 'not at once');
+  assert(!byTest('waiting') || performance.now() - clicked >= 600, 'not at once');
   await until(() => byTest('waiting'), 'said once it takes long');
   obs.disconnect();
   eq(text(byTest('waiting')), 'Still working: Placing bottom magnet pockets…', 'in plain words');
@@ -1350,7 +1352,8 @@ test('arrow keys step the pocket in hand along its face, R turns it, Delete remo
   assert(Math.abs(dist(step.args.point, from) - 5) < 1e-3, 'Shift: 5 mm: ' + step.args.point);
   const start = step.args.point, base = cmds('pocket.plan').length;
   await sleep(150);   // past the pause between two plans, so the first press is planned at once
-  await press('ArrowRight', false, true); await press('ArrowRight', false, true); await press('ArrowRight');   // a held key: no waiting between repeats
+  // a held key: no waiting between repeats, nor for the page to settle, which under load could outlast PLAN_WAIT_MS
+  await press('ArrowRight', false, true); await press('ArrowRight', false, true); await press('ArrowRight', false, true);
   await sleep(300);
   eq(cmds('pocket.plan').length, base + 1, 'one plan is out while the key repeats');
   await answerPlans(planAt);

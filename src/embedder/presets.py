@@ -81,7 +81,7 @@ def find(pid):
 
 def _dim(raw, key):
     value = raw.get(key)
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
         raise PresetError("bad_dimension", "%s must be a number" % key)
     if not 0 < value <= MAX_DIM:
         raise PresetError("bad_dimension", "%s must be between 0 and %g mm" % (key, MAX_DIM))
