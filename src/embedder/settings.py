@@ -1,8 +1,10 @@
 """One flat, validated settings store for the Embedder page. Free of the `orca` module."""
 
+import contextlib
 import json
 import os
 import threading
+import time
 
 import pocket
 import presets
@@ -22,6 +24,8 @@ DEFAULTS = {
     "pocket_shapes": {},     # preset id -> the pocket shape the user picked for it (pocket.SHAPES), oldest first
 }
 MAX_POCKET_SHAPES = 500
+LOCK_WAIT = 2.0     # s a save waits for another window's lock before it writes anyway
+LOCK_STALE = 10.0   # s after which a lock is a crashed window's and is taken over
 RANGES = {"xy_clearance": (0.0, 1.0), "z_clearance": (0.0, 1.0), "cover_magnet": (0.0, 10.0), "cover_nfc": (0.0, 10.0)}
 
 
@@ -46,41 +50,107 @@ def _clean(key, value):
     return float(value) if low <= value <= high else None
 
 
+def _parse(text):
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("settings are not an object")
+    return data
+
+
 class Store:
-    """JSON file at `path`, or load() -> text / save(text) callables when no path is available."""
+    """JSON file at `path`, or load() -> text / save(text) callables when no path is available. Several OrcaSlicer
+    windows may share the file: each save re-reads it under a lock folder and changes only the keys it was given, a
+    change saved by another window is read back when the file changed, and a copy in <path>.bak stands in for a
+    file that no longer parses."""
 
     def __init__(self, path=None, load=None, save=None):
         self.path, self._load, self._save = path, load, save
         self.lock = threading.RLock()
+        self._seen = None   # (inode, mtime, size) of the file self.data was read from
         self.data = self._read()
 
-    def _read(self):
+    def _stamp(self):
         try:
-            if self.path:
-                with open(self.path, encoding="utf-8") as f:
-                    text = f.read()
-            elif self._load:
-                text = self._load()
-            else:
+            st = os.stat(self.path)
+        except OSError:
+            return None
+        return st.st_ino, st.st_mtime_ns, st.st_size
+
+    def _read(self):
+        if not self.path:
+            try:
+                return _parse(self._load()) if self._load else {}
+            except (ValueError, TypeError):
                 return {}
-            data = json.loads(text)
-        except (OSError, ValueError, TypeError):
-            return {}
-        return data if isinstance(data, dict) else {}
+        self._seen = self._stamp()
+        for path in (self.path, self.path + ".bak"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    return _parse(f.read())
+            except FileNotFoundError:
+                return {}   # no file: nothing saved (a deleted file is a reset, not a restore)
+            except (OSError, ValueError):
+                continue    # cut short or garbled: the backup
+        return {}
+
+    def _sync(self):
+        if self.path and self._stamp() != self._seen:
+            self.data = self._read()
+
+    @contextlib.contextmanager
+    def _locked(self):
+        """Across processes: a lock folder next to the file (mkdir is atomic everywhere)."""
+        if not self.path:
+            yield
+            return
+        lock, end, mine = self.path + ".lock", time.monotonic() + LOCK_WAIT, False
+        while True:
+            try:
+                os.mkdir(lock)
+                mine = True
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - os.stat(lock).st_mtime > LOCK_STALE:
+                        os.rmdir(lock)
+                        continue
+                except OSError:
+                    continue
+            except OSError:
+                break   # no lock possible here: write without one
+            if time.monotonic() > end:
+                break   # ponytail: a lock held past LOCK_WAIT is ignored, not waited for; a save can then race
+            time.sleep(0.02)
+        try:
+            yield
+        finally:
+            if mine:
+                with contextlib.suppress(OSError):
+                    os.rmdir(lock)
+
+    def _replace(self, path, text):
+        tmp = "%s.%d-%d.tmp" % (path, os.getpid(), threading.get_ident())   # one per writer
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, path)
+        finally:
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
 
     def _write(self, data):
         text = json.dumps(data, indent=1)   # in order: pocket_shapes keeps its newest last
         if self.path:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, self.path)
+            self._replace(self.path, text)
+            self._replace(self.path + ".bak", text)
+            self._seen = self._stamp()
         elif self._save:
             self._save(text)
         self.data = data
 
     def effective(self):
         with self.lock:
+            self._sync()
             out = {**DEFAULTS, "user_presets": [], "pocket_shapes": {}}
             for key in DEFAULTS:
                 if key in self.data:
@@ -91,11 +161,14 @@ class Store:
 
     def raw(self):
         with self.lock:
+            self._sync()
             return dict(self.data)
 
     def update(self, changes):
         """Validate and persist {key: value}; unknown or invalid keys are ignored. Returns effective()."""
-        with self.lock:
+        with self.lock, self._locked():
+            if self.path:
+                self.data = self._read()   # what the other windows saved meanwhile stays
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
                 clean = _clean(key, value) if key in DEFAULTS else None
