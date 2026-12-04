@@ -520,6 +520,13 @@ class Write(Base):
             threemf._publish(tmp_f, dst_f)
         self.assertEqual(cm.exception.code, "exists")
 
+    def test_a_printable_area_point_without_y_is_unknown_not_a_crash(self):
+        """A malformed printable_area ("200" with no y) reads as no bed, as a non-number does, not an IndexError."""
+        self.assertIsNone(threemf._bed(["0x0", "200", "200x200"]))
+        self.assertIsNone(threemf._bed("0x0,200,200x200,0x200"))
+        src = self.make(fixtures.build, settings={**fixtures.SETTINGS, "printable_area": ["0x0", "200", "200x200", "0x200"]})
+        self.assertIsNone(threemf.read(src).bed)
+
 
 if __name__ == "__main__":
     unittest.main()
