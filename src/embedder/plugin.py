@@ -356,6 +356,8 @@ class EmbedderPage(orca.pages.PagesPluginCapabilityBase):
         if kind == "ui_language":
             try:
                 get_store(self).update({"ui_language": data.get("value")})
+            except settings.SettingsLocked as e:
+                log("ui_language not saved: %s" % e.detail)
             except Exception as e:   # a notice with no reply: log it, never raise into OrcaSlicer's callback
                 log("ui_language not saved: %r" % e)
             return
@@ -370,6 +372,9 @@ class EmbedderPage(orca.pages.PagesPluginCapabilityBase):
             if cmd not in COMMANDS:
                 raise CommandError("unknown_command", str(cmd))
             self.reply(msg_id, COMMANDS[cmd](self, args))
+        except settings.SettingsLocked as e:   # said on the page (as a failed save) and kept in the log
+            log("command %s: %s" % (cmd, e.detail))
+            self.reply(msg_id, error={"code": e.code, "detail": e.detail})
         except (CommandError, session.SessionError, presets.PresetError) as e:
             self.reply(msg_id, error={"code": e.code, "detail": e.detail})
         except Exception as e:

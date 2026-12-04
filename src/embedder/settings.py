@@ -6,6 +6,11 @@ import os
 import threading
 import time
 
+if os.name == "nt":   # imported with the module: a first import inside the plugin's scope writes bytecode (audited)
+    import msvcrt
+else:
+    import fcntl
+
 import pocket
 import presets
 
@@ -24,8 +29,8 @@ DEFAULTS = {
     "pocket_shapes": {},     # preset id -> the pocket shape the user picked for it (pocket.SHAPES), oldest first
 }
 MAX_POCKET_SHAPES = 500
-LOCK_WAIT = 2.0     # s a save waits for another window's lock before it writes anyway
-LOCK_STALE = 10.0   # s after which a lock is a crashed window's and is taken over
+LOCK_WAIT = 5.0     # s a save waits for another window's lock; then it fails, never writes without it
+LOCK_SUFFIX = ".lck"   # the lock file next to settings.json (0.11.14 and older used a ".lock" folder)
 RANGES = {"xy_clearance": (0.0, 1.0), "z_clearance": (0.0, 1.0), "cover_magnet": (0.0, 10.0), "cover_nfc": (0.0, 10.0)}
 
 
@@ -58,6 +63,36 @@ def _merge_shapes(saved, picks):
     if not good:
         return saved
     return {**{k: v for k, v in saved.items() if k not in good}, **{k: v for k, v in good.items() if v is not None}}
+
+
+class SettingsLocked(RuntimeError):
+    """Another OrcaSlicer window holds the settings lock: nothing was saved. `code` is stable for the page."""
+    code = "settings_locked"
+
+    def __init__(self, detail):
+        super().__init__(detail)
+        self.detail = detail
+
+
+def _try_lock(f):
+    """Take the OS lock on the open lock file without waiting. The OS lets go of it when the process ends."""
+    try:
+        if os.name == "nt":
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _unlock(f):
+    if os.name == "nt":
+        with contextlib.suppress(OSError):
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    # POSIX: closing the file lets go of flock
 
 
 def _parse(text):
@@ -109,34 +144,30 @@ class Store:
 
     @contextlib.contextmanager
     def _locked(self):
-        """Across processes: a lock folder next to the file (mkdir is atomic everywhere)."""
+        """Across processes: an OS lock (flock, or msvcrt.locking on Windows) on a file next to the settings. A save
+        waits LOCK_WAIT for it and then fails: it never writes without it. A window that ended has let go already,
+        so only a live window that hangs can keep it."""
         if not self.path:
             yield
             return
-        lock, end, mine = self.path + ".lock", time.monotonic() + LOCK_WAIT, False
-        while True:
-            try:
-                os.mkdir(lock)
-                mine = True
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - os.stat(lock).st_mtime > LOCK_STALE:
-                        os.rmdir(lock)
-                        continue
-                except OSError:
-                    continue
-            except OSError:
-                break   # no lock possible here: write without one
-            if time.monotonic() > end:
-                break   # ponytail: a lock held past LOCK_WAIT is ignored, not waited for; a save can then race
-            time.sleep(0.02)
+        lock = self.path + LOCK_SUFFIX
         try:
-            yield
+            f = open(lock, "a+b")   # never deleted: removing a lock file while another process waits on it races
+        except OSError as e:
+            raise SettingsLocked("the settings lock %s can't be opened (%s); nothing was saved" % (lock, e)) from None
+        try:
+            end = time.monotonic() + LOCK_WAIT
+            while not _try_lock(f):
+                if time.monotonic() > end:
+                    raise SettingsLocked("another OrcaSlicer window has held the settings lock for %g s; nothing was "
+                                         "saved (close that window, or the one that hangs, and try again)" % LOCK_WAIT)
+                time.sleep(0.02)
+            try:
+                yield
+            finally:
+                _unlock(f)
         finally:
-            if mine:
-                with contextlib.suppress(OSError):
-                    os.rmdir(lock)
+            f.close()
 
     def _replace(self, path, text):
         tmp = "%s.%d-%d.tmp" % (path, os.getpid(), threading.get_ident())   # one per writer
