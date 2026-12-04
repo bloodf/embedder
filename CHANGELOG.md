@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.14] - 2026-12-04
+
 ### Fixed
 - Copies of an object turned about the bed's vertical axis, with the object lying on its side, now take embedded pockets. A copy turned about its own tilted axis, whose pocket would print tipped over, is refused instead of allowed. A flattened copy is refused instead of causing an internal error.
 - Adding a pocket while removing the first part listed for an object (an Embedder pocket moved to the top in OrcaSlicer) no longer writes a project OrcaSlicer can't read.
