@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.12] - 2026-12-04
+
 ### Fixed
 - Clear and the clean-up after an apply again remove old copies from an earlier OrcaSlicer session right away. Each applied copy now records which OrcaSlicer process wrote it (`<copy>.owner`). A copy whose process has ended may go at once; only a copy of another window that is still running, or one whose writer is unknown (copies made before this version), waits a week.
 
