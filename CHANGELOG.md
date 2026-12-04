@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Embedder joins the plugin mesh, so the other bloodf plugins in the same OrcaSlicer can see it is loaded, and its version. It publishes a small entry in memory only: no file, and no new permission.
+
+### Changed
+- Shared Orca UI foundation 5.20.0 (no visible change on this page).
+
 ## [0.11.16] - 2026-12-04
 
 ### Fixed
