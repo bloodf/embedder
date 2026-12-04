@@ -333,7 +333,7 @@ class Mesh:
                 for cap, v in (needs.get(pid) or {}).items():
                     if state == "running" and peer.cap_state(cap, v) != "ok":
                         state = "newer" if peer.cap_state(cap, v) == "newer" else "update"
-            elif peer is not None and peer.state in ("running", "other_process", "stale"):
+            elif peer is not None and peer.state in ("running", "other_process"):
                 state, version = peer.state, peer.version
                 if (needs.get(pid) or {}) and state == "running":
                     state = "update"
@@ -355,15 +355,13 @@ def legacy_state(doc, plugin, now, pid):
     ts, session = _num(doc.get("ts")), doc.get("session")
     if ts is None or not isinstance(session, str) or not session:
         return "incompatible"
-    if doc.get("pid") != pid:
-        return "other_process"
     if doc.get("state") == "stopped":
         return "stopped"
     if doc.get("state") != "active":
         return "incompatible"
     if ts > now + FUTURE_SLACK or now - ts > FRESH:
         return "stale"
-    return "running"
+    return "running" if doc.get("pid") == pid else "other_process"
 
 
 def _read_json(path):

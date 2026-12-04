@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Shared Orca UI foundation 5.21.3 and its plugin mesh module, which fixes how another plugin's old presence file is read. Embedder doesn't read presence files, so nothing changes in what it does.
+
 ## [0.12.1] - 2026-12-05
 
 ### Changed
