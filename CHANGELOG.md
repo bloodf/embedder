@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.15] - 2026-12-04
+
 ### Fixed
 - A settings save never writes without the lock the other OrcaSlicer windows take. Before, a save that waited 2 s for the lock wrote anyway and could undo another window's change. The lock is now held by the operating system (a file lock), so a window that closed or crashed has always let go of it. Only a window that is still open and hangs can hold it: the save then fails after 5 s, the log says why, and the page says it was not saved (the Settings page offers Retry).
 
