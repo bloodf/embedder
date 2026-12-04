@@ -95,6 +95,22 @@ class SharedSettings(Tmp):
         self.assertTrue(os.path.isdir(self.path + ".lock"), "someone else's lock is left alone")
 
 
+class SharedPocketShapes(Tmp):
+    def test_a_shape_picked_in_one_window_survives_a_pick_in_the_other(self):
+        a, b = settings.Store(self.path), settings.Store(self.path)
+        a.update({"pocket_shapes": {"magnet-disc-6x3": "square"}})
+        b.update({"pocket_shapes": {"nfc-sticker-25": "circle"}})
+        self.assertEqual(settings.Store(self.path).effective()["pocket_shapes"],
+                         {"magnet-disc-6x3": "square", "nfc-sticker-25": "circle"})
+
+    def test_a_pick_goes_last_and_none_forgets_one(self):
+        st = settings.Store(self.path)
+        st.update({"pocket_shapes": {"a": "square", "b": "circle"}})
+        self.assertEqual(list(st.update({"pocket_shapes": {"a": "hexagon"}})["pocket_shapes"].items()), [("b", "circle"), ("a", "hexagon")])
+        self.assertEqual(st.update({"pocket_shapes": {"b": None}})["pocket_shapes"], {"a": "hexagon"})
+        self.assertEqual(st.update({"pocket_shapes": {"zz": "nope"}})["pocket_shapes"], {"a": "hexagon"})   # a bad pick changes nothing
+
+
 class CorruptSettings(Tmp):
     def test_a_corrupt_file_falls_back_to_the_backup(self):
         settings.Store(self.path).update({"xy_clearance": 0.3, "user_presets": [{**PRESET, "id": "user-a"}]})
@@ -183,6 +199,32 @@ class SharedJobs(Tmp):
                 break
             time.sleep(0.01)
         self.assertFalse(os.path.exists(old))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+class SharedCopies(Tmp):
+    def apply(self, s):
+        job_id, source = s.new_job()
+        fixtures.cube(source)
+        r = s.load(job_id, "/p/Part.3mf", 1, {})
+        return s.apply({"job": r["job"], "pockets": [], "remove": []})["path"]
+
+    def test_another_windows_copies_are_left_for_a_week(self):
+        store = settings.Store()
+        a, b = session.Session(self.dir, store.effective), session.Session(self.dir, store.effective)
+        a1, a2 = self.apply(a), self.apply(a)
+        self.apply(b)
+        self.assertTrue(os.path.exists(a1) and os.path.exists(a2), "the other window may have them open")
+        self.assertEqual(b.copies_status()["count"], 0)
+        self.assertEqual(b.clear_copies()["removed"], 0)
+        past = time.time() - session.STALE_JOB_DAYS * 86400 - 60
+        os.utime(a1, (past, past))
+        self.assertEqual(b.copies_status()["count"], 1)
+        self.assertEqual(b.clear_copies()["removed"], 1)
+        self.assertFalse(os.path.exists(a1))
+        self.assertTrue(os.path.exists(a2))
 
 
 if __name__ == "__main__":

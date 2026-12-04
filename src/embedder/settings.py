@@ -50,6 +50,16 @@ def _clean(key, value):
     return float(value) if low <= value <= high else None
 
 
+def _merge_shapes(saved, picks):
+    """The saved picks with `picks` laid over them, the new ones last (newest last); a pick of None forgets one. No
+    valid pick at all changes nothing."""
+    saved = saved if isinstance(saved, dict) else {}
+    good = {k: v for k, v in picks.items() if v is None or _clean("pocket_shapes", {k: v})}
+    if not good:
+        return saved
+    return {**{k: v for k, v in saved.items() if k not in good}, **{k: v for k, v in good.items() if v is not None}}
+
+
 def _parse(text):
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -171,6 +181,8 @@ class Store:
                 self.data = self._read()   # what the other windows saved meanwhile stays
             data = dict(self.data)
             for key, value in (changes if isinstance(changes, dict) else {}).items():
+                if key == "pocket_shapes" and isinstance(value, dict):   # merged by key: another window's picks stay
+                    value = _merge_shapes(data.get(key), value)
                 clean = _clean(key, value) if key in DEFAULTS else None
                 if clean is not None:
                     data[key] = clean
