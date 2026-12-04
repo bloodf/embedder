@@ -11,17 +11,22 @@ from pathlib import Path
 
 import orca
 
+import mesh
 import presets
 import session
 import settings
 
 VERSION = "0.0.0-dev"
+FOUNDATION = "0.0.0-dev"   # the ui-foundation version, filled in by scripts/build.py
+MESH_BEAT = 5.0            # s between beats: a mesh entry without one reads as not answering after 60 s
 
 _store = None
 _store_lock = threading.Lock()
 _storage_dir = None
 _session = None
 _session_lock = threading.Lock()
+_mesh = None
+_mesh_lock = threading.Lock()
 
 
 def log(msg):
@@ -177,6 +182,39 @@ def open_in_orca(path):
 
 
 _open_in_orca = open_in_orca
+
+
+# ---------------------------------------------------------------------- plugin mesh
+
+def _mesh_request(request):
+    """A companion's request, on the beat thread. Embedder is a tab, which OrcaSlicer 2.5.3 can't bring forward, and
+    has nothing to refresh or set up: logged only."""
+    log("mesh: %s asked for %s, which the Embedder tab can't do" % (request.get("from"), request.get("action")))
+
+
+def _join_mesh():
+    """Publish Embedder in the shared registry (memory only). No data folder: no presence file for older plugins (none
+    reads one for Embedder) and no scan of .install_state.json (OrcaSlicer denies those files to plugins)."""
+    global _mesh
+    with _mesh_lock:
+        if _mesh is not None:
+            return
+        m = mesh.Mesh("embedder", "Embedder", VERSION, foundation=FOUNDATION, log=log)
+        try:
+            m.join(page={"kind": "tab"})
+        except (TypeError, ValueError) as e:
+            log("mesh: not joined (%s)" % e)
+            return
+        m.start(handle=_mesh_request, every=MESH_BEAT)
+        _mesh = m
+
+
+def _leave_mesh():
+    global _mesh
+    with _mesh_lock:
+        m, _mesh = _mesh, None
+    if m is not None:
+        m.leave()
 
 
 # ---------------------------------------------------------------------- commands
@@ -383,9 +421,10 @@ class EmbedderPage(orca.pages.PagesPluginCapabilityBase):
 
     def on_load(self):
         _storage()
+        _join_mesh()
 
     def on_unload(self):
-        pass
+        _leave_mesh()
 
 
 @orca.plugin
