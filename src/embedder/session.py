@@ -453,6 +453,8 @@ class Session:
         cover = args.get("cover")
         if cover is None:
             cover = min(cfg["cover_magnet"], 0.4)
+        else:
+            cover = _number(args, "cover", low=0, high=10)
 
         grade, surface = self._hold_choice(args, cfg)
         vol_mm3, z_com_mm, span_mm, infill_pct, density, _ = self._hold_inputs(job, normal_parts, down_tris)
