@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Clearing old copies no longer deletes a copy another OrcaSlicer window has loaded. Loading a copy now leaves a small note next to it while that window runs.
+- Apply waits until a change to a staged pocket is planned, so the new copy gets the pocket where it was moved, not where it was before.
+- An Apply that finishes after another project was loaded no longer shows its result over that project or clears its staged pockets.
+- Applying a copy again keeps the polarity of its magnets (N up, S up) in the pause message.
+- An instance set to not print no longer counts in the inserts to have ready or in the pause message.
+- A preset that is gone is no longer named by its internal id in the error message.
+
 ## [0.12.4] - 2026-12-06
 
 ### Changed
