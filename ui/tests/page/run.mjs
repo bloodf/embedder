@@ -900,6 +900,14 @@ test('a command that answers at once is never said to be still working; one that
   eq(text(byTest('waiting')), 'Still working: Placing bottom magnet pockets…', 'in plain words');
 `);
 
+test('a preset that is gone is said without its internal id', `
+  await loaded();
+  const m = await place(null);
+  await fail(m, {code: 'unknown_preset', detail: 'user-deadbeef'});
+  await until(() => alerts().includes('preset was not found'), 'said: ' + alerts());
+  assert(!document.body.innerText.includes('user-deadbeef'), 'the id is not shown: ' + alerts());
+`);
+
 test('a failed command says so in words; what Python said is offered to copy, never shown', `
   await loaded();
   await click(q('#rm-9'));
@@ -1234,6 +1242,77 @@ test('a pocket of the list taken in hand is changed by the form in place; a chan
   await place(PLAN);
   eq(pressed(), ['false'], 'placing a new pocket lets go of the one in hand');
   eq(text(byTest('staged-count')), '1', 'and moves nothing');
+`);
+
+test('Apply waits while a change to a pocket of the list is still planned, then writes the change', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('.oui-listrow-pick'));
+  const before = cmds('pocket.plan').length;
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => cmds('pocket.plan').length > before, 'the change is planned');
+  assert(byTest('apply').disabled, 'Apply is off while the change is planned');
+  await click(byTest('apply'));
+  await settle();
+  eq(cmds('project.apply').length, 0, 'nothing is written from the old row');
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, mode: 'open', pause_z: null});
+  await until(() => !byTest('apply').disabled, 'the change is in its row: Apply is on again');
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  eq(last('cmd', 'project.apply').args.pockets.map(p => p.mode), ['open'], 'the copy gets the change');
+`);
+
+test('an auto fridge pocket taken in hand and left as it is can be applied', `
+  await loaded();
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  // the arguments as Python's auto fridge writes them
+  const mk = x => ({object: 0, part: 0, tri: 0, point: [x, 110, 0], mode: 'embedded', preset: 'magnet-disc-6x3', cover: 0.4, fridge: true, magnet_grade: 'N52'});
+  const plan = {...PLAN, face: 'bottom', pause_z: 3.8, warnings: []};
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 2, items: [{args: mk(104), plan}, {args: mk(116), plan}]});
+  await until(() => rows('staged').length === 2, 'two staged');
+  await click(q('.oui-listrow-pick'));
+  await settle();
+  assert(!byTest('apply').disabled, 'Apply is on: nothing in hand changed');
+`);
+
+test('a let-go change still planned for its row holds Apply back until its answer', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('.oui-listrow-pick'));
+  const before = cmds('pocket.plan').length;
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => cmds('pocket.plan').length > before, 'the change is planned');
+  await click(byTest('done'));
+  assert(byTest('apply').disabled, 'Apply is off while the row waits for its plan');
+  await answerPlans(args => ({...PLAN, mode: args.mode, pause_z: null}));
+  await until(() => !byTest('apply').disabled, 'the row took the change: Apply is on again');
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  eq(last('cmd', 'project.apply').args.pockets.map(p => p.mode), ['open'], 'the copy gets the change');
+`);
+
+test('an Apply answer that comes after another project was loaded leaves that project alone', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  const out = last('cmd', 'project.apply');
+  await click(byTest('reload'));
+  await until(() => cmds('project.load').length === 2, 'loads again');
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'j2', name: 'other'});
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await place(PLAN);
+  await click(byTest('add'));
+  await reply(out, {path: '/storage/cube-embedder-20261114-120000-j1.3mf', name: 'cube-embedder-20261114-120000-j1.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0});
+  await settle();
+  assert(!byTest('result-banner') && !byTest('result'), 'no result of the old project shows under the new one');
+  eq(text(byTest('staged-count')), '1', 'the new project keeps its staged pocket');
+  assert(byTest('apply') && !byTest('apply').disabled, 'and can still be applied');
 `);
 
 test('a click on a pocket selects it, a click on its row too; Escape and a click on nothing let go of it', `

@@ -54,8 +54,10 @@ after the existing ones.
 ### Names
 
 A part Embedder made is named `Embedder <label> (<mode>)`, for example `Embedder 6x3 magnet (embedded)`.
-The name is how a later load recognises it (`^Embedder (.+) \((embedded|open)\)$`, subtype
-`negative_part`) and offers to remove or re-apply it. Parts without that pattern are never touched.
+A magnet with a polarity carries it before the mode: `Embedder 6x3 magnet (N up) (embedded)`. OrcaSlicer keeps a
+part's name when it saves a project, so the polarity is still there when the copy is applied again and its pause
+says it once more. The name is how a later load recognises it (`^Embedder (.+?)(?: \(([NS]) up\))? \((embedded|open)\)$`,
+subtype `negative_part`) and offers to remove or re-apply it. Parts without that pattern are never touched.
 Removing a part deletes its `<component>`, its mesh `<object>` and its `<part>` entry.
 
 ### The matrix
