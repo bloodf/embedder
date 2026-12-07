@@ -34,6 +34,7 @@ KEEP_COPIES = 10             # older copies kept after an apply, besides the one
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
 OWNER_SUFFIX = ".owner"      # <copy>.owner: the pid of the OrcaSlicer process that wrote the copy
+READER_SUFFIX = ".reader-"   # <copy>.reader-<pid>: an OrcaSlicer process loaded the copy; a lease renewed while it runs
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
 
@@ -66,7 +67,7 @@ class Job:
 
     def copies(self, object_id):
         """How many instances of the object print on this plate (a negative part cuts each of them)."""
-        return sum(1 for e in self.entries if e.obj.id == object_id)
+        return sum(1 for e in self.entries if e.obj.id == object_id and e.item.printable)
 
 
 def _bytes(arr):
@@ -136,6 +137,7 @@ class Session:
         self.pending = None      # id of the load in flight: its export or parse may still fail
         self.written = set()     # copies applied in this OrcaSlicer session: any of them may be open
         self.mine = set()        # job folders this window made; another window's are its own to clean
+        self.reading = None      # the applied copy the loaded project is (any window's): its lease keeps it
 
     # -------------------------------------------------------------- lifecycle
 
@@ -189,9 +191,22 @@ class Session:
             self.job, self.pending = loaded, None
             old = [os.path.join(jobs, n) for n in os.listdir(jobs) if n != job_id and (n in self.mine or _stale(os.path.join(jobs, n)))]
             self.mine = {job_id}
+            was, self.reading = self.reading, self._copy_path(project_path)
+        if was and was != self.reading:
+            _forget(_lease(was))
+        if self.reading:
+            _renew(self.reading)
         if old:   # off this thread; a worker still reading one of them gets stale_job
             threading.Thread(target=lambda: [shutil.rmtree(d, ignore_errors=True) for d in old], daemon=True).start()
         return self._describe(loaded)
+
+    def _copy_path(self, project_path):
+        """The applied copy in storage that `project_path` names, or None."""
+        path = str(project_path or "")
+        if not COPY_RE.match(os.path.basename(path)):
+            return None
+        same = lambda a, b: os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+        return os.path.join(self.storage, os.path.basename(path)) if same(os.path.dirname(path), self.storage) else None
 
     def _entries(self, pkg, plate, progress):
         out, seen = [], {}
@@ -612,13 +627,13 @@ class Session:
             grid = self._grid(job, e)
             for part, (pos, _) in zip(e.obj.parts, e.meshes):
                 m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype != "negative_part" or not m or m.group(2) != "embedded" or part.id in removed or grid is None \
+                if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or part.id in removed or grid is None \
                         or not pos:
                     continue
                 top = grid.snap_up(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
                 out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
-                                          pause_z=round(top + grid.height, 6)), job.copies(e.obj.id)))
+                                          pause_z=round(top + grid.height, 6), polarity=m.group(2)), job.copies(e.obj.id)))
         return out
 
     def _write(self, job, adds, remove, pauses):
@@ -659,8 +674,7 @@ class Session:
         copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept]
         pauses, pause_warnings = pocket.pauses(pausing, self._user_layers(job), copies)
         items = pocket.pause_items(pausing, copies)
-        adds = [threemf.Addition(e.obj.id, e.item.index, "Embedder %s (%s)" % (p.insert.label, p.mode), *p.mesh(), p.transform)
-                for e, p in planned]
+        adds = [threemf.Addition(e.obj.id, e.item.index, _part_name(p), *p.mesh(), p.transform) for e, p in planned]
         marked = [(a, p) for a, (_, p) in zip(many, planned) if isinstance(a, dict) and a.get("fridge") is True]
         hold = {w for ws in self._fridge_warnings(job, marked) for w in ws}   # before the write: a bad override must leave no copy
         out = self._write(job, adds, remove, pauses)
@@ -685,7 +699,8 @@ class Session:
         found, names = [], set(os.listdir(self.storage))
         for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
-            if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names:
+            if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names \
+                    or READER_SUFFIX in name and name.rsplit(READER_SUFFIX, 1)[0] not in names:
                 _forget(path)   # its copy was deleted by hand
             if m:
                 try:
@@ -696,12 +711,14 @@ class Session:
                     found.append((path, m.group(1), st.st_mtime, st.st_size))
         found.sort(key=lambda c: c[2], reverse=True)
         with self.lock:
-            written = set(self.written)
+            written, reading = set(self.written), self.reading
+        if reading:
+            _renew(reading)
         seen, old = set(), []
         for path, project, mtime, size in found:
             if project not in seen:
                 seen.add(project)
-            elif path not in written and _free(path, mtime):
+            elif path not in written and path != reading and not _read(path, names) and _free(path, mtime):
                 old.append((path, mtime, size))
         return old, len(found) - len(old)
 
@@ -749,6 +766,43 @@ def _note_owner(copy):
             f.write(str(os.getpid()))
     except OSError:
         pass
+
+
+def _part_name(p):
+    """Embedder <label>[ (N up)] (<mode>): read back by threemf.PART_NAME_RE when the copy is applied again."""
+    return "Embedder %s%s (%s)" % (p.insert.label, " (%s up)" % p.polarity if p.polarity else "", p.mode)
+
+
+def _lease(copy):
+    return copy + READER_SUFFIX + str(os.getpid())
+
+
+def _renew(copy):
+    """Best effort: take or renew this process's lease on a copy it loaded."""
+    try:
+        with open(_lease(copy), "a", encoding="utf-8"):
+            pass
+        os.utime(_lease(copy))
+    except OSError:
+        pass
+
+
+def _read(copy, names):
+    """Whether another OrcaSlicer still reads the copy: a lease of a running process renewed within STALE_JOB_DAYS.
+    A lease of an ended process lapses and goes."""
+    prefix = os.path.basename(copy) + READER_SUFFIX
+    for name in names:
+        if not name.startswith(prefix):
+            continue
+        try:
+            pid = int(name[len(prefix):])
+        except ValueError:
+            continue
+        note = os.path.join(os.path.dirname(copy), name)
+        if pid == os.getpid() or pid > 0 and pid_alive(pid) and not _stale(note):
+            return True
+        _forget(note)
+    return False
 
 
 def _owner(copy):

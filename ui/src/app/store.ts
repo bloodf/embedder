@@ -44,7 +44,8 @@ export const s = reactive({
   planArgs: null as PlanArgs | null,
   selected: null as number | null,
   dragging: false,
-  planning: false,   // a plan of the pocket in hand is out
+  planning: false,
+  moves: 0,   // changes to pockets of the list let go before their plan came: their rows are not final yet   // a plan of the pocket in hand is out
   note: '',   // one passing line about the pocket in hand: the face ends there, the pocket went back
 
   staged: [] as Staged[],
@@ -55,7 +56,8 @@ export const s = reactive({
 });
 
 // Codes whose detail is a name the user knows (a file of the project, a preset, an object): said after the sentence.
-const NAME_DETAIL = new Set(['missing_model_file', 'unknown_preset', 'cut_object', 'unsupported_object']);
+// (unknown_preset's detail is the preset's internal id: never said.)
+const NAME_DETAIL = new Set(['missing_model_file', 'cut_object', 'unsupported_object']);
 // Codes whose detail is the machine's own text (a Python exception, OrcaSlicer's error, a storage path): never in the
 // sentence, kept as the error's technical details.
 const TECH_DETAIL = new Set(['internal', 'unknown_command', 'export_failed', 'open_failed', 'bad_xml', 'bad_package', 'not_found',

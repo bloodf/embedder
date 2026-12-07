@@ -32,7 +32,8 @@ RANGES = "Metadata/layer_config_ranges.xml"
 CUT = "Metadata/cut_information.xml"
 PART_PREFIX = "Embedder "
 PAUSE_PREFIX = "Embedder:"
-PART_NAME_RE = re.compile(r"^Embedder (.+) \((embedded|open)\)$")
+# Embedder <label>[ (<N|S> up)] (<mode>): the polarity of a magnet rides in the name, which OrcaSlicer keeps
+PART_NAME_RE = re.compile(r"^Embedder (.+?)(?: \(([NS]) up\))? \((embedded|open)\)$")
 
 
 class ThreeMFError(ValueError):
@@ -180,7 +181,7 @@ class Package:
             for p in obj.parts:
                 m = PART_NAME_RE.match(p.name)
                 if p.subtype == "negative_part" and m:
-                    out.append(EmbedderPart(p.id, obj.id, p.name, m.group(1), m.group(2)))
+                    out.append(EmbedderPart(p.id, obj.id, p.name, m.group(1), m.group(3)))
         return tuple(out)
 
     def instances_rigid(self, object_id):

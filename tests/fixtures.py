@@ -70,8 +70,9 @@ def _matrix16(t3mf):
 
 
 def build(path, objects=None, items=None, plates=1, settings=None, submodel="3D/Objects/object_1.model",
-          gcode_xml=None, extra=None, plate_items=None):
+          gcode_xml=None, extra=None, plate_items=None, printable=None):
     """Write a project. objects: [{name, parts: [part(...)]}]; items: [(object index, 3MF transform)];
+    printable: [bool per item] (default: every item prints);
     plate_items: [[item index, ...] per plate] (default: every item on plate 1).
     submodel=None keeps every mesh in 3D/3dmodel.model (no p:path)."""
     objects = objects or [cube_object()]
@@ -101,8 +102,9 @@ def build(path, objects=None, items=None, plates=1, settings=None, submodel="3D/
                         for i, p in enumerate(obj["parts"]))
         settings_objs.append('  <object id="%d">\n    <metadata key="name" value="%s"/>\n    <metadata key="extruder" value="1"/>\n%s  </object>\n'
                              % (oid, obj["name"], parts))
-    build_items = "".join('  <item objectid="%d" p:UUID="%s" transform="%s" printable="1"/>\n'
-                          % (next_id + k, uid(4, i), t) for i, (k, t) in enumerate(items))
+    printable = printable or [True] * len(items)
+    build_items = "".join('  <item objectid="%d" p:UUID="%s" transform="%s" printable="%d"/>\n'
+                          % (next_id + k, uid(4, i), t, printable[i]) for i, (k, t) in enumerate(items))
     plate_items = plate_items or [list(range(len(items)))] + [[] for _ in range(plates - 1)]
 
     def instance(i):

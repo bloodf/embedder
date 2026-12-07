@@ -63,8 +63,10 @@ Starting a new load deletes the older job folders.
 
 Applied copies are the files the user opens and saves, so some are always kept: the newest copy of each
 project (a copy of a copy counts as the same project, by the name before the first `-embedder-`) and every
-copy written since the plugin loaded (`Session.written`), since OrcaSlicer may have any of those open. The
-others are "old copies". After each apply, old copies past the `KEEP_COPIES` (10) most recent, or older
+copy written since the plugin loaded (`Session.written`), since OrcaSlicer may have any of those open. A copy
+loaded in any window is kept too: loading an applied copy leaves a lease `<copy>.reader-<pid>` next to it, renewed
+while that window lists copies and dropped when it loads another project; a lease of an ended process, or one not
+renewed for `STALE_JOB_DAYS`, lapses. The others are "old copies". After each apply, old copies past the `KEEP_COPIES` (10) most recent, or older
 than `KEEP_DAYS` (30), are deleted; the apply reply counts them in `pruned`. A copy that cannot be deleted
 is tried again after the next apply. `copies.status` reports the old copies and `copies.clear` deletes all
 of them. Only names of the applied-copy form directly in the storage folder are touched, never links.

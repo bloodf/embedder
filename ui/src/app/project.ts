@@ -116,6 +116,7 @@ function keepMove(): void {
   kept.set(x.key, gen);
   // Reloaded, let go again with a newer move, removed, changed again, or back in hand (what the hand shows wins).
   const current = () => s.project === project && kept.get(x.key) === gen;
+  s.moves++;
   bridge.command('pocket.plan', { job: project.job, ...args, ...(others.length ? { others } : {}) }).then((plan: Plan) => {
     if (!current() || s.selected === x.key || !s.staged.includes(x)) return;
     if (plan.blocked) tracker.notify('info', t('edit.back', { reason: tMaybe(`block.${plan.blocked.code}`, plan.blocked.detail || plan.blocked.code) }));
@@ -123,7 +124,7 @@ function keepMove(): void {
       s.staged = restage(s.staged, x.key, args, plan);
       if (args.fridge) void refreshFridge(args.object, x.key);
     }
-  }, e => { if (current()) notifyFailed(t('act.plan'), e); });
+  }, e => { if (current()) notifyFailed(t('act.plan'), e); }).finally(() => { s.moves--; });
 }
 
 /** Take a pocket of the list in hand (a click on its row or on its marker in the 3D view): the form then changes that
@@ -358,12 +359,20 @@ export function removeStaged(key: number): void {
 }
 export function markRemove(id: string, on: boolean): void { s.remove = toggle(s.remove, id, on); }
 
+/** Apply writes the rows as they stand: not while a change to one of them is still on its way into its row (a plan
+ *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come). */
+export function settled(): boolean {
+  if (s.moves || s.dragging) return false;
+  const x = s.staged.find(p => p.key === s.selected);
+  return !x || (!s.planning && JSON.stringify(argsInHand()) === JSON.stringify(x.args));
+}
+
 export async function apply(): Promise<void> {
   const project = s.project;
-  if (!project || (!s.staged.length && !s.remove.length)) return;
+  if (!project || (!s.staged.length && !s.remove.length) || !settled()) return;
   const r = await tracker.run<ApplyResult>({ key: 'apply', label: t('act.apply'), cmd: 'project.apply', timeoutMs: LONG_MS,
     args: { job: project.job, pockets: s.staged.map(x => x.args), remove: s.remove } });
-  if (!r.ok) return;
+  if (!r.ok || s.project !== project) return;   // another project was loaded meanwhile: its state stays
   Object.assign(s, { result: r.result, applies: Math.max(s.applies + 1, Date.now()), opened: '', staged: [], remove: [] });
   letGo();
 }

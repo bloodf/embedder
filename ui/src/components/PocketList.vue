@@ -6,7 +6,7 @@ import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@or
 import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
-import { apply, autoFridge, removeStaged, selectStaged } from '../app/project';
+import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
 import { HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
@@ -16,7 +16,7 @@ const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause
 const inserts = computed(() => insertsNeeded(s.staged));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !tracker.isBusy('apply'));
+const canApply = computed(() => !!(s.staged.length || s.remove.length) && !tracker.isBusy('apply') && settled());
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
 const objectName = (k: number) => {

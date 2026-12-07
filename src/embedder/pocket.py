@@ -273,7 +273,7 @@ def pause_items(pockets, copies=None):
     sentence from it, in its language; pause_text() is the comment in the G-code. Arguments as pauses()."""
     groups = {}
     for i, p in enumerate(pockets):
-        if p.pause_z is not None:
+        if p.pause_z is not None and (copies is None or copies[i]):   # no instance prints: nothing goes in
             counts = groups.setdefault(round(p.pause_z, 6), Counter())
             counts[(p.insert.label, p.polarity or None)] += copies[i] if copies else 1
     return {z: [{"label": label, "polarity": polarity, "n": n} for (label, polarity), n in counts.items()]
@@ -286,8 +286,8 @@ def pauses(pockets, existing, copies=None):
     copies[i]: how many instances of pocket i's object print (a negative part cuts every instance)."""
     groups = {}
     for i, p in enumerate(pockets):
-        if p.pause_z is not None:
-            n = copies[i] if copies else 1
+        n = copies[i] if copies else 1
+        if p.pause_z is not None and n:
             label = "%s (%s up)" % (p.insert.label, p.polarity) if p.polarity else p.insert.label
             groups.setdefault(round(p.pause_z, 6), []).extend([label] * n)
     taken = [round(z, 6) for z in existing]

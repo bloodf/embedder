@@ -816,6 +816,64 @@ class Apply(Base):
         fresh.clear_copies()
         self.assertEqual(self.names(), sorted([second["name"], os.path.basename(other)]))
 
+    def test_a_copy_another_window_loaded_is_kept(self):
+        """Window A wrote two copies and ended; window B loaded the older one. Window C's cleanup keeps it until B
+        loads something else."""
+        first = self.apply(self.load()["job"], [self.pocket()])
+        second = self.apply(self.load()["job"], [self.pocket()])
+        for c in (first, second):
+            with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
+                f.write(str(self.ended_pid()))
+        b = session.Session(self.storage, self.store.effective)
+        job_id, source = b.new_job()
+        shutil.copyfile(first["path"], source)
+        b.load(job_id, first["path"], 1, {})
+        c = session.Session(self.storage, self.store.effective)
+        self.assertEqual(c.clear_copies()["removed"], 0)
+        self.assertTrue(os.path.exists(first["path"]))
+        job_id, source = b.new_job()
+        fixtures.cube(source)
+        b.load(job_id, "/projects/Other.3mf", 1, {})
+        self.assertEqual(c.clear_copies()["removed"], 1)
+        self.assertEqual(self.names(), [second["name"]])
+        self.assertEqual(sorted(os.listdir(self.storage)), sorted([second["name"], second["name"] + session.OWNER_SUFFIX, "jobs"]))
+
+    def test_a_reader_lease_lapses_when_its_window_ends(self):
+        first = self.apply(self.load()["job"], [self.pocket()])
+        self.apply(self.load()["job"], [self.pocket()])
+        ended = self.ended_pid()
+        with open(first["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
+            f.write(str(ended))
+        live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(lambda: (live.kill(), live.wait()))
+        lease = first["path"] + session.READER_SUFFIX + str(live.pid)
+        open(lease, "w").close()
+        fresh = session.Session(self.storage, self.store.effective)
+        self.assertEqual(fresh.clear_copies()["removed"], 0)          # a running window still reads it
+        live.kill()
+        live.wait()
+        self.assertEqual(fresh.clear_copies()["removed"], 1)          # that window ended: the lease lapsed
+        self.assertFalse(os.path.exists(lease))
+
+    def test_reapply_keeps_magnet_polarity(self):
+        first = self.apply(self.load()["job"], [self.pocket(polarity="N")])
+        self.assertEqual([e.name for e in threemf.read(first["path"]).embedder_parts()], ["Embedder 6x3 magnet (N up) (embedded)"])
+        job_id, source = self.s.new_job()
+        shutil.copyfile(first["path"], source)
+        r2 = self.s.load(job_id, first["path"], 1, {})
+        self.assertEqual([e["label"] for e in r2["existing"]], ["6x3 magnet"])
+        again = self.apply(r2["job"], [self.pocket(preset="magnet-disc-5x3", point=[105, 105, 20])])
+        self.assertEqual(again["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 5x3 magnet, 1 x 6x3 magnet (N up)",
+            "items": [{"label": "5x3 magnet", "polarity": None, "n": 1}, {"label": "6x3 magnet", "polarity": "N", "n": 1}]}])
+
+    def test_a_nonprintable_instance_needs_no_insert(self):
+        r = self.load(fixtures.build, items=[(0, "1 0 0 0 1 0 0 0 1 60 100 0"), (0, "0 1 0 -1 0 0 0 0 1 160 100 0")],
+                      printable=[True, False])
+        self.assertEqual(self.plan(r["job"], point=[70, 110, 20])["copies"], 1)
+        out = self.apply(r["job"], [self.pocket(point=[70, 110, 20])])
+        self.assertEqual(out["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet",
+            "items": [{"label": "6x3 magnet", "polarity": None, "n": 1}]}])
+
     def test_bad_apply_args(self):
         r = self.load()
         self.assertEqual(self.error(self.s.apply, {"job": r["job"], "pockets": "x"}), "bad_request")
