@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-07
+
+### Changed
+- Shared Orca UI foundation 5.22.5. Fixes in its plugin mesh: two updates to a plugin's entry at the same moment no longer lose one of them. Nothing else changes in what the plugin does and there is nothing to set.
+
 ## [0.12.5] - 2026-12-07
 
 ### Fixed
