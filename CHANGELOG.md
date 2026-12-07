@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-07
+
 ### Fixed
 - Clearing old copies no longer deletes a copy another OrcaSlicer window has loaded. Loading a copy now leaves a small note next to it while that window runs.
 - Apply waits until a change to a staged pocket is planned, so the new copy gets the pocket where it was moved, not where it was before.
