@@ -44,8 +44,8 @@ export const s = reactive({
   planArgs: null as PlanArgs | null,
   selected: null as number | null,
   dragging: false,
-  planning: false,
-  moves: 0,   // changes to pockets of the list let go before their plan came: their rows are not final yet   // a plan of the pocket in hand is out
+  planning: false,   // a plan of the pocket in hand is out
+  moves: 0,   // changes to pockets of the list let go before their plan came: their rows are not final yet
   note: '',   // one passing line about the pocket in hand: the face ends there, the pocket went back
 
   staged: [] as Staged[],

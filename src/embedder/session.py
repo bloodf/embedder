@@ -778,7 +778,9 @@ def _lease(copy):
 
 
 def _renew(copy):
-    """Best effort: take or renew this process's lease on a copy it loaded."""
+    """Best effort: take or renew this process's lease on a copy it loaded (not on one deleted by hand since)."""
+    if not os.path.isfile(copy):
+        return
     try:
         with open(_lease(copy), "a", encoding="utf-8"):
             pass

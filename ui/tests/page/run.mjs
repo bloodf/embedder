@@ -1263,6 +1263,20 @@ test('Apply waits while a change to a pocket of the list is still planned, then 
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.mode), ['open'], 'the copy gets the change');
 `);
 
+test('an auto fridge pocket taken in hand and left as it is can be applied', `
+  await loaded();
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  // the arguments as Python's auto fridge writes them
+  const mk = x => ({object: 0, part: 0, tri: 0, point: [x, 110, 0], mode: 'embedded', preset: 'magnet-disc-6x3', cover: 0.4, fridge: true, magnet_grade: 'N52'});
+  const plan = {...PLAN, face: 'bottom', pause_z: 3.8, warnings: []};
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 2, items: [{args: mk(104), plan}, {args: mk(116), plan}]});
+  await until(() => rows('staged').length === 2, 'two staged');
+  await click(q('.oui-listrow-pick'));
+  await settle();
+  assert(!byTest('apply').disabled, 'Apply is on: nothing in hand changed');
+`);
+
 test('a let-go change still planned for its row holds Apply back until its answer', `
   await loaded();
   await place(PLAN);
