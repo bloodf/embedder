@@ -882,9 +882,25 @@ test('a command that answers at once is never said to be still working; one that
   let seen = 0;
   const obs = new MutationObserver(() => { if (byTest('waiting')) seen++; });
   obs.observe(document.body, { subtree: true, childList: true });
-  await click(byTest('auto-fridge-2'));
-  await until(() => last('cmd', 'pocket.auto_fridge'), 'sent');
-  await reply(last('cmd', 'pocket.auto_fridge'), {count: 0, items: []});
+  // Reply in the command's microtask, before click() waits for animation frames. A slow frame must not turn
+  // this instant-response fixture into a genuinely slow command whose waiting banner would be correct.
+  const postMessage = window.orca.postMessage;
+  let instantReply = false;
+  window.orca.postMessage = function (message) {
+    postMessage.call(this, message);
+    if (message.type === 'cmd' && message.cmd === 'pocket.auto_fridge') {
+      queueMicrotask(() => {
+        __t.handler({ type: 'reply', id: message.id, result: {count: 0, items: []} });
+        instantReply = true;
+      });
+    }
+  };
+  try {
+    await click(byTest('auto-fridge-2'));
+    assert(last('cmd', 'pocket.auto_fridge') && instantReply, 'the instant command was recorded and answered');
+  } finally {
+    window.orca.postMessage = postMessage;
+  }
   await tab('settings');
   await until(() => last('cmd', 'copies.status'), 'the copies check, which nobody asked for by name');
   await sleep(900);
