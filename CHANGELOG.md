@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-08
+
+### Changed
+- Shared Orca UI foundation 5.23.0, and the panel is built with Vite 8.4.2. Nothing changes in what the plugin does and there is nothing to set.
+
 ## [0.12.6] - 2026-12-07
 
 ### Changed
