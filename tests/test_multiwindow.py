@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -335,13 +336,20 @@ class SharedCopies(Tmp):
 
 
 class ProcessAlive(unittest.TestCase):
-    def test_posix(self):
+    def test_native_current_and_exited_processes(self):
         self.assertTrue(session.pid_alive(os.getpid()))
         self.assertFalse(session.pid_alive(dead_pid()))
-        with mock.patch("os.kill", side_effect=PermissionError):
-            self.assertTrue(session.pid_alive(1), "another user's process is running")
-        with mock.patch("os.kill", side_effect=OSError("odd")):
-            self.assertTrue(session.pid_alive(1), "unsure: kept")
+
+    def test_posix(self):
+        # Exercise the POSIX branch on every platform without changing the shared os module.
+        sentinel_pid = 12345
+        for error, expected in ((None, True), (ProcessLookupError(), False),
+                                (PermissionError(), True), (OSError("odd"), True)):
+            with self.subTest(error=error):
+                kill = mock.Mock(side_effect=error)
+                with mock.patch.object(session, "os", SimpleNamespace(name="posix", kill=kill)):
+                    self.assertEqual(session.pid_alive(sentinel_pid), expected)
+                kill.assert_called_once_with(sentinel_pid, 0)
 
     def test_windows(self):
         class Kernel32:
@@ -369,7 +377,7 @@ class ProcessAlive(unittest.TestCase):
         self.assertTrue(alive(k))                          # STILL_ACTIVE
         self.assertTrue(k.closed)
         self.assertFalse(alive(Kernel32(42, code=0)))      # ended, handle still held somewhere
-        with mock.patch.object(session.os, "name", "nt"), mock.patch.object(session, "_alive_nt", return_value=False) as nt:
+        with mock.patch.object(session, "os", SimpleNamespace(name="nt")), mock.patch.object(session, "_alive_nt", return_value=False) as nt:
             self.assertFalse(session.pid_alive(7))
             nt.assert_called_once_with(7)
 
