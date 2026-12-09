@@ -116,7 +116,7 @@ class AddPartReference(Tmp):
         first = pkg2.objects[oid].parts[0]
         self.assertEqual(first.subtype, "negative_part", "the Embedder part is listed first")
         out = self.path("out.3mf")
-        threemf.write(pkg2, out, 1, [add(15)], [first.id])
+        threemf.write(pkg2, out, 1, [add(15)], [(oid, first.id)])
         back = threemf.read(out)
         self.assertEqual(sorted(p.subtype for p in back.objects[oid].parts), ["negative_part", "normal_part"])
 

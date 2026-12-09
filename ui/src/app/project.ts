@@ -147,6 +147,7 @@ export function placeAt(hit: Hit | null): Promise<void> {
     tracker.notify('info', t('place.miss'));
     return Promise.resolve();
   }
+  if (s.mesh.state !== 'ready') return Promise.resolve();   // the object chosen has not come yet: the view shows no other
   if (s.selected != null) letGo();
   s.hit = hit;
   return replan(true);
@@ -267,7 +268,7 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
  *  pauses match what Apply will write. A pocket that no longer plans would make Apply fail: it is dropped, saying so. */
 export async function replanStaged(): Promise<void> {
   const project = s.project, before = s.staged;
-  if (!project || s.result || !before.length) return;
+  if (!project || s.result) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
   for (const x of before) {
     const others = before.filter(o => o !== x).map(o => o.args);
@@ -321,7 +322,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
       ...(s.pocketShape ? { pocket_shape: s.pocketShape } : {}),
     },
   });
-  if (!r.ok || !r.result.items.length) return;
+  if (!r.ok || s.project !== project || s.result) return;   // another project loaded, or applied, meanwhile: its state stays
   let staged = allObjects
     ? s.staged.filter(x => x.plan.face !== 'bottom')
     : s.staged.filter(x => x.args.object !== obj || x.plan.face !== 'bottom');

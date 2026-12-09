@@ -35,9 +35,13 @@ function reset() {
   form.magnet_grade = v.magnet_grade ?? 'N35';
   form.fridge_surface = v.fridge_surface ?? 'steel';
 }
-const values = () => ({ ...Object.fromEntries(knobs.map(k => [k.key, form[k.key]])), magnet_grade: form.magnet_grade, fridge_surface: form.fridge_surface });
-const dirty = computed(() => !!s.settings && (knobs.some(k => form[k.key] !== s.settings?.[k.key])
-  || form.magnet_grade !== (s.settings.magnet_grade ?? 'N35') || form.fridge_surface !== (s.settings.fridge_surface ?? 'steel')));
+const all = (v: typeof form) => ({ ...Object.fromEntries(knobs.map(k => [k.key, v[k.key]])), magnet_grade: v.magnet_grade, fridge_surface: v.fridge_surface });
+// Only what changed here goes out: a value another window saved meanwhile is never written back over.
+const values = () => {
+  const saved: Record<string, unknown> = s.settings ? all({ ...s.settings, magnet_grade: s.settings.magnet_grade ?? 'N35', fridge_surface: s.settings.fridge_surface ?? 'steel' }) : {};
+  return Object.fromEntries(Object.entries(all(form)).filter(([k, v]) => v !== saved[k]));
+};
+const dirty = computed(() => !!s.settings && Object.keys(values()).length > 0);
 const valid = computed(() => knobs.every(k => form[k.key] != null));
 
 const SAVE_AFTER_MS = 400;
@@ -54,11 +58,11 @@ async function flush() {
   try {
     while (dirty.value && valid.value) {
       status.value = 'saving';
-      const was = JSON.stringify(values());
+      const was = JSON.stringify(all(form));
       if (!(await saveSettings(values()))) { status.value = 'error'; return; }
       status.value = 'saved';
       sent = true;
-      if (JSON.stringify(values()) === was) reset();   // unchanged meanwhile: show the values as the plugin keeps them
+      if (JSON.stringify(all(form)) === was) reset();   // unchanged meanwhile: show the values as the plugin keeps them
     }
   } finally {
     saving = false;

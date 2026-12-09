@@ -766,6 +766,33 @@ test('a changed setting is saved by itself and plans the staged pockets again; o
   assert(text(byTest('staged')).includes('Ø6 × 3 mm disc') && !text(byTest('staged')).includes('Lid magnet'), 'staged: ' + text(byTest('staged')));
 `);
 
+test('a changed setting plans the pocket in hand again even with nothing staged', `
+  await loaded();
+  await place(PLAN);
+  await tab('settings');
+  const before = cmds('pocket.plan').length;
+  await type(q('#set-cover_magnet'), '2');
+  q('#set-cover_magnet').blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 2});
+  await until(() => cmds('pocket.plan').length > before, 'the pocket in hand planned again with the new settings');
+`);
+
+test('auto fridge pockets that answer after the project was loaded again are dropped', `
+  await loaded();
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  const m = last('cmd', 'pocket.auto_fridge');
+  const loads = cmds('project.load').length;
+  await click(byTest('reload'));
+  await until(() => cmds('project.load').length > loads, 'loaded again');
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'j2'});
+  const p1 = {object: 0, part: 0, tri: 0, point: [104, 110, 0], preset: 'magnet-disc-6x3', mode: 'embedded'};
+  await reply(m, {count: 1, items: [{args: p1, plan: {...PLAN, face: 'bottom', pause_z: 3.8, point: [104, 110, 0]}}]});
+  await settle();
+  eq(rows('staged').length, 0, 'pockets of the old project never enter the new one');
+`);
+
 test('Centre on the face plans again with center and keeps it for Apply', `
   await loaded();
   const m = await place(PLAN);
@@ -1049,9 +1076,11 @@ test('deleting a preset asks first, with the way back focused', `
   await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
   await until(() => last('cmd', 'presets.list'), 'presets asked');
   const mine = {id: 'user-1', name: 'Fridge 12', kind: 'nfc', shape: 'block', l: 30, w: 20, t: 1, builtin: false};
-  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [mine]});
+  const inch = {id: 'user-2', name: 'Quarter inch', kind: 'magnet', shape: 'disc', d: 6.35, t: 1.59, builtin: false};
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [mine, inch]});
   await tab('settings');
-  eq(rows('user-presets'), [['Fridge 12', 'NFC tag · 30 × 20 × 1 mm block']], 'the preset row, its size written as in the picker');
+  eq(rows('user-presets'), [['Fridge 12', 'NFC tag · 30 × 20 × 1 mm block'], ['Quarter inch', 'Magnet · Ø6.35 × 1.59 mm disc']],
+    'the preset rows, their size written as in the picker, to two decimals');
   await click(btn('Delete Fridge 12'));
   await until(dialogOpen, 'dialog');
   assert(dialogText().includes('"Fridge 12" will be removed'), 'what will happen: ' + dialogText());
@@ -1075,7 +1104,7 @@ test('settings are saved as they change: one status line, Retry when saving fail
   await type(q('#set-cover_nfc'), '0.8');
   q('#set-cover_nfc').blur();
   await until(() => last('cmd', 'settings.save'), 'saved by itself');
-  eq(last('cmd', 'settings.save').args.settings.cover_nfc, 0.8, 'the new value');
+  eq(last('cmd', 'settings.save').args.settings, {cover_nfc: 0.8}, 'only the value changed: a save from another window stays');
   await sleep(700);
   assert(!byTest('waiting'), 'a save is never announced as a command still working');
   await fail(last('cmd', 'settings.save'), {code: 'internal', detail: 'disk full'});

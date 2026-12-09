@@ -118,6 +118,17 @@ test('staging and removal lists never mutate their input', () => {
   assert.deepEqual(toggle(ids, 'a', true), ['a']);
 });
 
+test('pauses and inserts skip an object that does not print, keep polarities apart and order nuts after NFC', () => {
+  const with_ = (x: Staged, plan: Partial<Staged['plan']>): Staged => ({ ...x, plan: { ...x.plan, ...plan } });
+  const list = [with_(staged(1, 5.4, '6x3 magnet'), { polarity: 'N' }), with_(staged(2, 5.4, '6x3 magnet'), { polarity: 'S' }),
+    with_(staged(3, 5.4, '6x3 magnet'), { copies: 0 }), with_(staged(4, null, 'M3 hex nut', 'open'), { kind: 'nut' }),
+    with_(staged(5, null, '25 mm NFC sticker', 'open'), { kind: 'nfc' })];
+  assert.deepEqual(pauseSummary(list), [{ z: 5.4, items: [{ label: '6x3 magnet', polarity: 'N', n: 1 }, { label: '6x3 magnet', polarity: 'S', n: 1 }] }]);
+  assert.deepEqual(insertsNeeded(list).map(i => [i.kind, i.n]), [['magnet', 2], ['nfc', 1], ['nut', 1]]);
+  assert.deepEqual(insertsNeeded([list[3], list[4]]).map(i => i.kind), ['nfc', 'nut']);
+  assert.deepEqual(insertsNeeded([list[4], list[3]]).map(i => i.kind), ['nfc', 'nut']);
+});
+
 test('the inserts to have ready count every pocket, open ones too, once per copy, by kind then label', () => {
   const list = [staged(1, 5.4, '6x3 magnet'), staged(2, null, '25 mm NFC sticker', 'open'), staged(3, null, '6x3 magnet', 'open'),
     { ...staged(4, 2.2, '8x2 magnet'), plan: { ...staged(4, 2.2, '8x2 magnet').plan, copies: 3 } }];
