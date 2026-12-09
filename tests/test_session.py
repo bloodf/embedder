@@ -582,6 +582,12 @@ class Plan(Base):
         ok = self.s.auto_fridge({"job": r["job"], "object": 0, "count": 1, "cover": 0.4})
         self.assertEqual(ok["items"][0]["args"]["cover"], 0.4)
 
+    def test_auto_fridge_with_every_spot_blocked_says_so(self):
+        r = self.load(fixtures.build, objects=[fixtures.cube_object("a", size=40)])
+        with mock.patch.object(session.Session, "_auto_fridge_for_object", lambda *a: []):
+            for which in (0, "all"):
+                self.assertEqual(self.error(self.s.auto_fridge, {"job": r["job"], "object": which}), "no_fridge_spot", which)
+
     def test_auto_fridge_physics_sizing_and_weak_hold_warning(self):
         # Moderate tall column (45x45x60 mm, 15% infill) -> scales up to 2x2 = 4 magnets
         mid = {"name": "mid", "parts": [fixtures.part("mid", fixtures.box(45, 45, 60))]}

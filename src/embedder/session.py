@@ -597,10 +597,11 @@ class Session:
                         first_err = e
             if not staged_out and first_err is not None:
                 raise first_err
-            return {"items": staged_out, "count": len(staged_out)}
-
-        obj_idx = _index(args, "object", len(job.entries))
-        staged_out = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg)
+        else:
+            staged_out = self._auto_fridge_for_object(job, _index(args, "object", len(job.entries)), args, raw_count,
+                                                      spread, insert, cfg)
+        if not staged_out:   # every spot blocked: said, never an Auto press that does nothing
+            raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
         return {"items": staged_out, "count": len(staged_out)}
 
     def _plan_quiet(self, job, many):

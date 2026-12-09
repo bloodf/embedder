@@ -46,7 +46,9 @@ class UiAssets(unittest.TestCase):
         core = ROOT / "ui" / "src" / "core"
         tables = {"en and pt-BR": 2, "messages-es": 1, "messages-de": 1, "messages-zh": 1, "messages-pl": 1, "messages-ru": 1}
         texts = {name: (core / ("messages.ts" if name == "en and pt-BR" else name + ".ts")).read_text("utf-8") for name in tables}
-        errors = set(re.findall(r'(?:SessionError|ThreeMFError|PresetError|CommandError)\("([a-z_]+)"', source))
+        errors = set(re.findall(r'(?:SessionError|ThreeMFError|PresetError|CommandError)\("([a-z_]+)"', source)) \
+            | set(re.findall(r'^\s+code = "([a-z_]+)"', source, re.M))   # an error class's own code: SettingsLocked
+        self.assertIn("settings_locked", errors)
         blocks = set(re.findall(r'Blocked\("([a-z_]+)"', source))
         for prefix, codes in (("err", errors), ("block", blocks)):
             for code in sorted(codes):

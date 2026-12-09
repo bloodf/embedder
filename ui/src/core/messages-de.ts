@@ -259,6 +259,8 @@ export const de: Record<MessageKey, string> = {
   'err.no_bed': 'Der druckbare Bereich ist unbekannt',
   'err.xml_layout': 'Das Projekt ist nicht so aufgebaut, wie Embedder es erwartet',
   'err.not_embedder_part': 'Dieses Teil ist keine Embedder-Tasche',
+  'err.settings_locked': 'Ein anderes OrcaSlicer-Fenster hält die Embedder-Einstellungen gesperrt. Nichts wurde gespeichert; versuchen Sie es gleich noch einmal',
+  'err.no_fridge_spot': 'An der Unterseite dieses Objekts passt keine Magnettasche',
   'err.unsupported_object': 'Dieses Objekt kann keine neuen Teile aufnehmen',
   'err.bad_item': 'Das Projekt hat sich ohne Embedder geändert; laden Sie es erneut',
   'err.no_model_settings': 'Dem Projekt fehlt die Teileliste von OrcaSlicer (model_settings.config). Öffnen Sie es in OrcaSlicer, speichern Sie es und laden Sie es erneut',
