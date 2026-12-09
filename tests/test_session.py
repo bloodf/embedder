@@ -719,7 +719,8 @@ class Apply(Base):
         existing = {e["label"]: e["id"] for e in r2["existing"]}
         self.assertEqual(set(existing), {"6x3 magnet", "5x3 magnet"})
         self.assertEqual([p["embedder"] for p in r2["pauses"]], [True])
-        self.assertEqual(self.error(self.apply, r2["job"], (), ["1"]), "not_embedder_part")
+        self.assertEqual(self.error(self.apply, r2["job"], (), ["2:1"]), "not_embedder_part")
+        self.assertEqual(self.error(self.apply, r2["job"], (), [existing["6x3 magnet"].split(":")[1]]), "bad_request")
         second = self.apply(r2["job"], remove=[existing["6x3 magnet"]])
         pkg = threemf.read(second["path"])
         self.assertEqual([e.label for e in pkg.embedder_parts()], ["5x3 magnet"])

@@ -400,7 +400,7 @@ class Write(Base):
     def test_remove_embedder_part(self):
         src = self.make(fixtures.cube)
         first = self.apply(src, out="1.3mf", add=[self.addition(src)], pauses=[(19.2, "Embedder: a")])
-        second = self.apply(first, out="2.3mf", remove=["3"])
+        second = self.apply(first, out="2.3mf", remove=[("2", "3")])
         pkg = threemf.read(second)
         self.assertEqual([p.id for p in pkg.objects["2"].parts], ["1"])
         self.assertEqual(pkg.layers, ())
@@ -425,7 +425,7 @@ class Write(Base):
         added = re.search(r'[ \t]*<part id="3".*?</part>\n', after, re.S).group(0)
         self.assertEqual(after.replace(added, ""), before, "only the new part is added")
         self.assertEqual([e.object_id for e in threemf.read(first).embedder_parts()], ["2"])
-        second = self.apply(first, out="2.3mf", remove=["3"])
+        second = self.apply(first, out="2.3mf", remove=[("2", "3")])
         self.assertEqual(self.entries(second), self.entries(src))
 
     def test_reordered_attributes_and_single_quotes(self):
@@ -442,7 +442,7 @@ class Write(Base):
         self.assertIn("p:path='/3D/Objects/object_1.model'", last)
         with zipfile.ZipFile(first) as z:
             self.assertIn("<mode value='SingleExtruder'/>", z.read("Metadata/custom_gcode_per_layer.xml").decode())
-        second = self.apply(first, out="2.3mf", remove=["3"])
+        second = self.apply(first, out="2.3mf", remove=[("2", "3")])
         self.assertEqual(self.entries(second), self.entries(src))
         self.assertEqual(threemf.read(second).layers, ())
 
@@ -456,8 +456,21 @@ class Write(Base):
     def test_remove_refuses_other_parts(self):
         src = self.make(fixtures.multipart_with_negative)
         with self.assertRaises(threemf.ThreeMFError) as cm:
-            self.apply(src, remove=["2"])
+            self.apply(src, remove=[("3", "2")])
         self.assertEqual(cm.exception.code, "not_embedder_part")
+
+    def test_remove_names_the_object_too(self):
+        """Part ids are scoped per model file: an Embedder pocket's id under another object removes nothing there."""
+        src = self.make(lambda path: fixtures.build(path, objects=[fixtures.cube_object("a"), fixtures.cube_object("b")],
+                                                    items=[(0, "1 0 0 0 1 0 0 0 1 60 100 0"), (1, "1 0 0 0 1 0 0 0 1 160 100 0")]))
+        first = self.apply(src, out="1.3mf", add=[self.addition(src, item=1)], pauses=[(19.2, "Embedder: a")])
+        (pocket_,) = threemf.read(first).embedder_parts()
+        with self.assertRaises(threemf.ThreeMFError) as cm:
+            self.apply(first, out="2.3mf", remove=[("3", pocket_.id)])   # the first object: not its pocket
+        self.assertEqual(cm.exception.code, "not_embedder_part")
+        second = threemf.read(self.apply(first, out="3.3mf", remove=[(pocket_.object_id, pocket_.id)]))
+        self.assertEqual(second.embedder_parts(), ())
+        self.assertEqual([[p.id for p in o.parts] for o in second.objects.values()], [["1"], ["2"]])
 
     def test_cut_object_refused(self):
         cut = '<?xml version="1.0" encoding="utf-8"?>\n<objects>\n <object id="1">\n  <cut_id id="5" check_sum="1" connectors_cnt="1"/>\n </object>\n</objects>\n'

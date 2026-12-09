@@ -559,10 +559,11 @@ class _Edit:
         self.texts[name] = text
 
 
-def _remove_part(pkg, ed, pid):
-    owner = next((o for o in pkg.objects.values() for p in o.parts if p.id == pid), None)
-    if owner is None or pid not in {e.id for e in pkg.embedder_parts()}:
-        raise ThreeMFError("not_embedder_part", "part %s is not an Embedder pocket" % pid)
+def _remove_part(pkg, ed, oid, pid):
+    """Remove part `pid` of object `oid`: part ids are scoped per model file, so only the pair names one part."""
+    owner = pkg.objects.get(oid)
+    if owner is None or (pid, oid) not in {(e.id, e.object_id) for e in pkg.embedder_parts()}:
+        raise ThreeMFError("not_embedder_part", "part %s of object %s is not an Embedder pocket" % (pid, oid))
     part = next(p for p in owner.parts if p.id == pid)
     main = ed.get(pkg.main_name)
     ed.set(pkg.main_name, _remove(main, _object_span(main, owner.id),
@@ -706,15 +707,15 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
     try:
         with zipfile.ZipFile(pkg.path) as zin:
             ed = _Edit(zin)
-            for pid in removals:
-                _remove_part(pkg, ed, pid)
+            for oid, pid in removals:   # (object id, part id)
+                _remove_part(pkg, ed, oid, pid)
             if additions and not pkg.has_settings:
                 raise ThreeMFError("no_model_settings", "the project has no model_settings.config to mark a part negative")
             if additions:
                 models = {pkg.main_name, SETTINGS, *(p.file for o in pkg.objects.values() for p in o.parts)}
                 next_id = _max_id([ed.get(n) for n in sorted(models) if n in zin.namelist()]) + 1
                 for k, add in enumerate(additions):
-                    _add_part(pkg, ed, add, str(next_id + k), set(removals))
+                    _add_part(pkg, ed, add, str(next_id + k), {pid for oid, pid in removals if oid == add.object_id})
             names = zin.namelist()
             gcodes = gcode_xml(ed.get(GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
             if gcodes is not None:

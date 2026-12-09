@@ -266,7 +266,7 @@ class Session:
         return {"job": job.id, "name": job.stem, "plate": job.plate, "plates": pkg.plate_count,
                 "config_source": pkg.config_source, "settings": self._settings(pkg), "blocks": self._global_blocks(job),
                 "objects": objects, "chunk_bytes": CHUNK_BYTES,
-                "existing": [{"id": x.id, "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode}
+                "existing": [{"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode}
                              for x in pkg.embedder_parts() if x.object_id in on_plate],
                 "pauses": [{"top_z": l.top_z, "type": l.type, "extra": l.extra, "embedder": l.embedder}
                            for l in pkg.layers if l.plate == job.plate]}
@@ -627,7 +627,7 @@ class Session:
             grid = self._grid(job, e)
             for part, (pos, _) in zip(e.obj.parts, e.meshes):
                 m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or part.id in removed or grid is None \
+                if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or (e.obj.id, part.id) in removed or grid is None \
                         or not pos:
                     continue
                 top = grid.snap_up(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
@@ -660,8 +660,10 @@ class Session:
     def apply(self, args):
         job = self._current(args.get("job"))
         many, remove = args.get("pockets", []), args.get("remove", [])
-        if not isinstance(many, list) or not isinstance(remove, list) or not all(isinstance(r, str) for r in remove):
-            raise SessionError("bad_request", "pockets and remove are lists")
+        if not isinstance(many, list) or not isinstance(remove, list) \
+                or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
+            raise SessionError("bad_request", "pockets and remove are lists; remove names <object id>:<part id>")
+        remove = [tuple(r.split(":")) for r in remove]   # part ids are scoped per model file: the pair names one part
         planned = []
         for n, a in enumerate(many):
             try:
