@@ -271,15 +271,18 @@ export async function replanStaged(): Promise<void> {
   // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
   if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
-  for (const x of before) {
-    const others = before.filter(o => o !== x).map(o => o.args);
-    try {
-      const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
-      if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
-    } catch {
-      dropped.push(insertLabel(x.plan.label));
+  s.replans++;
+  try {
+    for (const x of before) {
+      const others = before.filter(o => o !== x).map(o => o.args);
+      try {
+        const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
+        if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
+      } catch {
+        dropped.push(insertLabel(x.plan.label));
+      }
     }
-  }
+  } finally { s.replans--; }
   // reloaded, edited or Apply started meanwhile: that state wins
   if (s.project !== project || s.staged !== before || s.result || tracker.isBusy('apply')) return;
   s.staged = kept;
@@ -365,7 +368,7 @@ export function markRemove(id: string, on: boolean): void { s.remove = toggle(s.
 /** Apply writes the rows as they stand: not while a change to one of them is still on its way into its row (a plan
  *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come, auto pockets on their way). */
 export function settled(): boolean {
-  if (s.moves || s.dragging || tracker.isBusy('auto-fridge')) return false;
+  if (s.moves || s.replans || s.dragging || tracker.isBusy('auto-fridge')) return false;
   const x = s.staged.find(p => p.key === s.selected);
   return !x || (!s.planning && JSON.stringify(argsInHand()) === JSON.stringify(x.args));
 }

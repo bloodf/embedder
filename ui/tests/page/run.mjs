@@ -619,6 +619,23 @@ test('Apply waits for auto pockets on their way, and a preset cannot be deleted 
   await until(() => !btn('Delete Big').disabled, 'Apply answered: delete is back');
 `);
 
+test('Apply waits while a settings change plans the staged pockets again', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur(); await settle();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  const before = cmds('pocket.plan').length;
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, ...last('cmd', 'settings.save').args.settings});
+  await until(() => cmds('pocket.plan').length > before, 'the staged pocket is planned again');
+  await tab('embed');
+  assert(byTest('apply').disabled, 'Apply waits: the replan may drop the row');
+  await reply(last('cmd', 'pocket.plan'), PLAN);
+  await until(() => !byTest('apply').disabled, 'planned: Apply is on');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
