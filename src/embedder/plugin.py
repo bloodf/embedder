@@ -325,14 +325,26 @@ def _settings_loop():
             _settings_queue.task_done()
 
 
-threading.Thread(target=_settings_loop, name="embedder-settings", daemon=True).start()
+_settings_thread = None
+_settings_thread_lock = threading.Lock()
+
+
+def _settings_put(fn):
+    """Queue fn() on the settings writer, started on the first save: never at import, which runs before the plugin
+    has asked for threading and outside its audit scope."""
+    global _settings_thread
+    with _settings_thread_lock:
+        if _settings_thread is None:
+            _settings_thread = threading.Thread(target=_settings_loop, name="embedder-settings", daemon=True)
+            _settings_thread.start()
+    _settings_queue.put(fn)
 
 
 def _settings_write(store, fn):
     """Run fn() on the settings writer; without a storage folder the store saves through the capability's config,
     which is UI-thread only and has no lock to wait for: then at once."""
     if store.path:
-        _settings_queue.put(fn)
+        _settings_put(fn)
     else:
         fn()
 
@@ -341,7 +353,7 @@ def _settings_cmd(cmd):
     def run(page, args, msg_id):
         store = get_store(page)   # resolved here: get_store may read the capability's config (UI thread)
         if store.path:
-            _worker(page, msg_id, lambda: cmd(page, args), _settings_queue.put)
+            _worker(page, msg_id, lambda: cmd(page, args), _settings_put)
         else:
             page.reply(msg_id, cmd(page, args))
     return run

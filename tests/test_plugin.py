@@ -3,6 +3,7 @@ plugin audit policy (tests/audit_guard.py) on the worker threads."""
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -167,6 +168,17 @@ class Bridge(Base):
         self.assertEqual(len(logged), 3, logged)
         self.assertTrue(all("another OrcaSlicer window" in line for line in logged), logged)
         self.assertEqual(self.call("settings.get")["xy_clearance"], 0.2, "nothing saved")
+
+    def test_importing_the_plugin_starts_no_thread(self):
+        """The settings writer starts with the first save, after request_permissions(threading=True): never at
+        import, which OrcaSlicer runs outside the plugin's audit scope."""
+        code = ("import sys, threading; sys.path[:0] = %r; import fake_orca; fake_orca.install_orca(); import plugin; "
+                "print(sorted(t.name for t in threading.enumerate()))") % ([os.path.join(ROOT, "src", "embedder"), os.path.join(ROOT, "tests")],)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+        self.assertNotIn("embedder-settings", out)
+        self.call("hello")
+        self.call("settings.save", settings={"xy_clearance": 0.3})
+        self.assertIn("embedder-settings", [t.name for t in threading.enumerate()])
 
     def test_a_settings_save_never_waits_on_the_ui_thread(self):
         """Another window holding the settings lock must not freeze OrcaSlicer: the save waits on the settings writer."""
