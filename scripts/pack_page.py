@@ -2,10 +2,12 @@
 """Pack the built page as it is served: its one module script deflated and base64-encoded into #embedder-js, run by
 scripts/page_loader.js. OrcaSlicer on Windows shows the page through WebView2, which takes at most 2 MiB once
 base64-encoded (scripts/build.py PAGE_LIMIT), and the plain page no longer fits. Python's zlib, not Node's: Node
-bundles Chromium's zlib, whose output differs between versions, and the committed page must rebuild byte for byte.
+bundles Chromium's zlib, whose output differs from mainline zlib, and the committed page must rebuild byte for byte
+(macOS zlib 1.2.12 and Linux zlib 1.3.1 give the same bytes here).
 Same approach as Spooler's scripts/embed_ui.py.
 
     python3 scripts/pack_page.py < ui/dist/index.html > src/embedder/ui/app.html   (ui/scripts/emit.mjs runs it)
+    python3 scripts/pack_page.py --unpack < src/embedder/ui/app.html               (the page's code, for checks)
 """
 
 import base64
@@ -38,4 +40,5 @@ def unpack(page):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
-    sys.stdout.write(pack(sys.stdin.buffer.read().decode("utf-8")))
+    source = sys.stdin.buffer.read().decode("utf-8")
+    sys.stdout.write(unpack(source) if sys.argv[1:] == ["--unpack"] else pack(source))
