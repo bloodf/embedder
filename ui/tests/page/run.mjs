@@ -1090,6 +1090,22 @@ test('a custom size is saved as a preset through a dialog with one field; going 
   eq(q('[data-test=preset] .em-kind').dataset.kind, 'magnet', 'with the mark of its kind');
 `);
 
+test('a cleared size field is marked and never sent: no plan, no preset, no auto pockets until it is filled in', `
+  await loaded();
+  await custom();
+  await place(PLAN);
+  const before = cmds('pocket.plan').length;
+  await type(q('#f-d'), ''); q('#f-d').blur(); await settle();
+  await sleep(400);
+  eq(cmds('pocket.plan').length, before, 'nothing planned with a missing diameter');
+  assert(q('#f-d').classList.contains('p-invalid') || q('#f-d').closest('.p-invalid'), 'the field is marked');
+  assert(byTest('save-preset').disabled && byTest('auto-fridge-auto').disabled, 'Save as preset and the auto pockets wait for it');
+  assert(byTest('plan') && !toasts().length, 'the pocket in hand stays, with no error');
+  await type(q('#f-d'), '8'); q('#f-d').blur();
+  await until(() => cmds('pocket.plan').length > before, 'filled in: planned again');
+  eq(last('cmd', 'pocket.plan').args.custom.d, 8, 'with the new diameter');
+`);
+
 test('deleting a preset asks first, with the way back focused', `
   await until(() => last('cmd', 'hello'), 'hello sent');
   await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});

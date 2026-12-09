@@ -7,7 +7,7 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { customComplete, HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
@@ -18,6 +18,8 @@ const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
 const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
 const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled());
+// A size of one's own with a field cleared has nothing to place.
+const noFridge = computed(() => tracker.isBusy('auto-fridge') || (!!s.insert.custom && !customComplete(s.insert.custom)));
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
 const objectName = (k: number) => {
@@ -91,9 +93,9 @@ const FRIDGE_COUNTS = [1, 2, 4];
         <OuiHint :label="t('form.autoFridge')"><span id="fridge-help">{{ t('form.autoFridgeHelp') }}</span></OuiHint>
       </div>
       <div class="em-fridge" role="group" aria-labelledby="fridge-l" aria-describedby="fridge-help" data-test="auto-fridge">
-        <Button :label="t('form.autoFridgeAuto')" severity="secondary" size="small" fluid :loading="tracker.isBusy('auto-fridge')" data-test="auto-fridge-auto" @click="fridge('auto')" />
+        <Button :label="t('form.autoFridgeAuto')" severity="secondary" size="small" fluid :loading="tracker.isBusy('auto-fridge')" :disabled="noFridge" data-test="auto-fridge-auto" @click="fridge('auto')" />
         <Button v-for="n in FRIDGE_COUNTS" :key="n" :label="String(n)" :aria-label="tn('form.autoFridgeN', n)" severity="secondary" size="small" fluid
-                :disabled="tracker.isBusy('auto-fridge')" :data-test="`auto-fridge-${n}`" @click="fridge(n)" />
+                :disabled="noFridge" :data-test="`auto-fridge-${n}`" @click="fridge(n)" />
       </div>
       <label v-if="several" class="em-check" for="f-fridge-all"><Checkbox v-model="fridgeAll" binary input-id="f-fridge-all" data-test="auto-fridge-all" />{{ t('form.autoFridgeAll') }}</label>
     </div>

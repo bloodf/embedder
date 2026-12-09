@@ -268,7 +268,8 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
  *  pauses match what Apply will write. A pocket that no longer plans would make Apply fail: it is dropped, saying so. */
 export async function replanStaged(): Promise<void> {
   const project = s.project, before = s.staged;
-  if (!project || s.result) return;   // with nothing staged the pocket in hand still plans again below
+  // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
+  if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
   for (const x of before) {
     const others = before.filter(o => o !== x).map(o => o.args);
