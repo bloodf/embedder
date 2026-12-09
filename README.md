@@ -216,7 +216,7 @@ A magnet close to a tag can stop it from reading. Embedder warns when an NFC poc
 
 ## 🌍 Languages
 
-English, Brazilian Portuguese, Spanish, German, Simplified Chinese and Polish. Embedder follows OrcaSlicer's language, or the one you pick under **Settings > General**.
+English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish and Russian. Embedder follows OrcaSlicer's language, or the one you pick under **Settings > General**.
 
 ## 🧩 More plugins by bloodf
 

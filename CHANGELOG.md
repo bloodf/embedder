@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Russian (ru) translation. Embedder follows OrcaSlicer when it runs in Russian (`ru_RU`), or pick **Русский** under **Settings > General**. Every screen is in Russian, millimetres are written with a decimal comma (2,5 mm), and counts use Russian's three plural forms (1 карман, 2 кармана, 5 карманов).
+
 ## [0.12.7] - 2026-12-08
 
 ### Changed

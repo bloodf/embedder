@@ -4,12 +4,13 @@ import { es } from './messages-es';
 import { de } from './messages-de';
 import { zhCN } from './messages-zh';
 import { pl } from './messages-pl';
+import { ru } from './messages-ru';
 import { interpolate, isLocale, parseInsertLabel, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { boot } from './boot';
 import type { Preset } from '../app/types';
 
 const PREF_KEY = 'embedder.lang';
-const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl };
+const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
 
 // The explicit choice lives in the plugin's settings (boot "pref"); localStorage is only a fallback cache.
 let persist: (value: LangPref) => void = () => {};
@@ -38,7 +39,7 @@ export function setLangPref(value: LangPref): void {
 export function t(key: MessageKey, params?: Record<string, unknown>): string {
   return interpolate(dicts[locale.value][key] ?? en[key] ?? key, params);
 }
-/** Plural keys come as "<base>_one" / "<base>_other", plus "<base>_few" in Polish (pluralKey). */
+/** Plural keys come as "<base>_one" / "<base>_other", plus "<base>_few" in Polish and Russian (pluralKey). */
 export function tn(base: string, n: number, params?: Record<string, unknown>): string {
   const table = dicts[locale.value] as Record<string, string>;
   const key = pluralKey(locale.value, base, n, k => k in table) as MessageKey;

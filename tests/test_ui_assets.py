@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build  # noqa: E402
 
 UI = ROOT / "src" / "embedder" / "ui"
-MAX_BUILT_BYTES = 460_000   # the wheel measures ~444 kB (was ~420 kB before shared UI 5.14: saved-copy card, list rows, one-page settings) with three.js, OrbitControls, the panel and six languages (page ~1.35 MB raw, deflated)
+MAX_BUILT_BYTES = 500_000   # the wheel measures ~478 kB (~444 kB before Russian: the packed language tables no longer deflate in the zip) with three.js, OrbitControls, the panel and seven languages (page ~1.39 MB raw, deflated)
 SHARED_ICONS = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "src" / "icons.ts"
 ICON_SHA256 = "584571402c06e72fb4bcc1da62ed6433cfd1b085a11a5a87d87071a290c408a6"   # src/embedder/ui/icon.png
 
@@ -38,7 +38,7 @@ class UiAssets(unittest.TestCase):
         """Codes raised in Python reach the page as err.<code> (refusals) or block.<code> (plan blocks)."""
         source = "".join(p.read_text("utf-8") for p in (ROOT / "src" / "embedder").glob("*.py"))
         core = ROOT / "ui" / "src" / "core"
-        tables = {"en and pt-BR": 2, "messages-es": 1, "messages-de": 1, "messages-zh": 1, "messages-pl": 1}
+        tables = {"en and pt-BR": 2, "messages-es": 1, "messages-de": 1, "messages-zh": 1, "messages-pl": 1, "messages-ru": 1}
         texts = {name: (core / ("messages.ts" if name == "en and pt-BR" else name + ".ts")).read_text("utf-8") for name in tables}
         errors = set(re.findall(r'(?:SessionError|ThreeMFError|PresetError|CommandError)\("([a-z_]+)"', source))
         blocks = set(re.findall(r'Blocked\("([a-z_]+)"', source))

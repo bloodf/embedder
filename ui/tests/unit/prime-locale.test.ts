@@ -8,7 +8,7 @@ const shape = (o: Record<string, unknown>): string[] =>
 
 test('every language has the same labels, none empty, with 7 days and 12 months', () => {
   const tables = Object.entries(primeLabels);
-  assert.deepEqual(tables.map(([l]) => l).sort(), ['de', 'es', 'pl', 'zh-CN']);
+  assert.deepEqual(tables.map(([l]) => l).sort(), ['de', 'es', 'pl', 'ru', 'zh-CN']);
   const keys = shape(tables[0][1] as Record<string, unknown>);
   for (const [lang, table] of tables) {
     const t = table as Record<string, unknown>;

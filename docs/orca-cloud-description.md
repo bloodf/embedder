@@ -1,6 +1,6 @@
 # Orca Cloud description
 
-The text of the Embedder listing on Orca Cloud. The listing is English only: paste the block below as it is (2818
+The text of the Embedder listing on Orca Cloud. The listing is English only: paste the block below as it is (2827
 characters, the limit is 4000). It links to [README.md](../README.md) for the full description. The images are the
 four store feature images on `main`, so they show once the commit that adds them is merged. The "More plugins by
 bloodf" line is the same in all six repositories; keep it in step with the README's table.
@@ -46,7 +46,7 @@ Apply writes a new copy of the project and opens it. Your original is never chan
 
 No network use. It reads the project copy OrcaSlicer exports, writes only to its own folder and sends nothing to the printer.
 
-Languages: English, Brazilian Portuguese, Spanish, German, Simplified Chinese and Polish.
+Languages: English, Brazilian Portuguese, Spanish, German, Simplified Chinese, Polish and Russian.
 
 More plugins by bloodf: [Organizer](https://cloud.orcaslicer.com/p/5bf381fd42d4) · [Print Calculator](https://cloud.orcaslicer.com/p/521c07cf6de2) · [Spooler](https://cloud.orcaslicer.com/p/50c35dcbd6f3) · [Kobra Control](https://cloud.orcaslicer.com/p/59c786285255) · [U1 Control](https://cloud.orcaslicer.com/p/55b8c347d443)
 ```

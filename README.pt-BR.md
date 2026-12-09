@@ -216,7 +216,7 @@ Um ímã perto da etiqueta pode impedir a leitura. O Embedder avisa quando um bo
 
 ## 🌍 Idiomas
 
-Inglês, português do Brasil, espanhol, alemão, chinês simplificado e polonês. O Embedder segue o idioma do OrcaSlicer, ou o que você escolher em **Configurações > Geral**.
+Inglês, português do Brasil, espanhol, alemão, chinês simplificado, polonês e russo. O Embedder segue o idioma do OrcaSlicer, ou o que você escolher em **Configurações > Geral**.
 
 ## 🧩 Mais plugins do bloodf
 
