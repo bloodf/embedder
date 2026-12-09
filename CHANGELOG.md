@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
-- Shared Orca UI foundation 5.25.0.
+- Shared Orca UI foundation 5.26.0 (vendored mesh.py retries a file replace Windows refuses).
 
 ### Fixed
 - A built-in hex nut placed behind a side face gets a slot that clears its corners.
