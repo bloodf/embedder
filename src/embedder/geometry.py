@@ -311,16 +311,20 @@ def _closest_on_seg_2d(px, py, ax, ay, bx, by):
     return ax + t * dx, ay + t * dy
 
 
+def _plane_z(cs, x, y):
+    """Z of the triangle's plane at (x, y): a beveled bottom facet spans millimetres in Z, so not its corners' mean."""
+    n = triangle_normal(*cs)   # bottom_triangles keeps facets with n.z <= -0.75 only: never vertical
+    return cs[0][2] - (n[0] * (x - cs[0][0]) + n[1] * (y - cs[0][1])) / n[2]
+
+
 def snap_to_bottom(tx, ty, down_tris, margin=0.0):
     """Snap a 2D target (tx, ty) onto the containing or nearest bottom triangle: (part_j, tri_t, [x, y, z]).
     When outside all triangles, pulls edge projections inward toward the triangle centroid by at least `margin`."""
     for j, t, cs, _ in down_tris:
         if _pt_in_tri_2d(tx, ty, cs):
-            z = sum(c[2] for c in cs) / 3.0
-            return j, t, [round(tx, 6), round(ty, 6), round(z, 6)]
+            return j, t, [round(tx, 6), round(ty, 6), round(_plane_z(cs, tx, ty), 6)]
     best_j, best_t, best_pt, best_d = down_tris[0][0], down_tris[0][1], [round(tx, 6), round(ty, 6), 0.0], 1e18
     for j, t, cs, _ in down_tris:
-        z = sum(c[2] for c in cs) / 3.0
         tcx, tcy = sum(c[0] for c in cs) / 3.0, sum(c[1] for c in cs) / 3.0
         cands = [(tcx, tcy)]
         for k in range(3):
@@ -335,7 +339,7 @@ def snap_to_bottom(tx, ty, down_tris, margin=0.0):
         for qx, qy in cands:
             d = math.hypot(qx - tx, qy - ty)
             if d < best_d:
-                best_d, best_j, best_t, best_pt = d, j, t, [round(qx, 6), round(qy, 6), round(z, 6)]
+                best_d, best_j, best_t, best_pt = d, j, t, [round(qx, 6), round(qy, 6), round(_plane_z(cs, qx, qy), 6)]
     return best_j, best_t, best_pt
 
 

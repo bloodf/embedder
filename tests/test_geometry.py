@@ -213,5 +213,16 @@ def _volume(v, tris):
     return total / 6
 
 
+class SnapToBottom(unittest.TestCase):
+    def test_a_snapped_point_lies_on_a_beveled_facet(self):
+        """A beveled bottom facet spans millimetres in Z: the point is on its plane, inside it or pulled in from off it."""
+        cs = ((0.0, 0.0, 0.0), (0.0, 10.0, 3.0), (10.0, 0.0, 0.0))
+        n = g.triangle_normal(*cs)
+        self.assertLess(n[2], -0.75)
+        for tx, ty in ((2, 2), (2, 8), (-5, 20)):
+            _, _, pt = g.snap_to_bottom(tx, ty, [(0, 0, cs, 1.0)], margin=1.0)
+            self.assertAlmostEqual(sum((p - c) * k for p, c, k in zip(pt, cs[0], n)), 0, places=5, msg=(tx, ty, pt))
+
+
 if __name__ == "__main__":
     unittest.main()
