@@ -4,7 +4,7 @@ import * as bridge from '../core/bridge';
 import { t, tMaybe, insertLabel } from '../core/i18n';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
-import { customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
+import { customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
 import { s, tracker, notifyFailed } from './store';
 import type { ApplyResult, Plan, PlanArgs, Project, Staged } from './types';
 
@@ -268,7 +268,8 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
  *  pauses match what Apply will write. A pocket that no longer plans would make Apply fail: it is dropped, saying so. */
 export async function replanStaged(): Promise<void> {
   const project = s.project, before = s.staged;
-  if (!project || s.result) return;   // with nothing staged the pocket in hand still plans again below
+  // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
+  if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
   for (const x of before) {
     const others = before.filter(o => o !== x).map(o => o.args);
@@ -303,7 +304,7 @@ export function addStaged(): void {
 
 export async function autoFridge(count: 'auto' | number = 'auto', allObjects = false): Promise<void> {
   const project = s.project;
-  if (!project || (!allObjects && s.object == null)) return;
+  if (!project || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number }>({

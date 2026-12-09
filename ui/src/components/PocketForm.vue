@@ -10,7 +10,7 @@ import { check, insert, magnet, plus, rfid, save, user, type OuiIconData } from 
 import PlanCard from './PlanCard.vue';
 import { choosePocketShape, choosePreset, s, savePreset } from '../app/store';
 import { addStaged, canAdd as addable, currentObject, replan, selectObject, selectStaged } from '../app/project';
-import { customDims, defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES } from '../app/logic';
+import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES } from '../app/logic';
 import type { Custom, PocketShape } from '../app/types';
 import { prompt } from '../core/dialog';
 import { locale, t, tMaybe, fmt, presetLabel } from '../core/i18n';
@@ -73,7 +73,7 @@ function setDim(key: keyof Custom, value: unknown) {
 }
 async function saveAsPreset() {
   const custom = s.insert.custom;
-  if (!custom) return;
+  if (!custom || !customComplete(custom)) return;
   const name = await prompt({ title: t('preset.saveTitle'), text: t('preset.saveText'), yes: t('common.save'), input: { label: t('preset.name'), value: '' } });
   if (!name?.trim()) return;
   const id = await savePreset({ name: name.trim(), ...customDims(custom) });
@@ -122,17 +122,17 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
         </div>
         <div class="em-two" :data-three="s.insert.custom.shape === 'block' || undefined">
           <div v-if="s.insert.custom.shape === 'disc'" class="oui-field"><label for="f-d">{{ t('form.d') }}</label>
-            <InputNumber v-decimal :locale="locale" input-id="f-d" :model-value="s.insert.custom.d" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('d', $event)" /></div>
+            <InputNumber v-decimal :locale="locale" input-id="f-d" :model-value="s.insert.custom.d" :invalid="s.insert.custom.d == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('d', $event)" /></div>
           <template v-else>
             <div class="oui-field"><label for="f-l">{{ t('form.l') }}</label>
-              <InputNumber v-decimal :locale="locale" input-id="f-l" :model-value="s.insert.custom.l" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('l', $event)" /></div>
+              <InputNumber v-decimal :locale="locale" input-id="f-l" :model-value="s.insert.custom.l" :invalid="s.insert.custom.l == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('l', $event)" /></div>
             <div class="oui-field"><label for="f-w">{{ t('form.w') }}</label>
-              <InputNumber v-decimal :locale="locale" input-id="f-w" :model-value="s.insert.custom.w" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('w', $event)" /></div>
+              <InputNumber v-decimal :locale="locale" input-id="f-w" :model-value="s.insert.custom.w" :invalid="s.insert.custom.w == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('w', $event)" /></div>
           </template>
           <div class="oui-field"><label for="f-t">{{ t('form.t') }}</label>
-            <InputNumber v-decimal :locale="locale" input-id="f-t" :model-value="s.insert.custom.t" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('t', $event)" /></div>
+            <InputNumber v-decimal :locale="locale" input-id="f-t" :model-value="s.insert.custom.t" :invalid="s.insert.custom.t == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('t', $event)" /></div>
         </div>
-        <Button :label="t('preset.saveAs')" severity="secondary" size="small" data-test="save-preset" @click="saveAsPreset"><template #icon><OuiIcon :icon="save" :size="14" /></template></Button>
+        <Button :label="t('preset.saveAs')" severity="secondary" size="small" data-test="save-preset" :disabled="!customComplete(s.insert.custom)" @click="saveAsPreset"><template #icon><OuiIcon :icon="save" :size="14" /></template></Button>
       </div>
 
       <div class="oui-field">

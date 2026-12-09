@@ -270,6 +270,15 @@ class Shapes(unittest.TestCase):
         for shape in ("circle", "square", "rectangle", "slot"):
             self.assertTrue(_close(pocket.fit(nut, shape, 0.2), (corners, corners)), shape)
 
+    def test_a_hex_nut_side_slot_clears_its_corners(self):
+        """Behind a side face the nut stands on edge in a slot: wide and tall enough across its corners, any turn."""
+        for size, af in ((3, 5.5), (6, 10.0)):
+            nut = presets.find("nut-hex-m%d" % size)
+            p = pocket.plan(req(insert=nut, point=(20, 10, 20), normal=(1, 0, 0)), CTX)
+            corners = af * 2 / math.sqrt(3)
+            self.assertAlmostEqual(p.size[0], corners + 0.4, msg=size)
+            self.assertGreaterEqual(p.size[2], corners + 0.2 - 1e-9, size)
+
     def test_dimensions(self):
         circle = pocket.plan(req(shape="circle"), CTX)
         v = circle.mesh()[0]

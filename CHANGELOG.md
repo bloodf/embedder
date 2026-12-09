@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Shared Orca UI foundation 5.25.0.
+
+### Fixed
+- A built-in hex nut placed behind a side face gets a slot that clears its corners.
+- Deleting a preset drops every staged pocket made with it, including the selected one, instead of re-planning that one with another insert.
+- A settings change made while another save was out no longer writes back over a setting changed in another window.
+- Pockets cannot be changed while Apply writes the copy.
+- A cleared custom size field is marked and never sent.
+- The settings writer thread starts with the first save, not when the plugin is imported.
+
 ## [0.13.1] - 2026-12-09
 
 ### Changed

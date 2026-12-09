@@ -5,7 +5,7 @@ import Select from 'primevue/select';
 import InputNumber from 'primevue/inputnumber';
 import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiListRow, OuiSettings, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files, insert, refresh, rfid, ruler, settings as cog, tag, trash } from '@orca-plugins/ui-foundation/src/icons';
-import { s, saveSettings, deletePreset, tracker } from '../app/store';
+import { s, saveSettings, deletePreset, leavePreset, tracker } from '../app/store';
 import { splitLead } from '../app/logic';
 import { replanStaged } from '../app/project';
 import { ask } from '../core/dialog';
@@ -36,9 +36,11 @@ function reset() {
   form.fridge_surface = v.fridge_surface ?? 'steel';
 }
 const all = (v: typeof form) => ({ ...Object.fromEntries(knobs.map(k => [k.key, v[k.key]])), magnet_grade: v.magnet_grade, fridge_surface: v.fridge_surface });
+const kept = (): Record<string, unknown> =>
+  s.settings ? all({ ...s.settings, magnet_grade: s.settings.magnet_grade ?? 'N35', fridge_surface: s.settings.fridge_surface ?? 'steel' }) : {};
 // Only what changed here goes out: a value another window saved meanwhile is never written back over.
 const values = () => {
-  const saved: Record<string, unknown> = s.settings ? all({ ...s.settings, magnet_grade: s.settings.magnet_grade ?? 'N35', fridge_surface: s.settings.fridge_surface ?? 'steel' }) : {};
+  const saved = kept();
   return Object.fromEntries(Object.entries(all(form)).filter(([k, v]) => v !== saved[k]));
 };
 const dirty = computed(() => !!s.settings && Object.keys(values()).length > 0);
@@ -58,11 +60,15 @@ async function flush() {
   try {
     while (dirty.value && valid.value) {
       status.value = 'saving';
-      const was = JSON.stringify(all(form));
+      const was: Record<string, unknown> = all(form);
       if (!(await saveSettings(values()))) { status.value = 'error'; return; }
       status.value = 'saved';
       sent = true;
-      if (JSON.stringify(all(form)) === was) reset();   // unchanged meanwhile: show the values as the plugin keeps them
+      // A field not changed while the save was out shows the value as the plugin keeps it (another window's change
+      // included), so it is not taken for an edit of this window's; one changed meanwhile goes out next.
+      const now = kept();
+      const mine: Record<string, unknown> = all(form);
+      for (const k of Object.keys(was)) if (mine[k] === was[k]) Object.assign(form, { [k]: now[k] });
     }
   } finally {
     saving = false;
@@ -105,8 +111,9 @@ watch(() => s.tab, tab => { if (tab === 'settings') void loadCopies(); }, { imme
 
 async function remove(p: Preset) {
   if (await ask({ title: t('preset.deleteTitle'), text: t('preset.deleteText', { name: p.name }), yes: t('preset.delete'), danger: true })) {
-    await deletePreset(p.id);
-    await replanStaged();
+    if (!(await deletePreset(p.id))) return;
+    await replanStaged();   // drops the pockets made with it, the one in hand too
+    leavePreset(p.id);
   }
 }
 </script>

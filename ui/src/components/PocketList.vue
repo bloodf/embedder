@@ -7,7 +7,7 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { customComplete, HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
@@ -16,7 +16,10 @@ const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause
 const inserts = computed(() => insertsNeeded(s.staged));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !tracker.isBusy('apply') && settled());
+const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
+const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled());
+// A size of one's own with a field cleared has nothing to place.
+const noFridge = computed(() => tracker.isBusy('auto-fridge') || (!!s.insert.custom && !customComplete(s.insert.custom)));
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
 const objectName = (k: number) => {
@@ -57,13 +60,13 @@ const FRIDGE_COUNTS = [1, 2, 4];
     <template #meta><span class="oui-chip oui-num" data-test="staged-count">{{ s.staged.length }}</span></template>
 
     <!-- With nothing staged yet, what the project already holds is the panel's content: it comes first. -->
-    <ExistingPockets v-if="existing.length && !s.staged.length" />
+    <ExistingPockets v-if="existing.length && !s.staged.length" :inert="applying || undefined" />
     <OuiEmpty v-if="!s.staged.length" compact :icon="layers" tone="lime" :title="empty[0]" :text="empty[1]" data-test="staged-empty" />
     <template v-else>
       <div v-if="holds.length" class="em-holds" data-test="hold-warnings">
         <OuiBanner v-for="w in holds" :key="w.code" tone="warn" :title="w.lead" data-test="hold-warning"><template v-if="w.rest">{{ w.rest }}</template></OuiBanner>
       </div>
-      <ul class="oui-list em-staged" data-test="staged">
+      <ul class="oui-list em-staged" data-test="staged" :inert="applying || undefined">
         <!-- The row is a toggle: pressed, the pocket is in hand (the form changes it, the 3D view moves it). -->
         <OuiListRow v-for="(p, i) in s.staged" :key="p.key" selectable :selected="s.selected === p.key" @update:selected="selectStaged($event ? p.key : null)">
           <!-- Its number, in the colour of its kind: the pocket in the 3D view carries the same one. -->
@@ -84,15 +87,15 @@ const FRIDGE_COUNTS = [1, 2, 4];
 
     <!-- Fridge magnets are placed for you, with the insert and the pocket type chosen in the form: an action, so it
          sits with the list it fills and not among the form's settings. -->
-    <div class="em-ready">
+    <div class="em-ready" :inert="applying || undefined">
       <div class="em-labelled">
         <p id="fridge-l" class="oui-label">{{ t('form.autoFridge') }}</p>
         <OuiHint :label="t('form.autoFridge')"><span id="fridge-help">{{ t('form.autoFridgeHelp') }}</span></OuiHint>
       </div>
       <div class="em-fridge" role="group" aria-labelledby="fridge-l" aria-describedby="fridge-help" data-test="auto-fridge">
-        <Button :label="t('form.autoFridgeAuto')" severity="secondary" size="small" fluid :loading="tracker.isBusy('auto-fridge')" data-test="auto-fridge-auto" @click="fridge('auto')" />
+        <Button :label="t('form.autoFridgeAuto')" severity="secondary" size="small" fluid :loading="tracker.isBusy('auto-fridge')" :disabled="noFridge" data-test="auto-fridge-auto" @click="fridge('auto')" />
         <Button v-for="n in FRIDGE_COUNTS" :key="n" :label="String(n)" :aria-label="tn('form.autoFridgeN', n)" severity="secondary" size="small" fluid
-                :disabled="tracker.isBusy('auto-fridge')" :data-test="`auto-fridge-${n}`" @click="fridge(n)" />
+                :disabled="noFridge" :data-test="`auto-fridge-${n}`" @click="fridge(n)" />
       </div>
       <label v-if="several" class="em-check" for="f-fridge-all"><Checkbox v-model="fridgeAll" binary input-id="f-fridge-all" data-test="auto-fridge-all" />{{ t('form.autoFridgeAll') }}</label>
     </div>
@@ -112,7 +115,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
       </template>
     </div>
 
-    <ExistingPockets v-if="existing.length && s.staged.length" />
+    <ExistingPockets v-if="existing.length && s.staged.length" :inert="applying || undefined" />
 
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>

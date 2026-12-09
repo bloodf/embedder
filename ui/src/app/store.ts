@@ -169,12 +169,19 @@ export async function savePreset(preset: Record<string, unknown>): Promise<strin
   return r.result.id;
 }
 
-export async function deletePreset(id: string): Promise<void> {
+export async function deletePreset(id: string): Promise<boolean> {
   const r = await tracker.run<{ user: Preset[] }>({ key: 'preset-del-' + id, label: t('act.presetDelete'), cmd: 'presets.delete', timeoutMs: SAVE_MS, args: { id } });
-  if (!r.ok) return;
+  if (!r.ok) return false;
   s.user = r.result.user;
   if (s.settings) s.settings = { ...s.settings, pocket_shapes: withoutKey(s.settings.pocket_shapes ?? {}, id) };   // Python dropped it too
-  if (s.insert.preset === id) choosePreset(DEFAULT_PRESET);
+  leavePreset(id);
+  return true;
+}
+
+/** The form leaves a deleted preset for the default one. Not while a pocket of the list is in hand: the form changes
+ *  that pocket, so it would be planned again with the other insert. replanStaged() drops it first, then this runs. */
+export function leavePreset(id: string): void {
+  if (s.insert.preset === id && !s.insert.custom && s.selected == null) choosePreset(DEFAULT_PRESET);
 }
 
 /** A preset is picked: its pocket shape comes along, the one picked for it before or the insert's own. */

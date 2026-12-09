@@ -573,6 +573,25 @@ test('the start error stays until the plugin answers: it cannot be closed while 
   eq(q('[data-test=hello-error] .oui-details-text').textContent.trim(), 'internal: boom again', 'the details are those of the last failure');
 `);
 
+test('while Apply writes the copy the pockets cannot be changed: what was sent is what the copy holds', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  // real mouse clicks: a hand reaches only what is not inert
+  const hand = async el => { const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    await pointer('mouseMoved', x, y); await pointer('mousePressed', x, y); await pointer('mouseReleased', x, y); await settle(); };
+  await hand(btn('Remove 1 · Ø6 × 3 mm disc'));
+  await hand(qa('.oui-listrow-pick')[0]);
+  eq([text(byTest('staged-count')), qa('[data-test=staged] li').some(li => li.hasAttribute('data-selected'))], ['1', false], 'no change while the copy is written');
+  assert(byTest('preset').closest('[inert]') && byTest('auto-fridge').closest('[inert]'), 'the form and the auto pockets wait too');
+  await fail(last('cmd', 'project.apply'), {code: 'write_failed', detail: 'disk full'});
+  assert(!byTest('staged').closest('[inert]') && !byTest('preset').closest('[inert]'), 'a failed Apply gives them back');
+  await hand(btn('Remove 1 · Ø6 × 3 mm disc'));
+  eq(text(byTest('staged-count')), '0', 'and they change again');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
@@ -1071,6 +1090,22 @@ test('a custom size is saved as a preset through a dialog with one field; going 
   eq(q('[data-test=preset] .em-kind').dataset.kind, 'magnet', 'with the mark of its kind');
 `);
 
+test('a cleared size field is marked and never sent: no plan, no preset, no auto pockets until it is filled in', `
+  await loaded();
+  await custom();
+  await place(PLAN);
+  const before = cmds('pocket.plan').length;
+  await type(q('#f-d'), ''); q('#f-d').blur(); await settle();
+  await sleep(400);
+  eq(cmds('pocket.plan').length, before, 'nothing planned with a missing diameter');
+  assert(q('#f-d').classList.contains('p-invalid') || q('#f-d').closest('.p-invalid'), 'the field is marked');
+  assert(byTest('save-preset').disabled && byTest('auto-fridge-auto').disabled, 'Save as preset and the auto pockets wait for it');
+  assert(byTest('plan') && !toasts().length, 'the pocket in hand stays, with no error');
+  await type(q('#f-d'), '8'); q('#f-d').blur();
+  await until(() => cmds('pocket.plan').length > before, 'filled in: planned again');
+  eq(last('cmd', 'pocket.plan').args.custom.d, 8, 'with the new diameter');
+`);
+
 test('deleting a preset asks first, with the way back focused', `
   await until(() => last('cmd', 'hello'), 'hello sent');
   await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
@@ -1096,6 +1131,41 @@ test('deleting a preset asks first, with the way back focused', `
   eq(last('cmd', 'presets.delete').args, {id: 'user-1'}, 'delete arguments');
   await reply(last('cmd', 'presets.delete'), {user: []});
   assert(byTest('presets-empty'), 'list empty again');
+`);
+
+test('deleting a preset drops every staged pocket made with it, the one in hand too, and never re-plans it with another insert', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  const big = {id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false};
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [big]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await choose(byTest('preset'), 'Big');
+  await place({...PLAN, label: 'Big'});
+  await click(byTest('add'));
+  await place({...PLAN, label: 'Big'});
+  await click(byTest('add'));
+  eq(cmds('pocket.plan').map(m => m.args.preset), ['user-1', 'user-1'], 'both made with Big');
+  await click(qa('.oui-listrow-pick')[0]);
+  await tab('settings');
+  const before = cmds('pocket.plan').length;
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await until(() => open('pocket.plan').length, 'the staged pockets planned again');
+  for (let k = 0; k < 5; k++) {
+    for (const m of open('pocket.plan')) { answered.add(m.id); await fail(m, {code: 'unknown_preset', detail: 'user-1'}); }
+    await sleep(300);
+  }
+  eq(cmds('pocket.plan').slice(before).map(m => m.args.preset).filter(p => p !== 'user-1'), [], 'no pocket planned again with another insert');
+  await tab('embed');
+  eq(rows('staged').length, 0, 'both pockets dropped');
+  eq(text(byTest('preset')), 'Ø6 × 3 mm disc', 'the form falls back to the default preset');
 `);
 
 test('settings are saved as they change: one status line, Retry when saving fails, the last change always lands', `
@@ -1124,6 +1194,24 @@ test('settings are saved as they change: one status line, Retry when saving fail
   await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_nfc: 0.9});
   await until(() => byTest('settings-saved'), 'saved');
   eq([text(byTest('settings-saved')), q('#set-cover_nfc').value], ['Saved', '0.9 mm'], 'the line says so and the field keeps the last value');
+`);
+
+test("a change made while a save is out never writes back over another window's setting", `
+  await ready();
+  await tab('settings');
+  await type(q('#set-xy_clearance'), '0.4');
+  q('#set-xy_clearance').blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await type(q('#set-z_clearance'), '0.3');
+  q('#set-z_clearance').blur();
+  await sleep(600);
+  eq(cmds('settings.save').length, 1, 'one save out at a time');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, xy_clearance: 0.4, cover_magnet: 2});   // another window saved the cover
+  await until(() => cmds('settings.save').length === 2, 'the newer change follows');
+  eq(last('cmd', 'settings.save').args.settings, {z_clearance: 0.3}, "only this window's change, not the old cover");
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, xy_clearance: 0.4, z_clearance: 0.3, cover_magnet: 2});
+  await until(() => byTest('settings-saved'), 'saved');
+  eq(q('#set-cover_magnet').value, '2.0 mm', "the other window's cover shows");
 `);
 
 test('settings are one page: every section is in sight, with no list of pages', `

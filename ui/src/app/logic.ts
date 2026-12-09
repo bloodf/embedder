@@ -22,9 +22,14 @@ export function customDims(c: Custom): Record<string, unknown> {
   return c.shape === 'disc' ? { kind: c.kind, shape: c.shape, d: c.d, t: c.t } : { kind: c.kind, shape: c.shape, l: c.l, w: c.w, t: c.t };
 }
 
-/** The pocket.plan arguments (without job) for a hit, an insert and the options; null without an insert. */
+/** A size of one's own with every field it uses filled in (a field cleared while typing is null). */
+export const customComplete = (c: Custom): boolean => Object.values(customDims(c)).every(v => v != null);
+
+/** The pocket.plan arguments (without job) for a hit, an insert and the options; null without an insert, or with a
+ *  size of one's own missing a field. */
 export function planArgs(object: number, hit: Hit, insert: InsertChoice, o: Options): PlanArgs | null {
   const base: PlanArgs = { object, part: hit.part, tri: hit.tri, point: hit.point, mode: o.mode };
+  if (insert.custom && !customComplete(insert.custom)) return null;
   const which = insert.custom ? { custom: customDims(insert.custom) } : insert.preset ? { preset: insert.preset } : null;
   if (!which) return null;
   return { ...base, ...which, ...(o.spin ? { spin: o.spin } : {}), ...(o.cover != null ? { cover: o.cover } : {}), ...(o.center ? { center: true } : {}),

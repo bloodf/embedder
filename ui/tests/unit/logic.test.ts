@@ -14,6 +14,10 @@ test('plan arguments name the hit, the insert and only the options that are set'
   assert.deepEqual(planArgs(0, hit, { preset: null, custom: { kind: 'magnet', shape: 'disc', d: 8, l: 1, w: 1, t: 2 } }, { mode: 'open', spin: 0, cover: null })?.custom,
     { kind: 'magnet', shape: 'disc', d: 8, t: 2 });
   assert.equal(planArgs(0, hit, { preset: null, custom: null }, { mode: 'open', spin: null, cover: null }), null);
+  // a cleared size field is never sent: nothing plans until it is filled in again (l and w are not a disc's)
+  const cleared = { kind: 'magnet', shape: 'disc', d: null as unknown as number, l: 1, w: 1, t: 2 } as const;
+  assert.equal(planArgs(0, hit, { preset: null, custom: cleared }, { mode: 'open', spin: null, cover: null }), null);
+  assert.ok(planArgs(0, hit, { preset: null, custom: { ...cleared, d: 8, l: null as unknown as number } }, { mode: 'open', spin: null, cover: null }));
   assert.equal(planArgs(0, hit, { preset: 'x', custom: null }, { mode: 'open', spin: null, cover: null, center: true })?.center, true);
   assert.equal('center' in (planArgs(0, hit, { preset: 'x', custom: null }, { mode: 'open', spin: null, cover: null, center: false }) ?? {}), false);
 });
