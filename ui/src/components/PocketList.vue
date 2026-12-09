@@ -16,7 +16,8 @@ const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause
 const inserts = computed(() => insertsNeeded(s.staged));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !tracker.isBusy('apply') && settled());
+const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
+const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled());
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
 const objectName = (k: number) => {
@@ -57,13 +58,13 @@ const FRIDGE_COUNTS = [1, 2, 4];
     <template #meta><span class="oui-chip oui-num" data-test="staged-count">{{ s.staged.length }}</span></template>
 
     <!-- With nothing staged yet, what the project already holds is the panel's content: it comes first. -->
-    <ExistingPockets v-if="existing.length && !s.staged.length" />
+    <ExistingPockets v-if="existing.length && !s.staged.length" :inert="applying || undefined" />
     <OuiEmpty v-if="!s.staged.length" compact :icon="layers" tone="lime" :title="empty[0]" :text="empty[1]" data-test="staged-empty" />
     <template v-else>
       <div v-if="holds.length" class="em-holds" data-test="hold-warnings">
         <OuiBanner v-for="w in holds" :key="w.code" tone="warn" :title="w.lead" data-test="hold-warning"><template v-if="w.rest">{{ w.rest }}</template></OuiBanner>
       </div>
-      <ul class="oui-list em-staged" data-test="staged">
+      <ul class="oui-list em-staged" data-test="staged" :inert="applying || undefined">
         <!-- The row is a toggle: pressed, the pocket is in hand (the form changes it, the 3D view moves it). -->
         <OuiListRow v-for="(p, i) in s.staged" :key="p.key" selectable :selected="s.selected === p.key" @update:selected="selectStaged($event ? p.key : null)">
           <!-- Its number, in the colour of its kind: the pocket in the 3D view carries the same one. -->
@@ -84,7 +85,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
 
     <!-- Fridge magnets are placed for you, with the insert and the pocket type chosen in the form: an action, so it
          sits with the list it fills and not among the form's settings. -->
-    <div class="em-ready">
+    <div class="em-ready" :inert="applying || undefined">
       <div class="em-labelled">
         <p id="fridge-l" class="oui-label">{{ t('form.autoFridge') }}</p>
         <OuiHint :label="t('form.autoFridge')"><span id="fridge-help">{{ t('form.autoFridgeHelp') }}</span></OuiHint>
@@ -112,7 +113,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
       </template>
     </div>
 
-    <ExistingPockets v-if="existing.length && s.staged.length" />
+    <ExistingPockets v-if="existing.length && s.staged.length" :inert="applying || undefined" />
 
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>

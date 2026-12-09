@@ -4,7 +4,7 @@ import * as bridge from '../core/bridge';
 import { t, tMaybe, insertLabel } from '../core/i18n';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
-import { customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
+import { customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
 import { s, tracker, notifyFailed } from './store';
 import type { ApplyResult, Plan, PlanArgs, Project, Staged } from './types';
 
@@ -303,7 +303,7 @@ export function addStaged(): void {
 
 export async function autoFridge(count: 'auto' | number = 'auto', allObjects = false): Promise<void> {
   const project = s.project;
-  if (!project || (!allObjects && s.object == null)) return;
+  if (!project || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number }>({

@@ -10,7 +10,7 @@ import PlaceFallback from './PlaceFallback.vue';
 import PocketForm from './PocketForm.vue';
 import PocketList from './PocketList.vue';
 import ResultCard from './ResultCard.vue';
-import { s } from '../app/store';
+import { s, tracker } from '../app/store';
 import { loadProject } from '../app/project';
 import { t, tMaybe, listOf } from '../core/i18n';
 
@@ -18,6 +18,8 @@ const percent = computed(() => (s.loading?.total ? Math.round((100 * s.loading.d
 const blocks = computed(() => (s.project?.blocks ?? []).map(code => tMaybe(`block.${code}`, code).replace(/\.$/, '')));   // each is a clause of one sentence
 // The three panels work as one screen (two and three columns): they share the height the page has left under the bar
 // and whatever banner shows above them, so nothing a banner pushes down is cut by the window edge.
+// While Apply writes the copy the pockets stay as they were sent: an edit made then would be cleared by its answer.
+const applying = computed(() => tracker.isBusy('apply'));
 const working = computed(() => !!s.project && !s.loading && !s.result && s.project.objects.length > 0);
 </script>
 
@@ -54,9 +56,9 @@ const working = computed(() => !!s.project && !s.loading && !s.result && s.proje
         <OuiEmpty :icon="box" :title="t('load.noObjects')" />
       </OuiPanel>
       <div v-else class="em-grid">
-        <PocketForm class="em-form" />
-        <Viewer v-if="s.webgl !== false" class="em-stage-panel" />
-        <PlaceFallback v-else class="em-stage-panel" />
+        <PocketForm class="em-form" :inert="applying || undefined" />
+        <Viewer v-if="s.webgl !== false" class="em-stage-panel" :inert="applying || undefined" />
+        <PlaceFallback v-else class="em-stage-panel" :inert="applying || undefined" />
         <PocketList class="em-list" />
       </div>
     </template>
