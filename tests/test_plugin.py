@@ -163,9 +163,35 @@ class Bridge(Base):
             self.assertEqual(self.error("presets.save", preset={"name": "A", "kind": "magnet", "shape": "disc", "d": 6, "t": 2}),
                              "settings_locked")
             self.page.on_message({"type": "ui_language", "value": "en"})   # a notice: logged, never raised
+            plugin._settings_writer.submit(lambda: None).result(5)   # saved in order, off the UI thread
         self.assertEqual(len(logged), 3, logged)
         self.assertTrue(all("another OrcaSlicer window" in line for line in logged), logged)
         self.assertEqual(self.call("settings.get")["xy_clearance"], 0.2, "nothing saved")
+
+    def test_a_settings_save_never_waits_on_the_ui_thread(self):
+        """Another window holding the settings lock must not freeze OrcaSlicer: the save waits on the settings writer."""
+        self.call("hello")
+        held = settings.Store(os.path.join(self.storage, "settings.json"))._locked()
+        held.__enter__()
+        released = False
+        try:
+            for cmd, args in (("settings.save", {"settings": {"xy_clearance": 0.3}}),
+                              ("presets.save", {"preset": {"name": "A", "kind": "magnet", "shape": "disc", "d": 6, "t": 2}})):
+                start = time.monotonic()
+                msg_id = self.send(cmd, **args)
+                self.assertLess(time.monotonic() - start, 0.5, cmd)
+                self.assertFalse([m for m in self.page.posted if m.get("id") == msg_id], "no answer while the lock is held")
+            start = time.monotonic()
+            self.page.on_message({"type": "ui_language", "value": "de"})
+            self.assertLess(time.monotonic() - start, 0.5)
+            held.__exit__(None, None, None)
+            released = True
+            self.assertNotIn("error", self.reply(msg_id))
+            plugin._settings_writer.submit(lambda: None).result(10)
+            self.assertEqual(self.call("settings.get")["ui_language"], "de", "saved in the order asked")
+        finally:
+            if not released:
+                held.__exit__(None, None, None)
 
     def test_page_html_has_boot_and_language(self):
         orca.host.app_language = "pt_BR"
