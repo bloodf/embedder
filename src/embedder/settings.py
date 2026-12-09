@@ -211,8 +211,9 @@ class Store:
 
     def mutate(self, fn):
         """update(fn(effective())), with the read and the write under one lock, so a change another window saves
-        in between is never written over. fn may raise to change nothing."""
-        with self.lock, self._locked():
+        in between is never written over. fn may raise to change nothing. The file lock first: a save waiting on
+        another window must not hold up a read of this store (the page's own, on the UI thread)."""
+        with self._locked(), self.lock:
             if self.path:
                 self.data = self._read()   # what the other windows saved meanwhile stays
             changes = fn(self.effective())

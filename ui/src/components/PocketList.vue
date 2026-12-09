@@ -12,7 +12,7 @@ import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
 const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause.line', {
-  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) })).join(', ') }))));
+  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
 const inserts = computed(() => insertsNeeded(s.staged));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);

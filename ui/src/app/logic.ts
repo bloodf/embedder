@@ -38,34 +38,37 @@ export function embeddedBlock(obj: ObjectInfo | null, plan: Plan | null, plate: 
   return plan?.blocked && plan.mode === 'embedded' ? plan.blocked.code : null;
 }
 
-export interface PauseGroup { z: number; items: { label: string; n: number }[] }
+export interface PauseGroup { z: number; items: { label: string; polarity?: Polarity; n: number }[] }
 
-/** Staged embedded pockets grouped by pause height, lowest first: "Pauses at Z 5.40 mm: insert 2 x 6x3 magnet". */
+/** Staged embedded pockets grouped by pause height, lowest first: "Pauses at Z 5.40 mm: insert 2 x 6x3 magnet (N up)".
+ *  An object that does not print (copies 0) gets no pause, as Apply writes none for it. */
 export function pauseSummary(staged: readonly Staged[]): PauseGroup[] {
-  const groups = new Map<number, Map<string, number>>();
+  const groups = new Map<number, Map<string, PauseGroup['items'][number]>>();
   for (const s of staged) {
-    const z = s.plan.pause_z;
-    if (z == null || s.plan.mode !== 'embedded') continue;
-    const key = Math.round(z * 1e6) / 1e6;
-    const labels = groups.get(key) ?? new Map<string, number>();
-    labels.set(s.plan.label ?? '?', (labels.get(s.plan.label ?? '?') ?? 0) + (s.plan.copies ?? 1));
-    groups.set(key, labels);
+    const z = s.plan.pause_z, n = s.plan.copies ?? 1;
+    if (z == null || s.plan.mode !== 'embedded' || n <= 0) continue;
+    const key = Math.round(z * 1e6) / 1e6, label = s.plan.label ?? '?', polarity = s.plan.polarity;
+    const items = groups.get(key) ?? new Map<string, PauseGroup['items'][number]>();
+    const id = `${label}\u0000${polarity ?? ''}`;
+    items.set(id, { label, ...(polarity ? { polarity } : {}), n: (items.get(id)?.n ?? 0) + n });
+    groups.set(key, items);
   }
-  return [...groups.entries()].sort((a, b) => a[0] - b[0])
-    .map(([z, labels]) => ({ z, items: [...labels.entries()].map(([label, n]) => ({ label, n })) }));
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([z, items]) => ({ z, items: [...items.values()] }));
 }
 
 export interface InsertCount { label: string; kind: Kind; n: number }
 
-/** Every insert the staged pockets need (open ones too, once per copy of the object): magnets first, then NFC. */
+const KIND_ORDER: Record<Kind, number> = { magnet: 0, nfc: 1, nut: 2 };
+
+/** Every insert the staged pockets need (open ones too, once per printed copy of the object): magnets, NFC, nuts. */
 export function insertsNeeded(staged: readonly Staged[]): InsertCount[] {
   const counts = new Map<string, InsertCount>();
   for (const s of staged) {
-    const label = s.plan.label ?? '?', kind = s.plan.kind ?? 'magnet', key = `${kind}\u0000${label}`;
-    const n = (counts.get(key)?.n ?? 0) + (s.plan.copies ?? 1);
-    counts.set(key, { label, kind, n });
+    const label = s.plan.label ?? '?', kind = s.plan.kind ?? 'magnet', key = `${kind}\u0000${label}`, n = s.plan.copies ?? 1;
+    if (n <= 0) continue;
+    counts.set(key, { label, kind, n: (counts.get(key)?.n ?? 0) + n });
   }
-  return [...counts.values()].sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === 'magnet' ? -1 : 1));
+  return [...counts.values()].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.label.localeCompare(b.label));
 }
 
 /** Auto fridge's hold advisories: one verdict for all the fridge pockets of an object, so each is said once for the

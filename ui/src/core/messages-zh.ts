@@ -260,6 +260,8 @@ export const zhCN: Record<MessageKey, string> = {
   'err.no_bed': '可打印区域未知',
   'err.xml_layout': '项目结构与 Embedder 预期的不同',
   'err.not_embedder_part': '该零件不是 Embedder 凹槽',
+  'err.settings_locked': '另一个 OrcaSlicer 窗口正占用 Embedder 设置。未保存任何内容；请稍后再试',
+  'err.no_fridge_spot': '底面放不下磁铁凹槽',
   'err.unsupported_object': '此对象无法添加新零件',
   'err.bad_item': '项目在 Embedder 不知情时发生了变化；请重新加载',
   'err.no_model_settings': '项目没有 OrcaSlicer 零件列表（model_settings.config）。请在 OrcaSlicer 中打开并保存，然后重新加载',

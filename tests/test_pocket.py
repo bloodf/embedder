@@ -262,6 +262,14 @@ class Shapes(unittest.TestCase):
                 hair = 0.01 if shape == "circle" else 1e-3
                 self.assertFalse(all(_in_footprint(v, t, q) for q in _outline(insert, 0.2 + hair)), (insert.label, shape))
 
+    def test_a_hex_nut_fits_across_its_corners(self):
+        """A hex nut's size is across flats: its hexagon holds it on the flats, any other shape clears its corners."""
+        nut = presets.find("nut-hex-m3")
+        corners = 5.5 * 2 / math.sqrt(3) + 0.4
+        self.assertTrue(_close(pocket.fit(nut, "hexagon", 0.2), (5.9, 5.9)))
+        for shape in ("circle", "square", "rectangle", "slot"):
+            self.assertTrue(_close(pocket.fit(nut, shape, 0.2), (corners, corners)), shape)
+
     def test_dimensions(self):
         circle = pocket.plan(req(shape="circle"), CTX)
         v = circle.mesh()[0]

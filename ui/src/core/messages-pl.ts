@@ -271,6 +271,8 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'err.no_bed': 'Obszar druku jest nieznany',
   'err.xml_layout': 'Projekt ma inny układ, niż oczekuje Embedder',
   'err.not_embedder_part': 'Ta część nie jest kieszenią Embeddera',
+  'err.settings_locked': 'Inne okno OrcaSlicera blokuje ustawienia Embeddera. Nic nie zapisano; spróbuj ponownie za chwilę',
+  'err.no_fridge_spot': 'Na spodzie nie mieści się żadna kieszeń na magnes',
   'err.unsupported_object': 'Do tego obiektu nie można dodać nowych części',
   'err.bad_item': 'Projekt zmienił się w trakcie pracy Embeddera; wczytaj go ponownie',
   'err.no_model_settings': 'Projekt nie ma listy części OrcaSlicer (model_settings.config). Otwórz go w OrcaSlicer, zapisz i wczytaj ponownie',

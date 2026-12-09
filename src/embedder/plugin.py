@@ -4,6 +4,7 @@ UI thread; parsing and writing project copies run on the plugin's own threads (s
 import json
 import os
 import pkgutil
+import queue
 import subprocess
 import sys
 import threading
@@ -307,11 +308,53 @@ def _cmd_project_open(page, args):
     return {"open": "asked" if opened else "none"}
 
 
-def _worker(page, msg_id, fn):
+# A settings save waits up to settings.LOCK_WAIT for another window's lock: never on the UI thread, and one at a time,
+# in the order they were asked, so the last change made is the one kept.
+# A daemon thread: quitting OrcaSlicer never waits for saves still queued behind another window's lock.
+_settings_queue = queue.Queue()
+
+
+def _settings_loop():
+    while True:
+        fn = _settings_queue.get()
+        try:
+            fn()
+        except Exception as e:   # fn replies or logs itself; nothing may end the loop
+            log("settings writer: %r" % e)
+        finally:
+            _settings_queue.task_done()
+
+
+threading.Thread(target=_settings_loop, name="embedder-settings", daemon=True).start()
+
+
+def _settings_write(store, fn):
+    """Run fn() on the settings writer; without a storage folder the store saves through the capability's config,
+    which is UI-thread only and has no lock to wait for: then at once."""
+    if store.path:
+        _settings_queue.put(fn)
+    else:
+        fn()
+
+
+def _settings_cmd(cmd):
+    def run(page, args, msg_id):
+        store = get_store(page)   # resolved here: get_store may read the capability's config (UI thread)
+        if store.path:
+            _worker(page, msg_id, lambda: cmd(page, args), _settings_queue.put)
+        else:
+            page.reply(msg_id, cmd(page, args))
+    return run
+
+
+def _worker(page, msg_id, fn, start=None):
     def run():
         try:
             page.reply(msg_id, fn())
-        except session.SessionError as e:
+        except settings.SettingsLocked as e:   # said on the page (as a failed save) and kept in the log
+            log("settings: %s" % e.detail)
+            page.reply(msg_id, error={"code": e.code, "detail": e.detail})
+        except (session.SessionError, presets.PresetError) as e:
             page.reply(msg_id, error={"code": e.code, "detail": e.detail})
         except Exception as e:
             log("worker failed: %r" % e)
@@ -319,16 +362,16 @@ def _worker(page, msg_id, fn):
                 page.reply(msg_id, error={"code": "internal", "detail": str(e)})
             except Exception as e2:   # the page is gone: nothing left to tell
                 log("worker reply failed: %r" % e2)
-    threading.Thread(target=run, daemon=True).start()
+    if start:
+        start(run)
+    else:
+        threading.Thread(target=run, daemon=True).start()
 
 
 COMMANDS = {
     "hello": _cmd_hello,
     "settings.get": _cmd_settings_get,
-    "settings.save": _cmd_settings_save,
     "presets.list": _cmd_presets_list,
-    "presets.save": _cmd_presets_save,
-    "presets.delete": _cmd_presets_delete,
     "project.open": _cmd_project_open,
     "copies.status": lambda page, args: get_session(page).copies_status(),
     "copies.clear": lambda page, args: get_session(page).clear_copies(),
@@ -337,7 +380,10 @@ COMMANDS = {
 ASYNC_COMMANDS = {"project.load": _cmd_project_load, "project.apply": _cmd_project_apply,
                   "mesh.chunk": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).mesh_chunk(args)),
                   "pocket.plan": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).plan(args)),
-                  "pocket.auto_fridge": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).auto_fridge(args))}
+                  "pocket.auto_fridge": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).auto_fridge(args)),
+                  "settings.save": _settings_cmd(_cmd_settings_save),
+                  "presets.save": _settings_cmd(_cmd_presets_save),
+                  "presets.delete": _settings_cmd(_cmd_presets_delete)}
 
 
 # ====================================================================== Embedder tab
@@ -392,11 +438,19 @@ class EmbedderPage(orca.pages.PagesPluginCapabilityBase):
         _storage()
         kind, msg_id = data.get("type"), data.get("id")
         if kind == "ui_language":
+            value = data.get("value")
+
+            def save():
+                try:
+                    store.update({"ui_language": value})
+                except settings.SettingsLocked as e:
+                    log("ui_language not saved: %s" % e.detail)
+                except Exception as e:   # a notice with no reply: log it, never raise into OrcaSlicer's callback
+                    log("ui_language not saved: %r" % e)
             try:
-                get_store(self).update({"ui_language": data.get("value")})
-            except settings.SettingsLocked as e:
-                log("ui_language not saved: %s" % e.detail)
-            except Exception as e:   # a notice with no reply: log it, never raise into OrcaSlicer's callback
+                store = get_store(self)
+                _settings_write(store, save)
+            except Exception as e:
                 log("ui_language not saved: %r" % e)
             return
         if kind != "cmd":

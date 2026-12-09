@@ -31,7 +31,11 @@ const size = computed(() => {
 
 function showParts(refit = true) {
   const obj = currentObject();
-  if (!scene || !obj || s.mesh.state !== 'ready') return;
+  if (!scene) return;
+  if (!obj || s.mesh.state !== 'ready') {   // another object is coming: the one left must not stay on show, or clickable
+    scene.setParts([], () => false, false);
+    return;
+  }
   const normal = new Set(obj.parts.filter(p => p.subtype === 'normal_part').map(p => p.part));
   scene.setParts(meshesOf(obj.object), part => normal.has(part), refit);
 }

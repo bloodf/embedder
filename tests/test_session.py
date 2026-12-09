@@ -582,6 +582,12 @@ class Plan(Base):
         ok = self.s.auto_fridge({"job": r["job"], "object": 0, "count": 1, "cover": 0.4})
         self.assertEqual(ok["items"][0]["args"]["cover"], 0.4)
 
+    def test_auto_fridge_with_every_spot_blocked_says_so(self):
+        r = self.load(fixtures.build, objects=[fixtures.cube_object("a", size=40)])
+        with mock.patch.object(session.Session, "_auto_fridge_for_object", lambda *a: []):
+            for which in (0, "all"):
+                self.assertEqual(self.error(self.s.auto_fridge, {"job": r["job"], "object": which}), "no_fridge_spot", which)
+
     def test_auto_fridge_physics_sizing_and_weak_hold_warning(self):
         # Moderate tall column (45x45x60 mm, 15% infill) -> scales up to 2x2 = 4 magnets
         mid = {"name": "mid", "parts": [fixtures.part("mid", fixtures.box(45, 45, 60))]}
@@ -693,6 +699,17 @@ class Apply(Base):
         self.s.job = replace_job(self.s.job, entries=(replace_job(e, meshes=empty),))
         self.assertEqual(self.apply(job_id)["pauses"], [])
 
+    def test_a_project_named_like_a_reader_lease_keeps_its_copy(self):
+        """'.reader-' in a project's name is not a lease whose copy is gone: the new copy stays, a real orphan goes."""
+        orphan = os.path.join(self.storage, "Gone-embedder-20250101-000000-abcdef.3mf" + session.READER_SUFFIX + "123")
+        with open(orphan, "w", encoding="utf-8") as f:
+            f.write("")
+        out = self.apply(self.load(project="/projects/nfc.reader-case.3mf")["job"], [self.pocket()])
+        self.assertTrue(os.path.isfile(out["path"]), out["name"])
+        self.s.copies_status()
+        self.assertTrue(os.path.isfile(out["path"]))
+        self.assertFalse(os.path.exists(orphan))
+
     def test_an_applied_job_is_finished(self):
         r = self.load()
         self.apply(r["job"], [self.pocket()])
@@ -708,7 +725,8 @@ class Apply(Base):
         existing = {e["label"]: e["id"] for e in r2["existing"]}
         self.assertEqual(set(existing), {"6x3 magnet", "5x3 magnet"})
         self.assertEqual([p["embedder"] for p in r2["pauses"]], [True])
-        self.assertEqual(self.error(self.apply, r2["job"], (), ["1"]), "not_embedder_part")
+        self.assertEqual(self.error(self.apply, r2["job"], (), ["2:1"]), "not_embedder_part")
+        self.assertEqual(self.error(self.apply, r2["job"], (), [existing["6x3 magnet"].split(":")[1]]), "bad_request")
         second = self.apply(r2["job"], remove=[existing["6x3 magnet"]])
         pkg = threemf.read(second["path"])
         self.assertEqual([e.label for e in pkg.embedder_parts()], ["5x3 magnet"])

@@ -65,7 +65,8 @@ export function insertLabel(label: string | undefined): string {
   return t(parsed.key, dims);
 }
 
-const dim = (v: number | undefined) => fmt.number(v ?? 0, 1).replace(/[.,]0$/, '');
+// Up to two decimals, as a size of one's own is typed (6.35 × 1.59 mm) and insertLabel writes it.
+const dim = (v: number | undefined) => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(v ?? 0);
 /** A preset's size in words, whatever it is called: "Ø6 × 3 mm disc", "20 × 10 × 3 mm block". */
 export function sizeLabel(p: Preset): string {
   return p.shape === 'disc' ? t('preset.disc', { d: dim(p.d), t: dim(p.t) }) : t('preset.block', { l: dim(p.l), w: dim(p.w), t: dim(p.t) });
