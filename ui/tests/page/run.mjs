@@ -592,6 +592,33 @@ test('while Apply writes the copy the pockets cannot be changed: what was sent i
   eq(text(byTest('staged-count')), '0', 'and they change again');
 `);
 
+test('Apply waits for auto pockets on their way, and a preset cannot be deleted while Apply writes', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  assert(byTest('apply').disabled, 'Apply waits for the auto pockets');
+  const p1 = {object: 0, part: 0, tri: 0, point: [104, 110, 0], preset: 'magnet-disc-6x3', mode: 'embedded'};
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, items: [{args: p1, plan: {...PLAN, face: 'bottom', pause_z: 3.8, point: [104, 110, 0]}}]});
+  await until(() => !byTest('apply').disabled, 'their answer came: Apply is on');
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  eq(last('cmd', 'project.apply').args.pockets.length, 2, 'the auto pocket is written with the other');
+  await tab('settings');
+  assert(btn('Delete Big').disabled, 'no preset delete while Apply may still read it');
+  await fail(last('cmd', 'project.apply'), {code: 'write_failed', detail: 'disk full'});
+  await until(() => !btn('Delete Big').disabled, 'Apply answered: delete is back');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
