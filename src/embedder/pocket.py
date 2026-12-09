@@ -130,7 +130,7 @@ def fit(insert, shape, cxy):
     is the smaller of the two that hold it (_hexagon_flats), its square takes the longer side."""
     disc = insert.shape == "disc"
     across = insert.l
-    if disc and insert.kind == "nut" and shape != "hexagon":   # a hex nut's size is across flats: its corners stick out
+    if insert.id.startswith("nut-hex-") and shape != "hexagon":   # a hex nut's size is across flats: its corners stick out
         across = insert.l * 2 / math.sqrt(3)
     l, w = (across + 2 * cxy,) * 2 if disc else (insert.l + 2 * cxy, insert.w + 2 * cxy)   # a disc: both its diameter
     if shape == "circle":

@@ -153,21 +153,24 @@ export async function loadPresets(): Promise<void> {
 }
 
 /** Settings are saved as they change: no toast for it, and a failure is said by the Settings page's own status line. */
+// Saves go one at a time in Python, each waiting up to 5 s for another OrcaSlicer window's settings lock.
+const SAVE_MS = 60_000;
+
 export async function saveSettings(values: Partial<Settings>): Promise<boolean> {
-  const r = await tracker.run<Settings>({ key: 'settings', label: t('act.settings'), cmd: 'settings.save', args: { settings: values }, quiet: true, background: true });
+  const r = await tracker.run<Settings>({ key: 'settings', label: t('act.settings'), cmd: 'settings.save', timeoutMs: SAVE_MS, args: { settings: values }, quiet: true, background: true });
   if (r.ok) s.settings = r.result;
   return r.ok;
 }
 
 export async function savePreset(preset: Record<string, unknown>): Promise<string | null> {
-  const r = await tracker.run<{ id: string; user: Preset[] }>({ key: 'preset-save', label: t('act.presetSave'), cmd: 'presets.save', args: { preset }, okText: t('preset.saved') });
+  const r = await tracker.run<{ id: string; user: Preset[] }>({ key: 'preset-save', label: t('act.presetSave'), cmd: 'presets.save', timeoutMs: SAVE_MS, args: { preset }, okText: t('preset.saved') });
   if (!r.ok) return null;
   s.user = r.result.user;
   return r.result.id;
 }
 
 export async function deletePreset(id: string): Promise<void> {
-  const r = await tracker.run<{ user: Preset[] }>({ key: 'preset-del-' + id, label: t('act.presetDelete'), cmd: 'presets.delete', args: { id } });
+  const r = await tracker.run<{ user: Preset[] }>({ key: 'preset-del-' + id, label: t('act.presetDelete'), cmd: 'presets.delete', timeoutMs: SAVE_MS, args: { id } });
   if (!r.ok) return;
   s.user = r.result.user;
   if (s.settings) s.settings = { ...s.settings, pocket_shapes: withoutKey(s.settings.pocket_shapes ?? {}, id) };   // Python dropped it too
@@ -201,7 +204,7 @@ export async function choosePocketShape(shape: PocketShape): Promise<void> {
     while (Object.keys(wantedShapes).length) {
       const want = wantedShapes;
       wantedShapes = {};
-      const r = await tracker.run<Settings>({ key: 'pocket-shape', label: t('act.settings'), cmd: 'settings.save',
+      const r = await tracker.run<Settings>({ key: 'pocket-shape', label: t('act.settings'), cmd: 'settings.save', timeoutMs: SAVE_MS,
         args: { settings: { pocket_shapes: want } }, background: true });
       if (!r.ok) break;
       s.settings = r.result;

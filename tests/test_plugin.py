@@ -163,7 +163,7 @@ class Bridge(Base):
             self.assertEqual(self.error("presets.save", preset={"name": "A", "kind": "magnet", "shape": "disc", "d": 6, "t": 2}),
                              "settings_locked")
             self.page.on_message({"type": "ui_language", "value": "en"})   # a notice: logged, never raised
-            plugin._settings_writer.submit(lambda: None).result(5)   # saved in order, off the UI thread
+            plugin._settings_queue.join()   # saved in order, off the UI thread
         self.assertEqual(len(logged), 3, logged)
         self.assertTrue(all("another OrcaSlicer window" in line for line in logged), logged)
         self.assertEqual(self.call("settings.get")["xy_clearance"], 0.2, "nothing saved")
@@ -184,10 +184,14 @@ class Bridge(Base):
             start = time.monotonic()
             self.page.on_message({"type": "ui_language", "value": "de"})
             self.assertLess(time.monotonic() - start, 0.5)
+            time.sleep(0.2)   # the writer is waiting on the lock by now
+            start = time.monotonic()
+            self.assertEqual(self.call("settings.get")["ui_language"], "auto", "a read while saves wait")
+            self.assertLess(time.monotonic() - start, 0.5)
             held.__exit__(None, None, None)
             released = True
             self.assertNotIn("error", self.reply(msg_id))
-            plugin._settings_writer.submit(lambda: None).result(10)
+            plugin._settings_queue.join()
             self.assertEqual(self.call("settings.get")["ui_language"], "de", "saved in the order asked")
         finally:
             if not released:

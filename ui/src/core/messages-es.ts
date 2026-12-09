@@ -260,7 +260,7 @@ export const es: Record<MessageKey, string> = {
   'err.xml_layout': 'El proyecto no está organizado como Embedder espera',
   'err.not_embedder_part': 'Esa pieza no es un alojamiento de Embedder',
   'err.settings_locked': 'Otra ventana de OrcaSlicer tiene bloqueados los ajustes de Embedder. No se guardó nada; inténtelo de nuevo en un momento',
-  'err.no_fridge_spot': 'En la base de este objeto no cabe ningún alojamiento para imán',
+  'err.no_fridge_spot': 'En la base no cabe ningún alojamiento para imán',
   'err.unsupported_object': 'Este objeto no admite piezas nuevas',
   'err.bad_item': 'El proyecto cambió sin que Embedder lo supiera; cárguelo de nuevo',
   'err.no_model_settings': 'El proyecto no tiene la lista de piezas de OrcaSlicer (model_settings.config). Ábralo en OrcaSlicer, guárdelo y cárguelo de nuevo',

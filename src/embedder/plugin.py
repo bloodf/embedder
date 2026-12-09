@@ -1,10 +1,10 @@
 """OrcaSlicer glue: the Embedder tab. The only module that imports `orca`. The page bridge runs on OrcaSlicer's
 UI thread; parsing and writing project copies run on the plugin's own threads (session.py)."""
 
-import concurrent.futures
 import json
 import os
 import pkgutil
+import queue
 import subprocess
 import sys
 import threading
@@ -310,14 +310,29 @@ def _cmd_project_open(page, args):
 
 # A settings save waits up to settings.LOCK_WAIT for another window's lock: never on the UI thread, and one at a time,
 # in the order they were asked, so the last change made is the one kept.
-_settings_writer = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="embedder-settings")
+# A daemon thread: quitting OrcaSlicer never waits for saves still queued behind another window's lock.
+_settings_queue = queue.Queue()
+
+
+def _settings_loop():
+    while True:
+        fn = _settings_queue.get()
+        try:
+            fn()
+        except Exception as e:   # fn replies or logs itself; nothing may end the loop
+            log("settings writer: %r" % e)
+        finally:
+            _settings_queue.task_done()
+
+
+threading.Thread(target=_settings_loop, name="embedder-settings", daemon=True).start()
 
 
 def _settings_write(store, fn):
     """Run fn() on the settings writer; without a storage folder the store saves through the capability's config,
     which is UI-thread only and has no lock to wait for: then at once."""
     if store.path:
-        _settings_writer.submit(fn)
+        _settings_queue.put(fn)
     else:
         fn()
 
@@ -326,7 +341,7 @@ def _settings_cmd(cmd):
     def run(page, args, msg_id):
         store = get_store(page)   # resolved here: get_store may read the capability's config (UI thread)
         if store.path:
-            _worker(page, msg_id, lambda: cmd(page, args), _settings_writer.submit)
+            _worker(page, msg_id, lambda: cmd(page, args), _settings_queue.put)
         else:
             page.reply(msg_id, cmd(page, args))
     return run

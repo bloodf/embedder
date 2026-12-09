@@ -272,7 +272,7 @@ export const ru: Record<MessageKey | `${PluralBase}_few`, string> = {
   'err.xml_layout': 'Структура проекта не та, которую ожидает Embedder',
   'err.not_embedder_part': 'Эта часть не является карманом Embedder',
   'err.settings_locked': 'Другое окно OrcaSlicer удерживает настройки Embedder. Ничего не сохранено; повторите попытку чуть позже',
-  'err.no_fridge_spot': 'На дне этого объекта не помещается ни один карман для магнита',
+  'err.no_fridge_spot': 'На дне не помещается ни один карман для магнита',
   'err.unsupported_object': 'К этому объекту нельзя добавить новые части',
   'err.bad_item': 'Проект изменился, пока с ним работал Embedder; загрузите его снова',
   'err.no_model_settings': 'В проекте нет списка частей OrcaSlicer (model_settings.config). Откройте его в OrcaSlicer, сохраните и загрузите снова',

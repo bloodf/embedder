@@ -143,11 +143,11 @@ export function selectStaged(key: number | null): void {
 /** A click on a face (or the fallback's centre pick): plan a new pocket there. A pocket of the list that was in hand is
  *  let go: a click never moves it, only a drag or the arrow keys do. */
 export function placeAt(hit: Hit | null): Promise<void> {
+  if (s.mesh.state !== 'ready') return Promise.resolve();   // the object chosen has not come yet: the view shows no other
   if (!hit) {
     tracker.notify('info', t('place.miss'));
     return Promise.resolve();
   }
-  if (s.mesh.state !== 'ready') return Promise.resolve();   // the object chosen has not come yet: the view shows no other
   if (s.selected != null) letGo();
   s.hit = hit;
   return replan(true);
