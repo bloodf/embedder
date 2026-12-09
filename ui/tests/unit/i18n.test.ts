@@ -112,6 +112,7 @@ test('Russian plurals: one, few and many (1, 2, 5, 11, 12, 21, 22, 25, 111), nev
   assert.deepEqual([1, 3, 5].map(n => say('copies.cleared', n)), [
     'Удалена 1 старая копия, освобождено 1 МБ.', 'Удалены 3 старые копии, освобождено 1 МБ.', 'Удалено 5 старых копий, освобождено 1 МБ.']);
   assert.equal(interpolate(ru['list.summary'], { what: say('list.toAdd', 24) }), '24 кармана будут добавлены. «Применить» сохраняет новую копию.');
+  assert.equal(say('list.toRemove', 25), '25 карманов будет удалено');
   assert.equal(say('result.added', 0), '0 карманов добавлено в новую копию проекта Tile.');
   assert.equal(decimalSign('ru'), ',');
 });

@@ -20,8 +20,9 @@ const packLocales = {
   enforce: 'pre' as const,
   load(id: string) {
     const entry = /\/src\/core\/(messages-[a-z]+\.ts)$/.exec(id.split('?')[0]);
-    const packed = entry && PACKED[entry[1]];
-    if (!packed) return null;
+    if (!entry) return null;
+    const packed = PACKED[entry[1]];
+    if (!packed) throw new Error(`${entry[1]} is not in PACKED (vite.config.ts): add it so the page stays small`);
     const data = deflateRawSync(JSON.stringify(packed[1]), { level: 9 }).toString('base64');
     return `import { unpack } from './packed';\nexport const ${packed[0]} = unpack(${JSON.stringify(data)});\n`;
   },
