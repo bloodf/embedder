@@ -125,10 +125,14 @@ def default_shape(insert):
 
 def fit(insert, shape, cxy):
     """(x, y) of the smallest pocket of `shape` that holds the insert with cxy clearance all round. A disc's circle,
-    hexagon (across flats) and square are its diameter plus clearance; a block's circle is its diagonal, its hexagon
+    hexagon (across flats) and square are its diameter plus clearance (a hex nut's circle and square: across its
+    corners, its hexagon: across its flats); a block's circle is its diagonal, its hexagon
     is the smaller of the two that hold it (_hexagon_flats), its square takes the longer side."""
-    l, w = insert.l + 2 * cxy, insert.w + 2 * cxy        # a disc: both its diameter
     disc = insert.shape == "disc"
+    across = insert.l
+    if disc and insert.kind == "nut" and shape != "hexagon":   # a hex nut's size is across flats: its corners stick out
+        across = insert.l * 2 / math.sqrt(3)
+    l, w = (across + 2 * cxy,) * 2 if disc else (insert.l + 2 * cxy, insert.w + 2 * cxy)   # a disc: both its diameter
     if shape == "circle":
         d = l if disc else math.hypot(l, w)
         return d, d
