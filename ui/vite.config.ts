@@ -2,11 +2,11 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { deflateRawSync } from 'node:zlib';
-import { es } from './src/core/messages-es';
-import { de } from './src/core/messages-de';
-import { zhCN } from './src/core/messages-zh';
-import { pl } from './src/core/messages-pl';
-import { ru } from './src/core/messages-ru';
+import { es } from './src/core/messages-es.ts';
+import { de } from './src/core/messages-de.ts';
+import { zhCN } from './src/core/messages-zh.ts';
+import { pl } from './src/core/messages-pl.ts';
+import { ru } from './src/core/messages-ru.ts';
 
 // The page must stay under WebView2's size limit (scripts/build.py), and the message tables of the languages beyond
 // English and Brazilian Portuguese are a large part of it. The build ships each as raw-deflated, base64 JSON that
