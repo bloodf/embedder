@@ -111,7 +111,7 @@ watch(() => s.tab, tab => { if (tab === 'settings') void loadCopies(); }, { imme
 
 async function remove(p: Preset) {
   if (await ask({ title: t('preset.deleteTitle'), text: t('preset.deleteText', { name: p.name }), yes: t('preset.delete'), danger: true })) {
-    if (!(await deletePreset(p.id))) return;
+    if (tracker.isBusy('apply') || !(await deletePreset(p.id))) return;   // Apply may still read it: wait for its answer
     await replanStaged();   // drops the pockets made with it, the one in hand too
     leavePreset(p.id);
   }
@@ -144,7 +144,7 @@ async function remove(p: Preset) {
             <span class="em-kind em-kind-lg" :data-kind="p.kind"><OuiIcon :icon="p.kind === 'nfc' ? rfid : insert" :size="16" /></span>
             <div class="em-row-id"><p class="oui-strong">{{ p.name }}</p><p class="oui-meta oui-num">{{ t(`kind.${p.kind}`) }} · {{ sizeLabel(p) }}</p></div>
             <template #actions>
-              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" :disabled="tracker.isBusy('apply')" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
             </template>
           </OuiListRow>
         </ul>

@@ -271,16 +271,20 @@ export async function replanStaged(): Promise<void> {
   // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
   if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
-  for (const x of before) {
-    const others = before.filter(o => o !== x).map(o => o.args);
-    try {
-      const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
-      if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
-    } catch {
-      dropped.push(insertLabel(x.plan.label));
+  s.replans++;
+  try {
+    for (const x of before) {
+      const others = before.filter(o => o !== x).map(o => o.args);
+      try {
+        const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
+        if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
+      } catch {
+        dropped.push(insertLabel(x.plan.label));
+      }
     }
-  }
-  if (s.project !== project || s.staged !== before) return;   // reloaded or edited meanwhile: that state wins
+  } finally { s.replans--; }
+  // reloaded, edited or Apply started meanwhile: that state wins
+  if (s.project !== project || s.staged !== before || s.result || tracker.isBusy('apply')) return;
   s.staged = kept;
   if (dropped.length) tracker.notify('error', t('list.dropped', { labels: dropped.join(', ') }));
   if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();   // the pocket in hand was dropped
@@ -304,7 +308,7 @@ export function addStaged(): void {
 
 export async function autoFridge(count: 'auto' | number = 'auto', allObjects = false): Promise<void> {
   const project = s.project;
-  if (!project || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
+  if (!project || tracker.isBusy('apply') || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number }>({
@@ -323,7 +327,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
       ...(s.pocketShape ? { pocket_shape: s.pocketShape } : {}),
     },
   });
-  if (!r.ok || s.project !== project || s.result) return;   // another project loaded, or applied, meanwhile: its state stays
+  if (!r.ok || s.project !== project || s.result || tracker.isBusy('apply')) return;   // another project loaded, or applied, meanwhile: its state stays
   let staged = allObjects
     ? s.staged.filter(x => x.plan.face !== 'bottom')
     : s.staged.filter(x => x.args.object !== obj || x.plan.face !== 'bottom');
@@ -362,9 +366,9 @@ export function removeStaged(key: number): void {
 export function markRemove(id: string, on: boolean): void { s.remove = toggle(s.remove, id, on); }
 
 /** Apply writes the rows as they stand: not while a change to one of them is still on its way into its row (a plan
- *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come). */
+ *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come, auto pockets on their way). */
 export function settled(): boolean {
-  if (s.moves || s.dragging) return false;
+  if (s.moves || s.replans || s.dragging || tracker.isBusy('auto-fridge')) return false;
   const x = s.staged.find(p => p.key === s.selected);
   return !x || (!s.planning && JSON.stringify(argsInHand()) === JSON.stringify(x.args));
 }

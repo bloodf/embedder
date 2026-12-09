@@ -46,6 +46,7 @@ export const s = reactive({
   dragging: false,
   planning: false,   // a plan of the pocket in hand is out
   moves: 0,   // changes to pockets of the list let go before their plan came: their rows are not final yet
+  replans: 0,   // replanStaged rounds out: Apply waits for the rows they may drop
   note: '',   // one passing line about the pocket in hand: the face ends there, the pocket went back
 
   staged: [] as Staged[],
