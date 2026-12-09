@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Shared Orca UI foundation 5.24.0, which adds Russian to the shared screens.
+- The page now carries its script compressed and unpacks it when it opens, so it stays well under the size OrcaSlicer's WebView2 on Windows can show (543 kB instead of 1.39 MB). It no longer bundles the fflate library. Nothing changes in what the plugin does and there is nothing to set.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added
