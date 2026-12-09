@@ -620,7 +620,7 @@ class Session:
         return [l.top_z for l in job.pkg.layers if l.plate == job.plate and not l.embedder]
 
     def _kept_pauses(self, job, removed):
-        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the layer after the cavity top."""
+        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity."""
         out = []
         for e in job.entries:
             if e.instance:
@@ -631,10 +631,10 @@ class Session:
                 if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or (e.obj.id, part.id) in removed or grid is None \
                         or not pos:
                     continue
-                top = grid.snap_up(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
+                pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
                 out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
-                                          pause_z=round(top + grid.height, 6), polarity=m.group(2)), job.copies(e.obj.id)))
+                                          pause_z=pause_z, polarity=m.group(2)), job.copies(e.obj.id)))
         return out
 
     def _write(self, job, adds, remove, pauses):

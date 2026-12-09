@@ -161,6 +161,19 @@ class Load(Base):
                 z = array("f", [grid.top(k)])[0]
                 self.assertEqual(grid.snap_up(z - session.READ_SLACK), grid.top(k), (first, height, k))
 
+    def test_kept_cavity_pauses_at_the_first_closing_layer(self):
+        """On the grid: the layer after the cavity top. After a layer height change (0.2 first, then 0.3: tops 8.3,
+        8.6, 8.9) a top at 8.4 is closed by the 8.3-8.6 layer (cut at 8.45), so the pause is 8.6, not 8.9."""
+        for first, height in ((0.2, 0.2), (0.3, 0.2), (0.2, 0.12), (0.24, 0.08)):
+            grid = pocket.Grid(first, height)
+            for k in range(1, 2000):
+                z = array("f", [grid.top(k)])[0]
+                self.assertEqual(grid.closing(z - session.READ_SLACK), grid.top(k + 1), (first, height, k))
+        grid = pocket.Grid(0.2, 0.3)
+        for top, pause in ((8.4, 8.6), (8.45, 8.6), (8.5, 8.9), (8.6, 8.9)):
+            z = array("f", [top])[0]
+            self.assertEqual(grid.closing(z - session.READ_SLACK), pause, top)
+
     def test_two_instances_are_listed(self):
         r = self.load(fixtures.two_instances)
         self.assertEqual([(o["item"], o["instance"]) for o in r["objects"]], [(0, 0), (1, 1)])

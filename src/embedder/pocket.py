@@ -54,6 +54,14 @@ class Grid:
             return round(self.first, 6)
         return self.top(math.ceil((z - self.first) / self.height - EPS))
 
+    def closing(self, z):
+        """Top of the first layer that closes a cavity ending at z: the slicer cuts a layer at its middle, so that is
+        the first layer whose middle is at or above z. On the grid that is the layer after z; off it (the layer height
+        changed since the cavity was made) it can be the layer that holds z."""
+        t = self.snap_up(z)
+        bottom = 0.0 if t <= self.first + EPS else t - self.height
+        return t if (bottom + t) / 2 >= z - EPS else round(t + self.height, 6)
+
 
 class Context(NamedTuple):
     """What a plan needs from the project and the settings."""
