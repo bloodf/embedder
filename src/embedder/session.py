@@ -699,8 +699,9 @@ class Session:
         found, names = [], set(os.listdir(self.storage))
         for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
+            base, sep, pid = name.rpartition(READER_SUFFIX)   # a project may be called "nfc.reader-case": not a lease
             if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names \
-                    or READER_SUFFIX in name and name.rsplit(READER_SUFFIX, 1)[0] not in names:
+                    or sep and base.endswith(".3mf") and pid.isdigit() and base not in names:
                 _forget(path)   # its copy was deleted by hand
             if m:
                 try:

@@ -693,6 +693,17 @@ class Apply(Base):
         self.s.job = replace_job(self.s.job, entries=(replace_job(e, meshes=empty),))
         self.assertEqual(self.apply(job_id)["pauses"], [])
 
+    def test_a_project_named_like_a_reader_lease_keeps_its_copy(self):
+        """'.reader-' in a project's name is not a lease whose copy is gone: the new copy stays, a real orphan goes."""
+        orphan = os.path.join(self.storage, "Gone-embedder-20250101-000000-abcdef.3mf" + session.READER_SUFFIX + "123")
+        with open(orphan, "w", encoding="utf-8") as f:
+            f.write("")
+        out = self.apply(self.load(project="/projects/nfc.reader-case.3mf")["job"], [self.pocket()])
+        self.assertTrue(os.path.isfile(out["path"]), out["name"])
+        self.s.copies_status()
+        self.assertTrue(os.path.isfile(out["path"]))
+        self.assertFalse(os.path.exists(orphan))
+
     def test_an_applied_job_is_finished(self):
         r = self.load()
         self.apply(r["job"], [self.pocket()])
