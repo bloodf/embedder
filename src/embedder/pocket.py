@@ -233,8 +233,9 @@ def _embedded_side(req, ctx):
     _shape(req)
     ins, grid, c = req.insert, ctx.grid, ctx.xy_clearance
     nh = geometry.normalize((req.normal[0], req.normal[1], 0.0))
-    width, depth = ins.l + 2 * c, ins.t + 2 * c
-    height = (ins.l if ins.shape == "disc" else ins.w) + ctx.z_clearance
+    across = fit(ins, "slot", 0)[0] if ins.shape == "disc" else ins.l   # a hex nut on edge: across its corners
+    width, depth = across + 2 * c, ins.t + 2 * c
+    height = (across if ins.shape == "disc" else ins.w) + ctx.z_clearance
     nominal = req.point[2] - height / 2
     if nominal < -EPS:
         raise Blocked("below_bed", "the pocket would reach below the bed")
