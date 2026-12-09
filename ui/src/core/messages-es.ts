@@ -311,6 +311,7 @@ export const es: Record<MessageKey, string> = {
   'lang.de': 'Deutsch',
   'lang.zh-CN': '简体中文',
   'lang.pl': 'Polski',
+  'lang.ru': 'Русский',
   'about.text': 'Embedder {version}',
   'about.version': 'Versión',
 

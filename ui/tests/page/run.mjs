@@ -232,7 +232,7 @@ test('Portuguese from the host language', `
   eq(document.documentElement.lang, 'pt-BR', 'document language');
 `, { lang: 'pt_BR' });
 
-for (const [lang, host, title] of [['es', 'es', 'Ningún proyecto cargado'], ['de', 'de', 'Kein Projekt geladen'], ['zh-CN', 'zh_CN', '未加载项目'], ['pl', 'pl_PL', 'Nie wczytano projektu']]) {
+for (const [lang, host, title] of [['es', 'es', 'Ningún proyecto cargado'], ['de', 'de', 'Kein Projekt geladen'], ['zh-CN', 'zh_CN', '未加载项目'], ['pl', 'pl_PL', 'Nie wczytano projektu'], ['ru', 'ru_RU', 'Проект не загружен']]) {
   test(`${lang} from the host language, with no English left on the main screens`, `
   const english = () => ENGLISH.filter(s => document.body.innerText.includes(s));
   await ready();
@@ -250,6 +250,21 @@ for (const [lang, host, title] of [['es', 'es', 'Ningún proyecto cargado'], ['d
   eq(english(), [], 'settings');
 `, { lang: host });
 }
+
+test('Russian, the longest labels, fits a narrow window: every button holds its label, nothing overflows', `
+  const fits = where => {
+    for (const b of qa('button').filter(b => b.getClientRects().length && text(b))) assert(b.scrollWidth <= b.clientWidth + 1, where + ': label fits its button: ' + text(b));
+    assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, where + ': nothing wider than the window');
+  };
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await settle();
+  fits('embed');
+  await tab('settings');
+  await settle();
+  fits('settings');
+`, { width: 480, lang: 'ru_RU' });
 
 test('German decimals: "1.5" typed or pasted into a millimetre field is one and a half, not 15', `
   await ready();
@@ -1128,8 +1143,8 @@ test('the language choice is sent to the plugin and the page follows it', `
   await ready();
   await tab('settings');
   await click(byTest('lang'));
-  await until(() => qa('[role=option]').length === 7, 'language options');
-  eq(qa('[role=option]').map(text).slice(1), ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski'], 'each language in its own name');
+  await until(() => qa('[role=option]').length === 8, 'language options');
+  eq(qa('[role=option]').map(text).slice(1), ['English', 'Português (Brasil)', 'Español', 'Deutsch', '简体中文', 'Polski', 'Русский'], 'each language in its own name');
   await click(qa('[role=option]').find(o => text(o) === 'Português (Brasil)'));
   eq(last('ui_language').value, 'pt-BR', 'choice sent');
   eq(document.documentElement.lang, 'pt-BR', 'document language');

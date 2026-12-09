@@ -327,6 +327,7 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'lang.de': 'Deutsch',
   'lang.zh-CN': '简体中文',
   'lang.pl': 'Polski',
+  'lang.ru': 'Русский',
   'about.text': 'Embedder {version}',
   'about.version': 'Wersja',
 

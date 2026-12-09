@@ -14,7 +14,7 @@ else:
 import pocket
 import presets
 
-UI_LANGUAGES = ("auto", "en", "pt-BR", "es", "de", "zh-CN", "pl")   # "auto": OrcaSlicer's language, then the system's
+UI_LANGUAGES = ("auto", "en", "pt-BR", "es", "de", "zh-CN", "pl", "ru")   # "auto": OrcaSlicer's language, then the system's
 MAGNET_GRADES = ("N35", "N42", "N52", "ferrite")
 FRIDGE_SURFACES = ("steel", "stainless", "board")
 DEFAULTS = {
