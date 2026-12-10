@@ -6,14 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-10
+
+### Please test
+- Apply pockets on a project, change the layer height, then apply the pockets again. Check that the pause lands on the layer that closes the cavity.
+
 ### Changed
 - Shared Orca UI foundation 5.26.0 (vendored mesh.py retries a file replace Windows refuses).
 
 ### Fixed
+- Pockets kept from an earlier Apply pause at the first layer that closes them after the layer height changes, not at the layer worked out for the old height.
+- A project whose name contains `.reader-` is no longer taken for a leftover copy, so its new copy is not deleted straight after Apply.
+- Removing an existing pocket names it by object and part, so a part with the same id in another object is never removed.
+- Auto fridge magnets on a beveled bottom face sit on the face instead of failing to place.
+- Built-in hex nuts in a circle, square, rectangle or slot pocket are sized across their corners, so they fit.
 - A built-in hex nut placed behind a side face gets a slot that clears its corners.
-- Deleting a preset drops every staged pocket made with it, including the selected one, instead of re-planning that one with another insert.
+- Saving settings, presets and the page language no longer holds up OrcaSlicer while another window saves.
+- Locked settings and an auto fridge with no free spot now say so, in every language.
 - A settings change made while another save was out no longer writes back over a setting changed in another window.
-- Pockets cannot be changed while Apply writes the copy.
+- With nothing staged, changing a setting plans the pocket in hand again.
+- Auto fridge results that arrive after a reload or Apply are dropped instead of being added to the new project.
+- While another object loads, the previous object is cleared and cannot be clicked.
+- The pause and insert summaries skip objects that are not printed and keep N up and S up magnets apart. Preset sizes in Settings show two decimals.
+- Deleting a preset drops every staged pocket made with it, including the selected one, instead of re-planning that one with another insert.
+- Pockets cannot be changed, and presets cannot be deleted, while Apply writes the copy.
+- Apply waits for auto pockets and for staged pockets being planned again, so the copy gets the pockets as they are now.
 - A cleared custom size field is marked and never sent.
 - The settings writer thread starts with the first save, not when the plugin is imported.
 
