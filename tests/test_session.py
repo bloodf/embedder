@@ -806,6 +806,11 @@ class Apply(Base):
             self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: instances_differ"))
         out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # nothing in the way: still paused
         self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
+        r = self.reload_applied(first["path"], {"print_sequence": "by object", "raft_layers": "2"})
+        self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"), "a reason that moves the pause wins")
+        r = self.reload_applied(first["path"], {"print_sequence": "by object"})
+        out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # the pause never runs: not moved
+        self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
 
     def test_round_pockets_from_an_older_version_stay_as_they_are(self):
         """Up to 0.2.0 a disc got a 64-sided cylinder. Its mesh lives in the project, so it is kept, paused for and

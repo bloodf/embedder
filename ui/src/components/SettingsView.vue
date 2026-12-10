@@ -137,7 +137,7 @@ async function remove(p: Preset) {
       if (!(await deletePreset(p.id))) return;
       await replanStaged();   // drops the pockets made with it, the one in hand too
     } finally { s.replans--; }
-    leavePreset();
+    leavePreset();   // replanStaged() also does, but not when it returned early (a newer round, Apply)
   }
 }
 </script>
