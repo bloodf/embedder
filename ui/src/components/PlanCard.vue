@@ -52,8 +52,8 @@ const at = computed(() => {
         <dl class="em-facts oui-num">
           <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label) }}</span>{{ how }}</dd>
           <template v-if="s.plan.mode === 'embedded'">
-            <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} mm</dd>
-            <dt><OuiIcon :icon="layers" :size="14" />{{ t('plan.cover') }}</dt><dd data-test="plan-cover">{{ mm(s.plan.cover) }} mm</dd>
+            <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>
+            <dt><OuiIcon :icon="layers" :size="14" />{{ t('plan.cover') }}</dt><dd data-test="plan-cover">{{ mm(s.plan.cover) }} {{ t('unit.mm') }}</dd>
           </template>
         </dl>
       </template>
@@ -68,7 +68,7 @@ const at = computed(() => {
         <dt>{{ t('plan.at') }}</dt><dd data-test="plan-at">{{ at }}</dd>
         <dt>{{ t('plan.size') }}</dt><dd data-test="plan-size">{{ fit }}</dd>
         <template v-if="s.plan.shape"><dt>{{ t('plan.shape') }}</dt><dd data-test="plan-shape">{{ tMaybe(`pocket.${s.plan.shape}`, s.plan.shape) }}</dd></template>
-        <template v-if="outer"><dt>{{ t('plan.outer') }}</dt><dd data-test="plan-outer">{{ outer }} mm</dd></template>
+        <template v-if="outer"><dt>{{ t('plan.outer') }}</dt><dd data-test="plan-outer">{{ outer }} {{ t('unit.mm') }}</dd></template>
         <template v-if="s.plan.mode === 'embedded'"><dt>{{ t('plan.cavity') }}</dt><dd>{{ t('plan.cavityRange', { floor: mm(s.plan.floor), top: mm(s.plan.top) }) }}</dd></template>
       </dl>
     </OuiDisclosure>

@@ -636,6 +636,79 @@ test('Apply waits while a settings change plans the staged pockets again', `
   await until(() => !byTest('apply').disabled, 'planned: Apply is on');
 `);
 
+test('Apply waits for a settings change from its first keystroke: the pause before saving, the save, the replan', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  assert(!byTest('apply').disabled, 'Apply is on before the change');
+  await tab('settings');
+  const saves = cmds('settings.save').length;
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await tab('embed');
+  assert(byTest('apply').disabled, 'Apply waits while the change is still to be saved');
+  await until(() => cmds('settings.save').length > saves, 'saved after the pause');
+  assert(byTest('apply').disabled, 'Apply waits while the save is out');
+  const before = cmds('pocket.plan').length;
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, ...last('cmd', 'settings.save').args.settings});
+  await until(() => cmds('pocket.plan').length > before, 'the staged pocket is planned again');
+  assert(byTest('apply').disabled, 'Apply waits for the replan');
+  await reply(last('cmd', 'pocket.plan'), PLAN);
+  await until(() => !byTest('apply').disabled, 'planned: Apply is on');
+`);
+
+test('two settings changes planned again side by side: the rows take the newer settings', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  const change = async (v) => {
+    const saves = cmds('settings.save').length, plans = cmds('pocket.plan').length;
+    await type(field, v); field.blur();
+    await until(() => cmds('settings.save').length > saves, 'saved ' + v);
+    await reply(last('cmd', 'settings.save'), {...SETTINGS, ...last('cmd', 'settings.save').args.settings});
+    await until(() => cmds('pocket.plan').length > plans, 'planned again for ' + v);
+    return last('cmd', 'pocket.plan');
+  };
+  const older = await change('1.5');
+  const newer = await change('2');
+  await reply(older, {...PLAN, pause_z: 11.1});
+  await reply(newer, {...PLAN, pause_z: 22.2});
+  await settle();
+  await tab('embed');
+  const row = text(byTest('staged'));
+  assert(row.includes('22.20') && !row.includes('11.10'), 'the newer replan stands: ' + row);
+  await until(() => !byTest('apply').disabled, 'both rounds done: Apply is on');
+`);
+
+test('Apply waits while a preset delete is on its way, then while the staged pockets are planned again', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await place(PLAN);
+  await click(byTest('add'));
+  assert(!byTest('apply').disabled, 'Apply is on');
+  await tab('settings');
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await tab('embed');
+  assert(byTest('apply').disabled, 'Apply waits while the delete is out');
+  const before = cmds('pocket.plan').length;
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await until(() => cmds('pocket.plan').length > before, 'the staged pocket is planned again');
+  assert(byTest('apply').disabled, 'Apply waits for the replan');
+  await reply(last('cmd', 'pocket.plan'), PLAN);
+  await until(() => !byTest('apply').disabled, 'Apply is on again');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';

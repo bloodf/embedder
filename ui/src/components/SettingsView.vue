@@ -50,18 +50,30 @@ const SAVE_AFTER_MS = 400;
 const status = ref<'' | 'saving' | 'saved' | 'error'>('');
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saving = false;
+// From the first change until it is saved and the staged pockets are planned with it, Apply waits (s.replans):
+// otherwise it could write the rows with the settings of before, or race the save on the plugin's side.
+let held = false;
+function hold(on: boolean) {
+  if (on === held) return;
+  held = on;
+  s.replans += on ? 1 : -1;
+}
 /** Save what the form holds now. A change made while a save is out is saved after it, so the last one always lands. */
 async function flush() {
   clearTimeout(timer);
   timer = undefined;
   if (saving) return;
+  if (tracker.isBusy('apply')) {   // never saved under an Apply that is reading the settings: after its answer
+    timer = setTimeout(flush, SAVE_AFTER_MS);
+    return;
+  }
   saving = true;
   let sent = false;
   try {
     while (dirty.value && valid.value) {
       status.value = 'saving';
       const was: Record<string, unknown> = all(form);
-      if (!(await saveSettings(values()))) { status.value = 'error'; return; }
+      if (!(await saveSettings(values()))) { status.value = 'error'; break; }   // what saved before still plans below
       status.value = 'saved';
       sent = true;
       // A field not changed while the save was out shows the value as the plugin keeps it (another window's change
@@ -72,19 +84,26 @@ async function flush() {
     }
   } finally {
     saving = false;
+    if (!sent && !timer) hold(false);
   }
-  if (sent) await replanStaged();   // the pockets on the list are planned with the new clearances
+  if (!sent) return;
+  try {
+    await replanStaged();   // the pockets on the list are planned with the new clearances
+  } finally {
+    if (!saving && !timer) hold(false);   // a change made meanwhile keeps Apply waiting for its own round
+  }
 }
 watch(form, () => {
   if (!dirty.value) return;
   if (!valid.value) status.value = '';   // not "Saved" beside a value that is missing
+  hold(true);
   clearTimeout(timer);
   timer = setTimeout(flush, SAVE_AFTER_MS);
 });
 // Settings that come from the plugin (the first answer, a pocket shape kept) fill the form, unless a change of the
 // user's is still on its way out.
 watch(() => s.settings, () => { if (!saving && !timer) reset(); }, { immediate: true });
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(() => { clearTimeout(timer); timer = undefined; hold(false); });
 
 const langOptions = computed(() => [
   { value: 'auto', label: t('lang.auto', { current: t(`lang.${autoLocale.value}`) }) },
@@ -92,7 +111,7 @@ const langOptions = computed(() => [
 
 // Old applied copies in the plugin folder: asked each time the tab opens, since an Apply may have pruned some.
 const copies = ref<CopiesStatus | null>(null);
-const size = (b: number) => (b < 1024 * 1024 ? `${fmt.number(b / 1024, 0)} KB` : `${fmt.number(b / (1024 * 1024), 1)} MB`);
+const size = (b: number) => (b < 1024 * 1024 ? `${fmt.number(b / 1024, 0)} ${t('unit.kb')}` : `${fmt.number(b / (1024 * 1024), 1)} ${t('unit.mb')}`);
 async function loadCopies() {
   const r = await tracker.run<CopiesStatus>({ key: 'copies', label: t('act.copies'), cmd: 'copies.status', background: true });
   if (r.ok) copies.value = r.result;
@@ -111,8 +130,12 @@ watch(() => s.tab, tab => { if (tab === 'settings') void loadCopies(); }, { imme
 
 async function remove(p: Preset) {
   if (await ask({ title: t('preset.deleteTitle'), text: t('preset.deleteText', { name: p.name }), yes: t('preset.delete'), danger: true })) {
-    if (tracker.isBusy('apply') || !(await deletePreset(p.id))) return;   // Apply may still read it: wait for its answer
-    await replanStaged();   // drops the pockets made with it, the one in hand too
+    if (tracker.isBusy('apply')) return;   // Apply may still read it: wait for its answer
+    s.replans++;   // Apply waits until the pockets made with it are dropped
+    try {
+      if (!(await deletePreset(p.id))) return;
+      await replanStaged();   // drops the pockets made with it, the one in hand too
+    } finally { s.replans--; }
     leavePreset(p.id);
   }
 }
@@ -124,7 +147,7 @@ async function remove(p: Preset) {
       <OuiFormSection id="set-pockets" :icon="ruler" :title="t('settings.pockets')" :description="t('settings.help')">
         <form class="em-setform" data-test="settings-form" @submit.prevent="flush">
           <OuiFormRow v-for="k in knobs" :key="k.key" :label="t(`settings.${k.key}`)" :for="'set-' + k.key" :error="form[k.key] == null && s.settings ? t('settings.required') : undefined">
-            <InputNumber v-decimal :locale="locale" v-model="form[k.key]" :input-id="'set-' + k.key" :min="0" :max="k.max" :min-fraction-digits="1" :max-fraction-digits="2" :step="0.1" suffix=" mm"
+            <InputNumber v-decimal :locale="locale" v-model="form[k.key]" :input-id="'set-' + k.key" :min="0" :max="k.max" :min-fraction-digits="1" :max-fraction-digits="2" :step="0.1" :suffix="' ' + t('unit.mm')"
                          :invalid="form[k.key] == null && !!s.settings" />
           </OuiFormRow>
           <OuiFormRow :label="t('settings.magnet_grade')" for="set-magnet_grade" :hint="t('settings.fridgeHelp')">

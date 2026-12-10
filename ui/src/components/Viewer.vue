@@ -26,7 +26,7 @@ const object = computed(() => currentObject());
 const size = computed(() => {
   void s.mesh.version;
   const dims = object.value && s.mesh.state === 'ready' ? sizeOf(meshesOf(object.value.object)) : null;
-  return dims ? dims.map(v => fmt.number(v, 1).replace(/[.,]0$/, '')).join(' × ') + ' mm' : '';
+  return dims ? dims.map(v => fmt.number(v, 1).replace(/[.,]0$/, '')).join(' × ') + ' ' + t('unit.mm') : '';
 });
 
 function showParts(refit = true) {

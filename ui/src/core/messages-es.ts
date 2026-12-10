@@ -235,6 +235,7 @@ export const es: Record<MessageKey, string> = {
   'err.internal': 'Embedder encontró un problema inesperado',
   'err.bad_part': 'Los alojamientos solo van en piezas del modelo',
   'err.cut_object': 'Este objeto se cortó con conectores; Embedder no puede añadirle piezas',
+  'err.kept_variable_layers': 'El proyecto tiene altura de capa variable o por rangos, así que Embedder no puede situar la pausa de un bolsillo incrustado que ya está en este objeto. Marque ese bolsillo para quitarlo o desactive la altura de capa variable o por rangos',
   'err.bad_triangle': 'Esa cara no tiene superficie',
   'err.bad_point': 'El punto no está en la cara',
   'err.pocket_blocked': 'Un alojamiento de la lista ya no se puede hacer',
@@ -267,6 +268,9 @@ export const es: Record<MessageKey, string> = {
   'err.exists': 'El archivo de salida ya existe',
   'err.path_too_long': 'La ruta de la carpeta de almacenamiento es demasiado larga para guardar una copia',
   'err.details': 'Detalles técnicos',
+  'unit.mm': 'mm',
+  'unit.kb': 'KB',
+  'unit.mb': 'MB',
   'err.copyDetails': 'Copiar detalles',
 
   'settings.help': 'La holgura se suma alrededor y por encima de cada inserto. La cubierta es el material impreso sobre un inserto incrustado.',

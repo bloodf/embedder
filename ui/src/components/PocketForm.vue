@@ -122,15 +122,15 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
         </div>
         <div class="em-two" :data-three="s.insert.custom.shape === 'block' || undefined">
           <div v-if="s.insert.custom.shape === 'disc'" class="oui-field"><label for="f-d">{{ t('form.d') }}</label>
-            <InputNumber v-decimal :locale="locale" input-id="f-d" :model-value="s.insert.custom.d" :invalid="s.insert.custom.d == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('d', $event)" /></div>
+            <InputNumber v-decimal :locale="locale" input-id="f-d" :model-value="s.insert.custom.d" :invalid="s.insert.custom.d == null" :min="0.1" :max="300" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid @update:model-value="setDim('d', $event)" /></div>
           <template v-else>
             <div class="oui-field"><label for="f-l">{{ t('form.l') }}</label>
-              <InputNumber v-decimal :locale="locale" input-id="f-l" :model-value="s.insert.custom.l" :invalid="s.insert.custom.l == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('l', $event)" /></div>
+              <InputNumber v-decimal :locale="locale" input-id="f-l" :model-value="s.insert.custom.l" :invalid="s.insert.custom.l == null" :min="0.1" :max="300" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid @update:model-value="setDim('l', $event)" /></div>
             <div class="oui-field"><label for="f-w">{{ t('form.w') }}</label>
-              <InputNumber v-decimal :locale="locale" input-id="f-w" :model-value="s.insert.custom.w" :invalid="s.insert.custom.w == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('w', $event)" /></div>
+              <InputNumber v-decimal :locale="locale" input-id="f-w" :model-value="s.insert.custom.w" :invalid="s.insert.custom.w == null" :min="0.1" :max="300" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid @update:model-value="setDim('w', $event)" /></div>
           </template>
           <div class="oui-field"><label for="f-t">{{ t('form.t') }}</label>
-            <InputNumber v-decimal :locale="locale" input-id="f-t" :model-value="s.insert.custom.t" :invalid="s.insert.custom.t == null" :min="0.1" :max="300" :max-fraction-digits="2" suffix=" mm" fluid @update:model-value="setDim('t', $event)" /></div>
+            <InputNumber v-decimal :locale="locale" input-id="f-t" :model-value="s.insert.custom.t" :invalid="s.insert.custom.t == null" :min="0.1" :max="300" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid @update:model-value="setDim('t', $event)" /></div>
         </div>
         <Button :label="t('preset.saveAs')" severity="secondary" size="small" data-test="save-preset" :disabled="!customComplete(s.insert.custom)" @click="saveAsPreset"><template #icon><OuiIcon :icon="save" :size="14" /></template></Button>
       </div>
@@ -165,7 +165,7 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
         <div class="oui-field"><label for="f-spin">{{ t('form.spin') }}</label>
           <InputNumber :locale="locale" v-model="s.spin" input-id="f-spin" :min="-360" :max="360" suffix=" °" placeholder="0 °" fluid /></div>
         <div class="oui-field"><label for="f-cover">{{ t('form.cover') }}</label>
-          <InputNumber v-decimal :locale="locale" v-model="s.cover" input-id="f-cover" :min="0" :max="10" :max-fraction-digits="2" suffix=" mm" fluid
+          <InputNumber v-decimal :locale="locale" v-model="s.cover" input-id="f-cover" :min="0" :max="10" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid
                        :placeholder="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :title="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :disabled="s.mode !== 'embedded'" /></div>
       </div>
 

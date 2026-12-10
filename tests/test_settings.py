@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "embedder")]
@@ -10,6 +11,26 @@ import settings  # noqa: E402
 
 
 class StoreTests(unittest.TestCase):
+    def test_a_save_waits_out_a_windows_reader_and_a_failed_backup_keeps_it(self):
+        """Windows refuses os.replace while another window reads settings.json: retried. The .bak copy failing after
+        settings.json was written still counts as saved."""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "settings.json")
+            real, calls = os.replace, []
+
+            def flaky(src, dst):
+                calls.append(dst)
+                if len(calls) == 1:
+                    raise PermissionError(5, "in use")
+                if dst.endswith(".bak"):
+                    raise PermissionError(5, "in use")
+                return real(src, dst)
+            st = settings.Store(path)
+            with mock.patch.object(settings.os, "replace", flaky), mock.patch.object(settings, "REPLACE_TRIES", 2):
+                st.update({"xy_clearance": 0.15})
+            self.assertEqual(settings.Store(path).effective()["xy_clearance"], 0.15)
+            self.assertEqual(st.effective()["xy_clearance"], 0.15)
+
     def test_defaults_without_storage(self):
         s = settings.Store().effective()
         self.assertEqual(s, settings.DEFAULTS)

@@ -29,6 +29,7 @@ DEFAULTS = {
     "pocket_shapes": {},     # preset id -> the pocket shape the user picked for it (pocket.SHAPES), oldest first
 }
 MAX_POCKET_SHAPES = 500
+REPLACE_TRIES = 20   # os.replace retried while a Windows reader (another window, a scanner) holds the file
 LOCK_WAIT = 5.0     # s a save waits for another window's lock; then it fails, never writes without it
 LOCK_SUFFIX = ".lck"   # the lock file next to settings.json (0.11.14 and older used a ".lock" folder)
 RANGES = {"xy_clearance": (0.0, 1.0), "z_clearance": (0.0, 1.0), "cover_magnet": (0.0, 10.0), "cover_nfc": (0.0, 10.0)}
@@ -174,7 +175,14 @@ class Store:
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 f.write(text)
-            os.replace(tmp, path)
+            for n in range(REPLACE_TRIES):   # Windows: a reader in another window (or a scanner) holds it a moment
+                try:
+                    os.replace(tmp, path)
+                    break
+                except PermissionError:
+                    if n == REPLACE_TRIES - 1:   # elsewhere a refusal stays: half a second, then the error
+                        raise
+                    time.sleep(0.025)
         finally:
             with contextlib.suppress(OSError):
                 os.remove(tmp)
@@ -183,8 +191,9 @@ class Store:
         text = json.dumps(data, indent=1)   # in order: pocket_shapes keeps its newest last
         if self.path:
             self._replace(self.path, text)
-            self._replace(self.path + ".bak", text)
             self._seen = self._stamp()
+            with contextlib.suppress(OSError):   # the copy only stands in for a file that no longer parses
+                self._replace(self.path + ".bak", text)
         elif self._save:
             self._save(text)
         self.data = data
