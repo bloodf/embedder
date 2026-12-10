@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Apply waits for a settings change from the first keystroke until it is saved and the staged pockets are planned with it, and for a preset delete on its way. A settings save never goes out while Apply runs.
+- Two settings changes planned side by side: the staged pockets keep the newer settings.
+- Apply reads the settings once, so a save from another window cannot mix two settings in one copy.
+- Apply refuses to move the pause of a kept embedded pocket on an object with a variable layer height, where it would land after the cavity closed. Remove that pocket, or turn the variable layer height off.
+- Saving settings retries while another reader holds the file on Windows; a failed backup copy no longer fails the save.
+- Russian shows mm, KB and MB in its own letters.
+
 ## [0.13.2] - 2026-12-10
 
 ### Please test

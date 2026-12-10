@@ -247,6 +247,7 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'err.internal': 'Embedder napotkał nieoczekiwany problem',
   'err.bad_part': 'Kieszenie można umieszczać tylko na częściach modelu',
   'err.cut_object': 'Ten obiekt został przecięty ze złączami; Embedder nie może dodać do niego części',
+  'err.kept_variable_layers': 'Osadzona kieszeń, która już jest w tym obiekcie, leży na zmiennej lub zakresowej wysokości warstwy, więc Embedder nie może ustawić jej pauzy. Oznacz tę kieszeń do usunięcia albo wyłącz zmienną wysokość warstwy',
   'err.bad_triangle': 'Ta ścianka nie ma powierzchni',
   'err.bad_point': 'Punkt nie leży na ściance',
   'err.pocket_blocked': 'Kieszeni z listy nie da się już wykonać',
@@ -279,6 +280,9 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'err.exists': 'Plik wynikowy już istnieje',
   'err.path_too_long': 'Ścieżka folderu danych jest zbyt długa, aby zapisać kopię',
   'err.details': 'Szczegóły techniczne',
+  'unit.mm': 'mm',
+  'unit.kb': 'KB',
+  'unit.mb': 'MB',
   'err.copyDetails': 'Kopiuj szczegóły',
 
   'settings.help': 'Luz jest dodawany wokół i nad każdą wkładką. Przykrycie to materiał drukowany nad osadzoną wkładką.',

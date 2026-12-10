@@ -309,7 +309,8 @@ class Session:
             raise SessionError("unsupported_object", entry.obj.name)
         return obj_idx, entry
 
-    def _request(self, job, args):
+    def _request(self, job, args, cfg=None):
+        cfg = cfg or self.settings_fn()
         _, entry = self._usable_entry(job, args)
         j = _index(args, "part", len(entry.meshes))
         part = entry.obj.parts[j]
@@ -334,10 +335,9 @@ class Session:
         if center:   # the middle of the flat face that was clicked; the click itself when the middle is off the face
             point = geometry.face_centre(pos, idx, t, normal) or point
         try:
-            insert = presets.resolve(args, self.settings_fn().get("user_presets"))
+            insert = presets.resolve(args, cfg.get("user_presets"))
         except presets.PresetError as e:
             raise SessionError(e.code, e.detail) from None
-        cfg = self.settings_fn()
         cover = cfg["cover_nfc"] if insert.kind == "nfc" else cfg["cover_magnet"]
         if args.get("cover") is not None:
             cover = _number(args, "cover", low=0, high=10)
@@ -347,23 +347,23 @@ class Session:
             raise SessionError("bad_request", "polarity is N or S for magnets")
         return entry, j, pocket.Request(insert, args.get("mode"), point, normal, spin, cover, args.get("pocket_shape"), polarity)
 
-    def _context(self, job, entry):
+    def _context(self, job, entry, cfg=None):
         block = self._object_block(job, entry)
-        cfg = self.settings_fn()
+        cfg = cfg or self.settings_fn()
         grid = self._grid(job, entry)
         return pocket.Context(grid=grid or pocket.Grid(1.0, 1.0), xy_clearance=cfg["xy_clearance"], z_clearance=cfg["z_clearance"],
                               block=block, instances_rigid=job.pkg.instances_rigid(entry.obj.id)), grid
 
-    def _plan_one(self, job, args):
+    def _plan_one(self, job, args, cfg=None):
         """(entry, Pocket) or raises pocket.Blocked / SessionError."""
-        return self._plan_at(job, args)[:2]
+        return self._plan_at(job, args, cfg)[:2]
 
-    def _plan_at(self, job, args):
+    def _plan_at(self, job, args, cfg=None):
         """(entry, Pocket, the point it was planned at: the face's middle under center)."""
         if not isinstance(args, dict):
             raise SessionError("bad_request", "a pocket is an object")
-        entry, j, req = self._request(job, args)
-        ctx, grid = self._context(job, entry)
+        entry, j, req = self._request(job, args, cfg)
+        ctx, grid = self._context(job, entry, cfg)
         if req.mode == "embedded" and grid is None:
             raise pocket.Blocked("no_layer_height", "the layer height is unknown")
         p = pocket.plan(req, ctx)
@@ -426,10 +426,10 @@ class Session:
         uncertain = vol_mm3 <= 1e-9 or geometry.open_edge_count(normal_parts) > 0 or infill is None or not known_density
         return vol_mm3, z_com_mm, span_mm, 15.0 if infill is None else infill, pocket.filament_density(raw_density, kind), uncertain
 
-    def _fridge_warnings(self, job, marked):
+    def _fridge_warnings(self, job, marked, cfg=None):
         """One list of hold advisories per `(args, Pocket)` of `marked`, which are the pockets auto_fridge placed
         (args carry fridge: true). Pockets on one object count together: advisory only, the estimate is uncalibrated."""
-        cfg = self.settings_fn()
+        cfg = cfg or self.settings_fn()
         out = [[] for _ in marked]
         groups = {}
         for i, (a, p) in enumerate(marked):
@@ -631,6 +631,8 @@ class Session:
                 if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or (e.obj.id, part.id) in removed or grid is None \
                         or not pos:
                     continue
+                if job.pkg.variable_layers(e.obj.id):   # the uniform grid is not its layers: its pause would land late
+                    raise SessionError("kept_variable_layers", e.obj.name)
                 pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
                 out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
@@ -665,10 +667,11 @@ class Session:
                 or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
             raise SessionError("bad_request", "pockets and remove are lists; remove names <object id>:<part id>")
         remove = [tuple(r.split(":")) for r in remove]   # part ids are scoped per model file: the pair names one part
+        cfg = self.settings_fn()   # read once: a save from another window mid-Apply never mixes two settings in one copy
         planned = []
         for n, a in enumerate(many):
             try:
-                planned.append(self._plan_one(job, a))
+                planned.append(self._plan_one(job, a, cfg))
             except pocket.Blocked as e:
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
         pockets = [p for _, p in planned]
@@ -679,7 +682,7 @@ class Session:
         items = pocket.pause_items(pausing, copies)
         adds = [threemf.Addition(e.obj.id, e.item.index, _part_name(p), *p.mesh(), p.transform) for e, p in planned]
         marked = [(a, p) for a, (_, p) in zip(many, planned) if isinstance(a, dict) and a.get("fridge") is True]
-        hold = {w for ws in self._fridge_warnings(job, marked) for w in ws}   # before the write: a bad override must leave no copy
+        hold = {w for ws in self._fridge_warnings(job, marked, cfg) for w in ws}   # before the write: a bad override must leave no copy
         out = self._write(job, adds, remove, pauses)
         with self.lock:
             self.written.add(out)

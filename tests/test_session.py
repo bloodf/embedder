@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from array import array
 from dataclasses import replace as replace_job
 from unittest import mock
@@ -695,6 +696,15 @@ class Apply(Base):
                          ["Embedder 6x3 magnet (embedded)"] * 2 + ["Embedder 6x3 magnet (open)"])
         self.assertEqual(out["pockets"], 3)
 
+    def test_apply_reads_the_settings_once(self):
+        """Another window may save settings while Apply plans: every pocket of one copy uses the same settings."""
+        r = self.load()
+        calls = []
+        real = self.s.settings_fn
+        self.s.settings_fn = lambda: calls.append(1) or real()
+        self.apply(r["job"], [self.pocket(), self.pocket(point=[105, 105, 20], fridge=True)])
+        self.assertEqual(len(calls), 1)
+
     def test_pause_counts_every_instance(self):
         r = self.load(fixtures.two_instances)
         out = self.apply(r["job"], [self.pocket(point=[70, 110, 20])])
@@ -744,6 +754,20 @@ class Apply(Base):
         pkg = threemf.read(second["path"])
         self.assertEqual([e.label for e in pkg.embedder_parts()], ["5x3 magnet"])
         self.assertEqual([(l.top_z, l.extra) for l in pkg.layers], [(19.2, "Embedder: insert 1 x 5x3 magnet")])
+
+    def test_reapply_refuses_to_move_the_pause_of_a_kept_pocket_on_variable_layers(self):
+        """The uniform grid is not the layers of a variable layer height: a kept embedded pocket there would get a
+        pause after its cavity closed, so Apply refuses (naming the object) until that pocket is removed."""
+        r = self.load()
+        first = self.apply(r["job"], [self.pocket()])
+        job_id, source = self.s.new_job()
+        shutil.copyfile(first["path"], source)
+        with zipfile.ZipFile(source, "a") as z:
+            z.writestr(threemf.PROFILE, "object_id=1|0;0.2;19;0.1\n")
+        r2 = self.s.load(job_id, first["path"], 1, {})
+        self.assertEqual(self.error(self.apply, r2["job"]), "kept_variable_layers")
+        out = self.apply(r2["job"], remove=[r2["existing"][0]["id"]])
+        self.assertEqual(out["pauses"], [])
 
     def test_round_pockets_from_an_older_version_stay_as_they_are(self):
         """Up to 0.2.0 a disc got a 64-sided cylinder. Its mesh lives in the project, so it is kept, paused for and

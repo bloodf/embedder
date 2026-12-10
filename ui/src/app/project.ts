@@ -17,6 +17,7 @@ let pullToken = 0;
 // was sent, whether a forced plan was asked while one was out, the arguments asked last (asking the same again is
 // skipped) and the timer of a plan that waits for its turn.
 let planToken = 0;
+let replanToken = 0;   // the newest replanStaged round: an older one that answers after it never writes its rows
 let planOut = 0;
 let planSent = 0;
 let planAgain = false;
@@ -271,9 +272,11 @@ export async function replanStaged(): Promise<void> {
   // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
   if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
   const kept: Staged[] = [], dropped: string[] = [];
+  const token = ++replanToken;
   s.replans++;
   try {
     for (const x of before) {
+      if (token !== replanToken) return;   // a newer round (newer settings) plans these rows: it writes them
       const others = before.filter(o => o !== x).map(o => o.args);
       try {
         const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
@@ -283,8 +286,8 @@ export async function replanStaged(): Promise<void> {
       }
     }
   } finally { s.replans--; }
-  // reloaded, edited or Apply started meanwhile: that state wins
-  if (s.project !== project || s.staged !== before || s.result || tracker.isBusy('apply')) return;
+  // a newer round, reloaded, edited or Apply started meanwhile: that state wins
+  if (token !== replanToken || s.project !== project || s.staged !== before || s.result || tracker.isBusy('apply')) return;
   s.staged = kept;
   if (dropped.length) tracker.notify('error', t('list.dropped', { labels: dropped.join(', ') }));
   if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();   // the pocket in hand was dropped

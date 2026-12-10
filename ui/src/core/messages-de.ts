@@ -235,6 +235,7 @@ export const de: Record<MessageKey, string> = {
   'err.internal': 'Bei Embedder ist ein unerwartetes Problem aufgetreten',
   'err.bad_part': 'Taschen gehören nur in Modellteile',
   'err.cut_object': 'Dieses Objekt wurde mit Verbindern geschnitten; Embedder kann ihm keine Teile hinzufügen',
+  'err.kept_variable_layers': 'Eine eingebettete Tasche, die schon in diesem Objekt ist, liegt auf einer variablen oder bereichsweisen Schichthöhe, daher kann Embedder ihre Pause nicht setzen. Markieren Sie diese Tasche zum Entfernen oder schalten Sie die variable Schichthöhe aus',
   'err.bad_triangle': 'Diese Fläche hat keinen Flächeninhalt',
   'err.bad_point': 'Der Punkt liegt nicht auf der Fläche',
   'err.pocket_blocked': 'Eine Tasche auf der Liste ist nicht mehr möglich',
@@ -267,6 +268,9 @@ export const de: Record<MessageKey, string> = {
   'err.exists': 'Die Ausgabedatei existiert bereits',
   'err.path_too_long': 'Der Pfad des Speicherordners ist zu lang, um eine Kopie zu speichern',
   'err.details': 'Technische Details',
+  'unit.mm': 'mm',
+  'unit.kb': 'KB',
+  'unit.mb': 'MB',
   'err.copyDetails': 'Details kopieren',
 
   'settings.help': 'Das Spiel wird rund um und über jedem Einlegeteil hinzugefügt. Die Abdeckung ist das Material, das über ein eingebettetes Einlegeteil gedruckt wird.',

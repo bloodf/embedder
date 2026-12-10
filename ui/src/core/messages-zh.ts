@@ -236,6 +236,7 @@ export const zhCN: Record<MessageKey, string> = {
   'err.internal': 'Embedder 遇到了意外问题',
   'err.bad_part': '凹槽只能放在模型零件上',
   'err.cut_object': '此对象是用连接件剪切的；Embedder 无法为其添加零件',
+  'err.kept_variable_layers': '此对象中已有的嵌入式凹槽位于可变或分段层高上，Embedder 无法为其设置暂停。请将该凹槽标记为删除，或关闭可变层高',
   'err.bad_triangle': '该面没有面积',
   'err.bad_point': '该点不在面上',
   'err.pocket_blocked': '列表中的某个凹槽已无法制作',
@@ -268,6 +269,9 @@ export const zhCN: Record<MessageKey, string> = {
   'err.exists': '输出文件已存在',
   'err.path_too_long': '存储文件夹路径太长，无法保存副本',
   'err.details': '技术详情',
+  'unit.mm': 'mm',
+  'unit.kb': 'KB',
+  'unit.mb': 'MB',
   'err.copyDetails': '复制详情',
 
   'settings.help': '间隙加在每个嵌件的四周和上方。覆盖层是打印在内嵌嵌件上方的材料。',
