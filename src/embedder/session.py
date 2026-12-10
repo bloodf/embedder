@@ -310,7 +310,7 @@ class Session:
         return obj_idx, entry
 
     def _request(self, job, args, cfg=None):
-        cfg = cfg or self.settings_fn()
+        cfg = self.settings_fn() if cfg is None else cfg
         _, entry = self._usable_entry(job, args)
         j = _index(args, "part", len(entry.meshes))
         part = entry.obj.parts[j]
@@ -349,7 +349,7 @@ class Session:
 
     def _context(self, job, entry, cfg=None):
         block = self._object_block(job, entry)
-        cfg = cfg or self.settings_fn()
+        cfg = self.settings_fn() if cfg is None else cfg
         grid = self._grid(job, entry)
         return pocket.Context(grid=grid or pocket.Grid(1.0, 1.0), xy_clearance=cfg["xy_clearance"], z_clearance=cfg["z_clearance"],
                               block=block, instances_rigid=job.pkg.instances_rigid(entry.obj.id)), grid
@@ -373,8 +373,9 @@ class Session:
 
     def plan(self, args):
         job = self._current(args.get("job"))
+        cfg = self.settings_fn()   # read once: the pocket and its neighbours with the same settings
         try:
-            entry, p, point = self._plan_at(job, args)
+            entry, p, point = self._plan_at(job, args, cfg)
         except pocket.Blocked as e:
             return {"blocked": {"code": e.code, "detail": e.detail}, "preview": None, "mode": args.get("mode")}
         warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], self._user_layers(job))[1]]
@@ -382,17 +383,17 @@ class Session:
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
         if others:
-            planned = [p] + [q for _, q in self._plan_quiet(job, others)]
+            planned = [p] + [q for _, q in self._plan_quiet(job, others, cfg)]
             warnings += [w[0] for w in pocket.proximity_warnings(planned) if 0 in w[1:]]
         if args.get("fridge") is True:
             marked = [(args, p)]
             for o in others:
                 if isinstance(o, dict) and o.get("fridge") is True:
                     try:
-                        marked.append((o, self._plan_at(job, o)[1]))
+                        marked.append((o, self._plan_at(job, o, cfg)[1]))
                     except (pocket.Blocked, SessionError):
                         pass
-            warnings += self._fridge_warnings(job, marked)[0]
+            warnings += self._fridge_warnings(job, marked, cfg)[0]
         return {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
                 "warnings": warnings, "blocked": None}
 
@@ -429,7 +430,7 @@ class Session:
     def _fridge_warnings(self, job, marked, cfg=None):
         """One list of hold advisories per `(args, Pocket)` of `marked`, which are the pockets auto_fridge placed
         (args carry fridge: true). Pockets on one object count together: advisory only, the estimate is uncalibrated."""
-        cfg = cfg or self.settings_fn()
+        cfg = self.settings_fn() if cfg is None else cfg
         out = [[] for _ in marked]
         groups = {}
         for i, (a, p) in enumerate(marked):
@@ -514,7 +515,7 @@ class Session:
             p_args = build_args(part_j, tri_t, pt, mode)
             p, point = None, None
             try:
-                _, p, point = self._plan_at(job, p_args)
+                _, p, point = self._plan_at(job, p_args, cfg)
             except pocket.Blocked:
                 pass
             if p is not None and p_args["mode"] == "embedded" and "breaks_surface" in p.warnings:
@@ -525,7 +526,7 @@ class Session:
                         cj, ct, cpt = geometry.snap_to_bottom(bx + dx * step, by + dy * step, down_tris, margin=pocket_r + 1.2)
                         c_args = build_args(cj, ct, cpt, mode)
                         try:
-                            _, cp, cpoint = self._plan_at(job, c_args)
+                            _, cp, cpoint = self._plan_at(job, c_args, cfg)
                         except pocket.Blocked:
                             continue
                         if "breaks_surface" not in cp.warnings:
@@ -540,7 +541,7 @@ class Session:
             ):
                 open_args = build_args(part_j, tri_t, pt, "open")
                 try:
-                    _, open_p, open_pt = self._plan_at(job, open_args)
+                    _, open_p, open_pt = self._plan_at(job, open_args, cfg)
                     if p is None or "breaks_surface" not in open_p.warnings:
                         p_args, p, point = open_args, open_p, open_pt
                 except pocket.Blocked:
@@ -552,7 +553,7 @@ class Session:
         prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
         user_layers = self._user_layers(job)
         copies = job.copies(entry.obj.id)
-        hold = self._fridge_warnings(job, [(a, p) for a, p, _ in planned_entries])
+        hold = self._fridge_warnings(job, [(a, p) for a, p, _ in planned_entries], cfg)
         staged_out = []
         for idx_i, (p_args, p, point) in enumerate(planned_entries):
             warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], user_layers)[1]]
@@ -571,17 +572,17 @@ class Session:
             if isinstance(raw_count, bool) or not isinstance(raw_count, int) or not 1 <= raw_count <= 8:
                 raise SessionError("bad_request", "count is auto or 1..8")
         spread = _number(args, "spread", 0.28, low=0.10, high=0.45)
+        cfg = self.settings_fn()   # read once: every pocket of one answer with the same settings
 
         resolve_args = dict(args)
         if resolve_args.get("preset") is None and resolve_args.get("custom") is None:
             resolve_args["preset"] = "magnet-disc-6x2"
         try:
-            insert = presets.resolve(resolve_args, self.settings_fn().get("user_presets"))
+            insert = presets.resolve(resolve_args, cfg.get("user_presets"))
         except presets.PresetError as e:
             raise SessionError(e.code, e.detail) from None
 
         self._hold_choice(args, {})   # a named grade or surface that is not one of ours is refused, not replaced
-        cfg = self.settings_fn()
         if args.get("object") == "all":
             if not job.entries:
                 raise SessionError("bad_request", "no objects in project")
@@ -604,11 +605,11 @@ class Session:
             raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
         return {"items": staged_out, "count": len(staged_out)}
 
-    def _plan_quiet(self, job, many):
+    def _plan_quiet(self, job, many, cfg=None):
         out = []
         for args in many:
             try:
-                out.append(self._plan_one(job, args))
+                out.append(self._plan_one(job, args, cfg))
             except (pocket.Blocked, SessionError):
                 continue
         return out

@@ -697,13 +697,18 @@ class Apply(Base):
         self.assertEqual(out["pockets"], 3)
 
     def test_apply_reads_the_settings_once(self):
-        """Another window may save settings while Apply plans: every pocket of one copy uses the same settings."""
+        """Another window may save settings meanwhile: every pocket of one answer, or one copy, uses the same settings."""
         r = self.load()
         calls = []
         real = self.s.settings_fn
         self.s.settings_fn = lambda: calls.append(1) or real()
-        self.apply(r["job"], [self.pocket(), self.pocket(point=[105, 105, 20], fridge=True)])
-        self.assertEqual(len(calls), 1)
+        two = [self.pocket(fridge=True), self.pocket(point=[105, 105, 20], fridge=True)]
+        self.s.plan({"job": r["job"], **two[0], "others": two[1:]})
+        self.assertEqual(len(calls), 1, "plan with its neighbours")
+        self.s.auto_fridge({"job": r["job"], "object": 0, "count": 2})
+        self.assertEqual(len(calls), 2, "auto fridge")
+        self.apply(r["job"], two)
+        self.assertEqual(len(calls), 3, "apply")
 
     def test_pause_counts_every_instance(self):
         r = self.load(fixtures.two_instances)
