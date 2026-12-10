@@ -58,7 +58,7 @@ export const s = reactive({
 
 // Codes whose detail is a name the user knows (a file of the project, a preset, an object): said after the sentence.
 // (unknown_preset's detail is the preset's internal id: never said.)
-const NAME_DETAIL = new Set(['missing_model_file', 'cut_object', 'unsupported_object', 'kept_variable_layers']);
+const NAME_DETAIL = new Set(['missing_model_file', 'cut_object', 'unsupported_object']);
 // Codes whose detail is the machine's own text (a Python exception, OrcaSlicer's error, a storage path): never in the
 // sentence, kept as the error's technical details.
 const TECH_DETAIL = new Set(['internal', 'unknown_command', 'export_failed', 'open_failed', 'bad_xml', 'bad_package', 'not_found',
@@ -70,6 +70,8 @@ export function errorText(e: unknown): string {
     const key = `err.${e.code}`;
     const blocked = e.code === 'pocket_blocked' && /^pocket (\d+): (\w+)$/.exec(e.detail);   // "pocket 2: no_floor"
     if (blocked) return `${t('err.pocket_blocked')} (${t('err.pocketN', { n: blocked[1] })}: ${tMaybe(`block.${blocked[2]}`, blocked[2])})`;
+    const kept = e.code === 'kept_blocked' && /^(.*): (\w+)$/s.exec(e.detail);   // "<object name>: raft"
+    if (kept) return `${t('err.kept_blocked')} (${kept[1]}: ${tMaybe(`block.${kept[2]}`, kept[2])})`;
     if (key in en) return t(key as keyof typeof en) + (e.detail && NAME_DETAIL.has(e.code) ? ` (${e.detail})` : '');
     return t('err.internal');
   }
@@ -175,14 +177,17 @@ export async function deletePreset(id: string): Promise<boolean> {
   if (!r.ok) return false;
   s.user = r.result.user;
   if (s.settings) s.settings = { ...s.settings, pocket_shapes: withoutKey(s.settings.pocket_shapes ?? {}, id) };   // Python dropped it too
-  leavePreset(id);
+  leavePreset();
   return true;
 }
 
-/** The form leaves a deleted preset for the default one. Not while a pocket of the list is in hand: the form changes
- *  that pocket, so it would be planned again with the other insert. replanStaged() drops it first, then this runs. */
-export function leavePreset(id: string): void {
-  if (s.insert.preset === id && !s.insert.custom && s.selected == null) choosePreset(DEFAULT_PRESET);
+/** The form leaves a preset that is gone (deleted here or in another window) for the default one. Not while a pocket
+ *  of the list is in hand: the form changes that pocket, so it would be planned again with the other insert.
+ *  replanStaged() drops it first, then calls this. */
+export function leavePreset(): void {
+  const id = s.insert.preset;
+  if (!id || s.insert.custom || s.selected != null || !s.builtin.length) return;
+  if (![...s.builtin, ...s.user].some(p => p.id === id)) choosePreset(DEFAULT_PRESET);
 }
 
 /** A preset is picked: its pocket shape comes along, the one picked for it before or the insert's own. */

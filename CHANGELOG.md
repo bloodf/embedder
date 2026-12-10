@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - Two settings changes planned side by side: the staged pockets keep the newer settings.
 - Apply reads the settings once, so a save from another window cannot mix two settings in one copy.
 - Apply refuses to move the pause of a kept embedded pocket on an object with a variable layer height, where it would land after the cavity closed. Remove that pocket, or turn the variable layer height off.
+- Apply also refuses to rewrite the pause of a kept embedded pocket when its object can no longer take embedded pockets (a raft, an unknown layer height, copies scaled or tilted differently, and the other reasons new embedded pockets are off), instead of writing the pause in the wrong place or dropping it. The error names the object and the reason.
+- Try again after a failed settings save keeps Apply waiting until the save and the replan are done.
+- A pocket removed from the list while a preset delete plans the list again no longer leaves the pockets made with the deleted preset behind; the list is planned again as it stands.
+- After a preset delete, the form always leaves the deleted preset, also when a settings change planned the list over it.
 - Saving settings retries while another reader holds the file on Windows; a failed backup copy no longer fails the save.
 - Russian shows mm, KB and MB in its own letters.
 

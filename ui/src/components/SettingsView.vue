@@ -71,6 +71,7 @@ async function flush() {
   let sent = false;
   try {
     while (dirty.value && valid.value) {
+      hold(true);   // a retry (Try again, Enter) after a failed save waits Apply out as the first try did
       status.value = 'saving';
       const was: Record<string, unknown> = all(form);
       if (!(await saveSettings(values()))) { status.value = 'error'; break; }   // what saved before still plans below
@@ -136,7 +137,7 @@ async function remove(p: Preset) {
       if (!(await deletePreset(p.id))) return;
       await replanStaged();   // drops the pockets made with it, the one in hand too
     } finally { s.replans--; }
-    leavePreset(p.id);
+    leavePreset();
   }
 }
 </script>

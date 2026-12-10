@@ -709,6 +709,107 @@ test('Apply waits while a preset delete is on its way, then while the staged poc
   await until(() => !byTest('apply').disabled, 'Apply is on again');
 `);
 
+test('a retried settings save keeps Apply waiting until it is saved and the staged pockets are planned again', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await fail(last('cmd', 'settings.save'), {code: 'internal', detail: 'locked'});
+  await until(() => byTest('settings-failed'), 'the failure is said');
+  await tab('embed');
+  assert(!byTest('apply').disabled, 'nothing on its way after the failure: Apply is on');
+  await tab('settings');
+  await click(byTest('settings-retry'));
+  await until(() => cmds('settings.save').length === 2, 'sent again');
+  await tab('embed');
+  assert(byTest('apply').disabled, 'Apply waits while the retried save is out');
+  const before = cmds('pocket.plan').length;
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, ...last('cmd', 'settings.save').args.settings});
+  await until(() => cmds('pocket.plan').length > before, 'the staged pocket is planned again');
+  assert(byTest('apply').disabled, 'Apply waits for the replan');
+  await reply(last('cmd', 'pocket.plan'), PLAN);
+  await until(() => !byTest('apply').disabled, 'planned: Apply is on');
+`);
+
+test('a row removed while a preset delete plans the list again: the pockets made with it still go', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await place(PLAN);
+  await click(byTest('add'));
+  await place(PLAN);
+  await click(byTest('add'));
+  await choose(byTest('preset'), 'Big');
+  await place({...PLAN, label: 'Big'});
+  await click(byTest('add'));
+  eq(rows('staged').length, 3, 'two of the default insert, one of Big');
+  await tab('settings');
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await until(() => open('pocket.plan').length, 'the staged pockets planned again');
+  await tab('embed');
+  await click(btn('Remove 1 · Ø6 × 3 mm disc'));   // an unrelated row goes meanwhile
+  eq(rows('staged').length, 2, 'removed');
+  for (let k = 0; k < 5; k++) {   // made with Big: refused; the others plan
+    for (const m of open('pocket.plan')) {
+      answered.add(m.id);
+      if (m.args.preset === 'user-1') await fail(m, {code: 'unknown_preset', detail: 'user-1'}); else await reply(m, PLAN);
+    }
+    await sleep(300);
+  }
+  eq(rows('staged').length, 1, 'the Big pocket is dropped too, the other default one stays');
+  await until(() => !byTest('apply').disabled, 'Apply is on once that pass is done');
+`);
+
+test('a preset delete planned over by a settings change: the form still leaves the deleted preset', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await choose(byTest('preset'), 'Big');
+  await place({...PLAN, label: 'Big'});
+  await click(byTest('add'));
+  await click(qa('.oui-listrow-pick')[0]);   // the Big pocket in hand
+  await tab('settings');
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await until(() => open('pocket.plan').length, 'the staged pocket planned again');
+  const saves = cmds('settings.save').length, plans = cmds('pocket.plan').length;
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await until(() => cmds('settings.save').length > saves, 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, ...last('cmd', 'settings.save').args.settings});
+  await until(() => cmds('pocket.plan').length > plans, 'a newer round plans the list');
+  for (let k = 0; k < 5; k++) {   // made with Big: refused; the others plan
+    for (const m of open('pocket.plan')) {
+      answered.add(m.id);
+      if (m.args.preset === 'user-1') await fail(m, {code: 'unknown_preset', detail: 'user-1'}); else await reply(m, PLAN);
+    }
+    await sleep(300);
+  }
+  await tab('embed');
+  eq(rows('staged').length, 0, 'the Big pocket is dropped');
+  eq(text(byTest('preset')), 'Ø6 × 3 mm disc', 'the form falls back to the default preset');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
@@ -1134,6 +1235,16 @@ test('Apply refused for one staged pocket says which pocket and why', `
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   await fail(last('cmd', 'project.apply'), {code: 'pocket_blocked', detail: 'pocket 1: no_floor'});
   assert(alerts().includes('A staged pocket can no longer be made (pocket 1: no printed layer would sit under the pocket'), 'alert: ' + alerts());
+`);
+
+test('Apply refused for a kept embedded pocket says which object and why', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  await fail(last('cmd', 'project.apply'), {code: 'kept_blocked', detail: 'Lid: raft'});
+  assert(alerts().includes('An embedded pocket already in this object can no longer get its pause, because embedded pockets no longer work there. Mark that pocket for removal, or change the project back (Lid: the project prints a raft)'), 'alert: ' + alerts());
 `);
 
 test('a cut object is named in the error', `

@@ -5,7 +5,7 @@ import { t, tMaybe, insertLabel } from '../core/i18n';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
 import { customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
-import { s, tracker, notifyFailed } from './store';
+import { s, tracker, notifyFailed, leavePreset } from './store';
 import type { ApplyResult, Plan, PlanArgs, Project, Staged } from './types';
 
 const LONG_MS = 300_000;   // loading or writing a big project copy
@@ -268,29 +268,35 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
 /** After a settings change or a deleted preset: plan the staged pockets again, so the list, the previews and the
  *  pauses match what Apply will write. A pocket that no longer plans would make Apply fail: it is dropped, saying so. */
 export async function replanStaged(): Promise<void> {
-  const project = s.project, before = s.staged;
+  const project = s.project;
   // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
   if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
-  const kept: Staged[] = [], dropped: string[] = [];
+  let before = s.staged, kept: Staged[] = [], dropped: string[] = [];
   const token = ++replanToken;
+  const going = () => token === replanToken && s.project === project && !s.result && !tracker.isBusy('apply');
   s.replans++;
   try {
-    for (const x of before) {
-      if (token !== replanToken) return;   // a newer round (newer settings) plans these rows: it writes them
-      const others = before.filter(o => o !== x).map(o => o.args);
-      try {
-        const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
-        if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
-      } catch {
-        dropped.push(insertLabel(x.plan.label));
+    // A row edited or removed meanwhile: the rows as they stand now are planned again (Apply still waits), so a pocket
+    // that no longer plans (made with a deleted preset) is never left on the list.
+    do {
+      before = s.staged; kept = []; dropped = [];
+      for (const x of before) {
+        if (!going()) return;   // a newer round (newer settings) plans these rows: it writes them
+        const others = before.filter(o => o !== x).map(o => o.args);
+        try {
+          const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
+          if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
+        } catch {
+          dropped.push(insertLabel(x.plan.label));
+        }
       }
-    }
+    } while (going() && s.staged !== before);
   } finally { s.replans--; }
-  // a newer round, reloaded, edited or Apply started meanwhile: that state wins
-  if (token !== replanToken || s.project !== project || s.staged !== before || s.result || tracker.isBusy('apply')) return;
+  if (!going()) return;   // a newer round, reloaded or Apply started meanwhile: that state wins
   s.staged = kept;
   if (dropped.length) tracker.notify('error', t('list.dropped', { labels: dropped.join(', ') }));
   if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();   // the pocket in hand was dropped
+  leavePreset();   // the form leaves a deleted preset once no pocket of the list is in hand
   await replan(true);
 }
 

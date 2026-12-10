@@ -621,19 +621,27 @@ class Session:
         return [l.top_z for l in job.pkg.layers if l.plate == job.plate and not l.embedder]
 
     def _kept_pauses(self, job, removed):
-        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity."""
+        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity.
+        Their object has to pass what a new embedded pocket there would (raft, layer height, instances...): otherwise the
+        pause written for them would land in the wrong place, or not at all, so Apply refuses until they are removed."""
         out = []
         for e in job.entries:
             if e.instance:
                 continue
-            grid = self._grid(job, e)
+            kept = []
             for part, (pos, _) in zip(e.obj.parts, e.meshes):
                 m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or (e.obj.id, part.id) in removed or grid is None \
-                        or not pos:
-                    continue
-                if job.pkg.variable_layers(e.obj.id):   # the uniform grid is not its layers: its pause would land late
-                    raise SessionError("kept_variable_layers", e.obj.name)
+                if part.subtype == "negative_part" and m and m.group(3) == "embedded" and (e.obj.id, part.id) not in removed \
+                        and pos:
+                    kept.append((m, pos))
+            if not kept:
+                continue
+            grid = self._grid(job, e)
+            block = self._object_block(job, e) or (None if job.pkg.instances_rigid(e.obj.id) else "instances_differ") \
+                or (None if grid else "no_layer_height")
+            if block:
+                raise SessionError("kept_blocked", "%s: %s" % (e.obj.name, block))
+            for m, pos in kept:
                 pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
                 out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,

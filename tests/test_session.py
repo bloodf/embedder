@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 import shutil
 import subprocess
@@ -770,9 +771,41 @@ class Apply(Base):
         with zipfile.ZipFile(source, "a") as z:
             z.writestr(threemf.PROFILE, "object_id=1|0;0.2;19;0.1\n")
         r2 = self.s.load(job_id, first["path"], 1, {})
-        self.assertEqual(self.error(self.apply, r2["job"]), "kept_variable_layers")
+        self.assertEqual(self.kept_error(r2["job"]), ("kept_blocked", "cube: variable_layer_height"))
         out = self.apply(r2["job"], remove=[r2["existing"][0]["id"]])
         self.assertEqual(out["pauses"], [])
+
+    def kept_error(self, job):
+        with self.assertRaises(session.SessionError) as cm:
+            self.apply(job)
+        return cm.exception.code, cm.exception.detail
+
+    def reload_applied(self, path, settings=None):
+        """The applied copy loaded again; settings: project settings that replace the copy's."""
+        job_id, source = self.s.new_job()
+        with zipfile.ZipFile(path) as src, zipfile.ZipFile(source, "w") as dst:
+            for info in src.infolist():
+                data = src.read(info.filename)
+                if settings is not None and info.filename == threemf.PROJECT:
+                    data = json.dumps({**json.loads(data), **settings}).encode("utf-8")
+                dst.writestr(info, data)
+        return self.s.load(job_id, path, 1, {})
+
+    def test_reapply_refuses_a_kept_embedded_pocket_its_object_can_no_longer_pause(self):
+        """A kept embedded pocket gets the checks a new one there would: under a raft, with an unknown layer height or
+        with copies that differ, its pause would land in the wrong place or be dropped, so Apply refuses (naming the
+        object and the reason) until that pocket is removed."""
+        first = self.apply(self.load()["job"], [self.pocket()])
+        r = self.reload_applied(first["path"], {"raft_layers": "2"})
+        self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"))
+        self.assertEqual(self.apply(r["job"], remove=[r["existing"][0]["id"]])["pauses"], [])
+        r = self.reload_applied(first["path"])
+        with mock.patch.object(session.Session, "_grid", lambda *a: None):
+            self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: no_layer_height"))
+        with mock.patch.object(threemf.Package, "instances_rigid", lambda *a: False):
+            self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: instances_differ"))
+        out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # nothing in the way: still paused
+        self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
 
     def test_round_pockets_from_an_older_version_stay_as_they_are(self):
         """Up to 0.2.0 a disc got a 64-sided cylinder. Its mesh lives in the project, so it is kept, paused for and
