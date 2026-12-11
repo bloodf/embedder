@@ -245,6 +245,8 @@ class Session:
 
     def _own_block(self, job, entry):
         """What keeps embedded pockets off this object in particular (the project-wide reasons aside)."""
+        if (_float(entry.obj.raft_layers) or 0) > 0:   # a raft set on the object alone lifts it as a global one does
+            return "raft"
         if any(i.plate != job.plate for i in job.pkg.items if i.object_id == entry.obj.id):
             return "instances_other_plate"
         if job.pkg.variable_layers(entry.obj.id):

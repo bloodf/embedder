@@ -15,6 +15,11 @@ All notable changes to this project are documented here. The format follows
 - Try again after a failed settings save keeps Apply waiting until the save and the replan are done.
 - A pocket removed from the list while a preset delete plans the list again no longer leaves the pockets made with the deleted preset behind; the list is planned again as it stands.
 - After a preset delete, the form always leaves the deleted preset, also when a settings change planned the list over it.
+- A raft set on one object only (Objects > Support > Raft layers) now blocks embedded pockets on that object, as a project raft does, and Apply refuses to keep an embedded pocket there.
+- A settings save that failed keeps the edit when the settings come in again (a preset deleted, a pocket shape kept), so Try again still sends it. Setting the value back clears the failure.
+- Auto fridge pockets worked out while the settings changed or their preset was deleted are planned again when they come; pockets of a deleted preset go.
+- Placing a new pocket, or loading the project again, while a preset delete is still planning the list no longer leaves the form on the deleted preset.
+- A failed Load project again while an object's meshes were loading picks that load up again instead of leaving the 3D view empty.
 - Saving settings retries while another reader holds the file on Windows; a failed backup copy no longer fails the save.
 - Russian shows mm, KB and MB in its own letters.
 

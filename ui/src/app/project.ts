@@ -35,7 +35,10 @@ export async function loadProject(): Promise<void> {
   s.loading = { done: 0, total: 0 };
   const r = await tracker.run<Project>({ key: 'load', label: t('act.load'), cmd: 'project.load', timeoutMs: LONG_MS });
   s.loading = null;
-  if (!r.ok) return;
+  if (!r.ok) {   // the project shown stays: so does the mesh pull the load cut off
+    if (s.mesh.state === 'loading' && s.object != null) void pullMeshes(s.project, s.object);
+    return;
+  }
   meshes.clear();
   pullToken++;
   s.mesh = { ...s.mesh, state: 'idle', done: 0, total: 0 };
@@ -56,6 +59,12 @@ export async function selectObject(k: number): Promise<void> {
     s.mesh = { ...s.mesh, state: 'ready', version: s.mesh.version + 1 };
     return;
   }
+  await pullMeshes(project, k);
+}
+
+async function pullMeshes(project: Project | null, k: number): Promise<void> {
+  const obj = project?.objects[k];
+  if (!project || !obj) return;
   const token = ++pullToken;
   const total = obj.parts.reduce((n, p) => n + p.pos_chunks + p.idx_chunks, 0);
   s.mesh = { ...s.mesh, state: 'loading', done: 0, total };
@@ -98,6 +107,7 @@ function letGo(): void {
   forgetPlans();
   dragFrom = null;
   Object.assign(s, { selected: null, dragging: false, hit: null, plan: null, planArgs: null, note: '' });
+  leavePreset();   // nothing in hand: the form leaves a preset deleted meanwhile, whatever let go
 }
 
 /** Put a pocket of the list in hand as it is in the list: the form shows what it was planned with. */
@@ -320,6 +330,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
   if (!project || tracker.isBusy('apply') || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
+  const round = replanToken;   // settings saved or a preset deleted meanwhile: these pockets were worked out before
   const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number }>({
     key: 'auto-fridge',
     label: t('act.autoFridge'),
@@ -343,6 +354,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
   for (const item of r.result.items) staged = stage(staged, item.args, item.plan);
   letGo();
   Object.assign(s, { staged, result: null });
+  if (replanToken !== round) void replanStaged();   // plan them with what changed (a pocket of a deleted preset goes)
 }
 
 /** The other auto fridge pockets plan again after one of them changed or went: their hold advisory covers the group.

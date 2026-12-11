@@ -71,6 +71,7 @@ class ModelObject:
     uses_path: bool       # components carry p:path
     plain: bool = False   # a bare mesh object without components
     layer_height: str = ""
+    raft_layers: str = ""   # a per-object raft (OrcaSlicer: Objects > Support), over the project's
 
 
 @dataclass(frozen=True)
@@ -301,7 +302,8 @@ def _model_settings(text):
             parts[p.get("id")] = {"name": pm.get("name", ""), "subtype": p.get("subtype", "normal_part"),
                                   "extruder": pm.get("extruder", "")}
         objects[obj.get("id")] = {"name": meta.get("name", ""), "extruder": meta.get("extruder") or "1",
-                                  "layer_height": meta.get("layer_height", ""), "parts": parts}
+                                  "layer_height": meta.get("layer_height", ""),
+                                  "raft_layers": meta.get("raft_layers", ""), "parts": parts}
     for n, plate in enumerate(root.iter("plate"), 1):
         meta = {m.get("key"): m.get("value", "") for m in plate.findall("metadata")}
         pid = int(meta.get("plater_id") or n)
@@ -319,13 +321,13 @@ def _objects(models, main, order, items, meta):
     out = {}
     for oid in [o for o in order if o in referenced]:
         mesh, comps = models[main][0][oid]
-        info = meta.get(oid, {"name": "", "extruder": "1", "layer_height": "", "parts": {}})
+        info = meta.get(oid, {"name": "", "extruder": "1", "layer_height": "", "raft_layers": "", "parts": {}})
         if mesh is not None:
             parts = (Part(oid, info["name"], "normal_part", geometry.IDENTITY, main),)
         else:
             parts = tuple(_part(models, file, cid, t, info) for file, cid, t, _ in comps)
         out[oid] = ModelObject(oid, info["name"] or "object %s" % oid, len(out) + 1, parts, info["extruder"],
-                               any(c[3] for c in comps), mesh is not None, info["layer_height"])
+                               any(c[3] for c in comps), mesh is not None, info["layer_height"], info["raft_layers"])
     return out
 
 

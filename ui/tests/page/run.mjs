@@ -810,6 +810,113 @@ test('a preset delete planned over by a settings change: the form still leaves t
   eq(text(byTest('preset')), 'Ø6 × 3 mm disc', 'the form falls back to the default preset');
 `);
 
+test('a failed settings save keeps the edit when the settings come again, and Retry still sends it', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await fail(last('cmd', 'settings.save'), {code: 'internal', detail: 'locked'});
+  await until(() => byTest('settings-failed'), 'the failure is said');
+  await click(btn('Delete Big'));   // its answer comes with the settings again
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await settle();
+  eq(q('#set-cover_magnet').value, '1.5 mm', 'the edit that failed to save stays in the form');
+  await click(byTest('settings-retry'));
+  await until(() => cmds('settings.save').length === 2, 'Try again sends it');
+  eq(last('cmd', 'settings.save').args.settings.cover_magnet, 1.5, 'the edit');
+  await fail(last('cmd', 'settings.save'), {code: 'internal', detail: 'locked'});
+  await until(() => byTest('settings-failed'), 'failed again');
+  await type(q('#set-cover_magnet'), '1'); q('#set-cover_magnet').blur();   // back to the saved value: nothing to save
+  await until(() => !byTest('settings-failed') && !byTest('settings-retry'), 'no failure left over a form that has nothing to save');
+`);
+
+test('auto fridge pockets made with a preset deleted while they were worked out are planned again and dropped', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await choose(byTest('preset'), 'Big');
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  const m = last('cmd', 'pocket.auto_fridge');
+  eq(m.args.preset, 'user-1', 'made with Big');
+  await tab('settings');
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await settle();
+  await tab('embed');
+  const big = (x) => ({args: {object: 0, part: 0, tri: 0, point: [x, 110, 0], preset: 'user-1', mode: 'embedded', fridge: true},
+    plan: {...PLAN, face: 'bottom', label: 'Big', pause_z: 3.8}});
+  await reply(m, {count: 2, items: [big(100), big(104)]});
+  for (let k = 0; k < 5; k++) {
+    for (const p of open('pocket.plan')) {
+      answered.add(p.id);
+      if (p.args.preset === 'user-1') await fail(p, {code: 'unknown_preset', detail: 'user-1'}); else await reply(p, PLAN);
+    }
+    await sleep(300);
+  }
+  eq(rows('staged').length, 0, 'the pockets made with the deleted preset never stay on the list');
+`);
+
+test('a click on a face while a preset delete plans the list: the new pocket is planned with the default insert', `
+  await until(() => last('cmd', 'hello'), 'hello sent');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets asked');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [{id: 'user-1', name: 'Big', kind: 'magnet', shape: 'disc', d: 12, t: 3, builtin: false}]});
+  await click(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load sent');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await choose(byTest('preset'), 'Big');
+  await place({...PLAN, label: 'Big'});
+  await click(byTest('add'));
+  await click(qa('.oui-listrow-pick')[0]);   // the Big pocket in hand
+  await tab('settings');
+  await click(btn('Delete Big'));
+  await yes();
+  await until(() => last('cmd', 'presets.delete'), 'delete sent');
+  await reply(last('cmd', 'presets.delete'), {user: []});
+  await until(() => open('pocket.plan').length, 'the staged pocket planned again');
+  await tab('embed');
+  const m = await place(null);   // lets go of the Big pocket while its replan is out
+  eq(m.args.preset, 'magnet-disc-6x3', 'not the deleted preset');
+`);
+
+test('a reload that fails while the object meshes load picks the interrupted load up again', `
+  await loaded();
+  await click(byTest('object'));
+  await until(() => qa('[role=option]').some(o => text(o).includes('Lid')), 'the Lid option');
+  await click(qa('[role=option]').find(o => text(o).includes('Lid')));
+  await until(() => open('mesh.chunk').length, 'the Lid meshes asked');
+  const loads = cmds('project.load').length;
+  await click(byTest('reload'));
+  await until(() => cmds('project.load').length > loads, 'loads again');
+  await fail(last('cmd', 'project.load'), {code: 'internal', detail: 'export failed'});
+  for (let k = 0; k < 20 && byTest('fallback-place').disabled; k++) {
+    for (const c of open('mesh.chunk')) {
+      answered.add(c.id);
+      const src = new Uint8Array((c.args.kind === 'pos' ? POS : IDX).buffer);
+      await reply(c, {i: c.args.i, chunks: Math.ceil(src.length / CHUNK), bytes: src.length, data: b64(src.subarray(c.args.i * CHUNK, (c.args.i + 1) * CHUNK))});
+    }
+    await sleep(100);
+  }
+  assert(!byTest('fallback-place').disabled, 'the Lid meshes came: placing is on');
+`);
+
 test('a second apply to the same path shows its result; a closed waiting notice shows for the next send', `
   await loaded();
   const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
