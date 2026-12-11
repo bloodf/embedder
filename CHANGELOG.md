@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.3] - 2026-12-11
+
+### Please test
+- Change a setting and press Apply straight away. Check Apply waits for the save and the pockets use the new setting.
+- Delete a preset while pockets made with it are in the list. Check those pockets go and the form leaves the deleted preset.
+- Set a raft on one object only, or a variable layer height, with an embedded pocket kept from an earlier Apply. Check Apply refuses and names the object and the reason.
+- In Russian, check sizes show mm, KB and MB in Russian letters.
+
+### Changed
+- Shared Orca UI foundation 5.26.1 (vendored mesh.py only takes its data folder from inside OrcaSlicer's data directory).
+
 ### Fixed
 - Apply waits for a settings change from the first keystroke until it is saved and the staged pockets are planned with it, and for a preset delete on its way. A settings save never goes out while Apply runs.
 - Two settings changes planned side by side: the staged pockets keep the newer settings.
