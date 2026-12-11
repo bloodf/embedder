@@ -28,6 +28,7 @@ POINT_TOLERANCE = 1.0        # mm a clicked point may sit off its triangle's pla
 LIVE_KEYS = ("layer_height", "initial_layer_print_height", "machine_pause_gcode", "print_sequence", "raft_layers",
              "printable_area")
 GLOBAL_BLOCKS = ("by_object", "no_pause_gcode", "raft")
+IGNORED_PAUSE = ("by_object", "no_pause_gcode")   # blocks under which a pause is not moved, only never run
 # Applied copies: <project>-embedder-<YYYYmmdd-HHMMSS>-<id6>[-n].3mf; a copy of a copy keeps the first project name.
 COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3mf$")
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
@@ -240,8 +241,10 @@ class Session:
 
     def _object_block(self, job, entry):
         blocks = self._global_blocks(job)
-        if blocks:
-            return blocks[0]
+        return blocks[0] if blocks else self._own_block(job, entry)
+
+    def _own_block(self, job, entry):
+        """What keeps embedded pockets off this object in particular (the project-wide reasons aside)."""
         if any(i.plate != job.plate for i in job.pkg.items if i.object_id == entry.obj.id):
             return "instances_other_plate"
         if job.pkg.variable_layers(entry.obj.id):
@@ -621,24 +624,41 @@ class Session:
         return [l.top_z for l in job.pkg.layers if l.plate == job.plate and not l.embedder]
 
     def _kept_pauses(self, job, removed):
-        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity."""
+        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity.
+        Their object has to pass what a new embedded pocket there would (raft, layer height, instances...): otherwise the
+        pause written for them would land in the wrong place, or not at all, so Apply refuses until they are removed."""
         out = []
         for e in job.entries:
             if e.instance:
                 continue
-            grid = self._grid(job, e)
+            kept = []
             for part, (pos, _) in zip(e.obj.parts, e.meshes):
                 m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype != "negative_part" or not m or m.group(3) != "embedded" or (e.obj.id, part.id) in removed or grid is None \
-                        or not pos:
-                    continue
-                if job.pkg.variable_layers(e.obj.id):   # the uniform grid is not its layers: its pause would land late
-                    raise SessionError("kept_variable_layers", e.obj.name)
+                if part.subtype == "negative_part" and m and m.group(3) == "embedded" and (e.obj.id, part.id) not in removed \
+                        and pos:
+                    kept.append((m, pos))
+            if not kept:
+                continue
+            grid = self._grid(job, e)
+            # By object or no pause G-code: the pause is written as before and simply never runs, so it is no reason
+            # to stop an Apply that only adds open pockets or removes others. The rest would move or lose it.
+            block = self._kept_block(job, e, grid)
+            if block:
+                raise SessionError("kept_blocked", "%s: %s" % (e.obj.name, block))
+            for m, pos in kept:
                 pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
                 out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
                                           pause_z=pause_z, polarity=m.group(2)), job.copies(e.obj.id)))
         return out
+
+    def _kept_block(self, job, e, grid):
+        """Why a pause for a kept embedded pocket of this object would land in the wrong place or be lost, or None.
+        By object and no pause G-code are left out: the pause is written as before and simply never runs, so they are
+        no reason to stop an Apply that only adds open pockets or removes others."""
+        hits = [b for b in self._global_blocks(job) if b not in IGNORED_PAUSE]
+        return (hits[0] if hits else self._own_block(job, e)) \
+            or (None if job.pkg.instances_rigid(e.obj.id) else "instances_differ") or (None if grid else "no_layer_height")
 
     def _write(self, job, adds, remove, pauses):
         """Write <storage>/<stem>-embedder-<YYYYmmdd-HHMMSS>-<id6>.3mf; a name taken in the meantime gets -2, -3...

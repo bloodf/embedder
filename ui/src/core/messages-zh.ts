@@ -236,7 +236,7 @@ export const zhCN: Record<MessageKey, string> = {
   'err.internal': 'Embedder 遇到了意外问题',
   'err.bad_part': '凹槽只能放在模型零件上',
   'err.cut_object': '此对象是用连接件剪切的；Embedder 无法为其添加零件',
-  'err.kept_variable_layers': '项目使用可变层高或按范围设置的层高，Embedder 无法为此对象中已有的嵌入式凹槽设置暂停。请将该凹槽标记为删除，或关闭可变层高或按范围设置的层高',
+  'err.kept_blocked': '此对象中已有的嵌入式凹槽无法再设置暂停，因为该对象已不再支持嵌入式凹槽。请将该凹槽标记为删除，或撤销对项目的更改',
   'err.bad_triangle': '该面没有面积',
   'err.bad_point': '该点不在面上',
   'err.pocket_blocked': '列表中的某个凹槽已无法制作',
