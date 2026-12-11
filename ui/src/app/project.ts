@@ -31,12 +31,12 @@ export const currentObject = () => (s.project && s.object != null ? s.project.ob
 
 export async function loadProject(): Promise<void> {
   if (s.loading) return;
-  pullToken++;   // a mesh pull still running for the old project must not land in the new one
+  const cut = ++pullToken;   // a mesh pull still running for the old project must not land in the new one
   s.loading = { done: 0, total: 0 };
   const r = await tracker.run<Project>({ key: 'load', label: t('act.load'), cmd: 'project.load', timeoutMs: LONG_MS });
   s.loading = null;
   if (!r.ok) {   // the project shown stays: so does the mesh pull the load cut off
-    if (s.mesh.state === 'loading' && s.object != null) void pullMeshes(s.project, s.object);
+    if (pullToken === cut && s.mesh.state === 'loading' && s.object != null) void pullMeshes(s.project, s.object);
     return;
   }
   meshes.clear();

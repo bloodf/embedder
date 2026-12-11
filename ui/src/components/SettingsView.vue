@@ -111,6 +111,7 @@ watch(() => s.settings, (_, prev) => {
   if (!prev) { reset(); return; }
   const was = kept(prev), now = kept(), mine: Record<string, unknown> = all(form);
   for (const k of Object.keys(was)) if (mine[k] === was[k]) Object.assign(form, { [k]: now[k] });
+  if (!dirty.value && status.value === 'error') status.value = '';   // the edit is what is kept now: nothing to retry
 }, { immediate: true });
 onBeforeUnmount(() => { clearTimeout(timer); timer = undefined; hold(false); });
 
