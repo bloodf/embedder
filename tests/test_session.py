@@ -812,6 +812,28 @@ class Apply(Base):
         out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # the pause never runs: not moved
         self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
 
+    def test_a_raft_set_on_the_object_alone_blocks_embedded_pockets(self):
+        """OrcaSlicer keeps a per-object raft (Objects > Support > Raft layers) in model_settings.config: it lifts that
+        object like a global raft does, so new embedded pockets there are blocked and a kept one makes Apply refuse."""
+        def object_raft(path):
+            with zipfile.ZipFile(path) as z:
+                files = {i.filename: z.read(i) for i in z.infolist()}
+            ms = files["Metadata/model_settings.config"].decode("utf-8")
+            files["Metadata/model_settings.config"] = ms.replace(
+                '<metadata key="extruder" value="1"/>', '<metadata key="extruder" value="1"/>\n    <metadata key="raft_layers" value="2"/>', 1)
+            with zipfile.ZipFile(path, "w") as z:
+                for name, data in files.items():
+                    z.writestr(name, data)
+        first = self.apply(self.load()["job"], [self.pocket()])
+        job_id, source = self.s.new_job()
+        shutil.copyfile(first["path"], source)
+        object_raft(source)
+        r = self.s.load(job_id, first["path"], 1, {})
+        self.assertEqual(r["blocks"], [])
+        self.assertEqual(r["objects"][0]["embedded_block"], "raft")
+        self.assertEqual(self.plan(r["job"])["blocked"]["code"], "raft")
+        self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"))
+
     def test_round_pockets_from_an_older_version_stay_as_they_are(self):
         """Up to 0.2.0 a disc got a 64-sided cylinder. Its mesh lives in the project, so it is kept, paused for and
         removable like any other pocket; only new pockets are hexagons."""
