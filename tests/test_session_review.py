@@ -172,6 +172,17 @@ class FridgeSpacing(Review):
                 if size == 20:
                     self.assertEqual(len(pts), count)
 
+    def test_fewer_pockets_than_asked_stay_centred_on_the_base(self):
+        for sx, sy in ((12, 12), (14, 14), (20, 12), (14, 30)):
+            obj = {"name": "a", "parts": [fixtures.part("a", fixtures.box(sx, sy, 10))]}
+            r = self.load_with(objects=[obj])
+            for count in (2, 4):
+                res = self.s.auto_fridge({"job": r["job"], "object": 0, "count": count, "preset": "magnet-disc-6x2"})
+                pts = [it["plan"]["point"] for it in res["items"]]
+                mx, my = (sum(p[k] for p in pts) / len(pts) for k in (0, 1))
+                self.assertAlmostEqual(mx, 100 + sx / 2, delta=0.05, msg=(sx, sy, count, pts))
+                self.assertAlmostEqual(my, 100 + sy / 2, delta=0.05, msg=(sx, sy, count, pts))
+
 
 class PlanCost(Review):
     """EMB-007: other pockets are planned only for their place and size, never scanned against the mesh."""

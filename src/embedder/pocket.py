@@ -567,8 +567,17 @@ def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_coun
             dims = (max_cols, max_rows)
             target_count = max_fit
     else:
-        target_count = int(raw_count)
-        dims = None if target_count == 3 else _grid_dims(target_count, max(target_count, max_cols), max(target_count, max_rows), span_x, span_y)
+        # a fixed count is capped at what fits a pocket width plus a wall apart, then laid out symmetrically: a count
+        # that does not fit never leaves the first points of a bigger grid off-centre
+        gap = fridge_gap(insert, xy_clearance)
+        cols_fit = 1 + max(0, int((span_x - 2 * req_margin) // gap))
+        rows_fit = 1 + max(0, int((span_y - 2 * req_margin) // gap))
+        target_count, dims = min(int(raw_count), cols_fit * rows_fit), None
+        while target_count > 1 and not (target_count == 3 and cols_fit >= 2 and rows_fit >= 2):   # 3: a triangle
+            dims = _grid_dims(target_count, cols_fit, rows_fit, span_x, span_y)
+            if dims:
+                break
+            target_count -= 1
 
     max_dx = max(0.0, 0.5 * span_x - req_margin)
     max_dy = max(0.0, 0.5 * span_y - req_margin)
