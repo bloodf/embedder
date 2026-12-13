@@ -22,7 +22,7 @@ export type MagnetGrade = 'N35' | 'N42' | 'N52' | 'ferrite';
 export type FridgeSurface = 'steel' | 'stainless' | 'board';
 
 export interface Settings {
-  ui_language: 'auto' | 'en' | 'pt-BR';
+  ui_language: 'auto' | 'en' | 'pt-BR' | 'es' | 'de' | 'zh-CN' | 'pl' | 'ru';
   xy_clearance: number;
   z_clearance: number;
   cover_magnet: number;
@@ -69,9 +69,13 @@ export interface Project {
   settings: { layer_height: number | null; first_layer_height: number | null; pause_gcode: boolean; print_sequence: string; raft_layers: number };
   blocks: string[];
   objects: ObjectInfo[];
-  existing: { id: string; object_id: string; name: string; label: string; mode: Mode }[];
+  existing: Existing[];
   pauses: { top_z: number; type: string; extra: string; embedder: boolean }[];
 }
+
+/** An Embedder pocket an earlier Apply left in the project. `block`: why an embedded one can no longer get its pause
+ *  (a block.<code>); Apply refuses until it is marked for removal. */
+export interface Existing { id: string; object_id: string; name: string; label: string; mode: Mode; block: string | null }
 
 export interface Custom { kind: Kind; shape: Shape; d: number; l: number; w: number; t: number }
 

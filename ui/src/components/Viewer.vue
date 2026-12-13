@@ -84,6 +84,9 @@ onMounted(() => {
     s.webgl = false;   // the probe passed but this context did not: fall back to the numeric form
     return;
   }
+  // A GPU reset, a driver update or a sleep can take the context away for good: the numeric form takes over, with its
+  // note, rather than a blank view that no longer picks (the event does not bubble: heard on the way down).
+  host.value.addEventListener('webglcontextlost', () => { s.webgl = false; }, { capture: true, once: true });
   showParts();
   showPockets();
 });

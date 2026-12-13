@@ -4,7 +4,7 @@ import * as bridge from '../core/bridge';
 import { t, tMaybe, insertLabel } from '../core/i18n';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
-import { customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict } from './logic';
+import { blockedKept, customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict, withoutAutoFridge } from './logic';
 import { s, tracker, notifyFailed, leavePreset } from './store';
 import type { ApplyResult, Plan, PlanArgs, Project, Staged } from './types';
 
@@ -331,7 +331,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const round = replanToken;   // settings saved or a preset deleted meanwhile: these pockets were worked out before
-  const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number }>({
+  const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number; short: boolean }>({
     key: 'auto-fridge',
     label: t('act.autoFridge'),
     cmd: 'pocket.auto_fridge',
@@ -348,12 +348,12 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
     },
   });
   if (!r.ok || s.project !== project || s.result || tracker.isBusy('apply')) return;   // another project loaded, or applied, meanwhile: its state stays
-  let staged = allObjects
-    ? s.staged.filter(x => x.plan.face !== 'bottom')
-    : s.staged.filter(x => x.args.object !== obj || x.plan.face !== 'bottom');
+  // A new press replaces the earlier auto pockets of the objects it placed on; pockets placed by hand stay.
+  let staged = withoutAutoFridge(s.staged, r.result.items.map(i => i.args.object));
   for (const item of r.result.items) staged = stage(staged, item.args, item.plan);
   letGo();
   Object.assign(s, { staged, result: null });
+  if (r.result.short) tracker.notify('info', t('list.fridgeFewer'), 'auto-fridge');
   if (replanToken !== round) void replanStaged();   // plan them with what changed (a pocket of a deleted preset goes)
 }
 
@@ -396,7 +396,7 @@ export function settled(): boolean {
 
 export async function apply(): Promise<void> {
   const project = s.project;
-  if (!project || (!s.staged.length && !s.remove.length) || !settled()) return;
+  if (!project || (!s.staged.length && !s.remove.length) || !settled() || blockedKept(project.existing, s.remove).length) return;
   const r = await tracker.run<ApplyResult>({ key: 'apply', label: t('act.apply'), cmd: 'project.apply', timeoutMs: LONG_MS,
     args: { job: project.job, pockets: s.staged.map(x => x.args), remove: s.remove } });
   if (!r.ok || s.project !== project) return;   // another project was loaded meanwhile: its state stays

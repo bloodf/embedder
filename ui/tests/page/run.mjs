@@ -46,7 +46,7 @@ const object = (n, extra) => ({object: n, id: String(n + 1), name: n ? 'Lid' : '
 const PROJECT = {job: 'j1', name: 'cube', plate: 1, plates: 2, config_source: 'project', chunk_bytes: CHUNK,
   settings: {layer_height: 0.2, first_layer_height: 0.2, pause_gcode: true, print_sequence: 'by layer', raft_layers: 0},
   blocks: [], objects: [object(0), object(1)],
-  existing: [{id: '9', object_id: '1', name: 'Embedder 6x3 magnet (embedded)', label: '6x3 magnet', mode: 'embedded'}], pauses: []};
+  existing: [{id: '9', object_id: '1', name: 'Embedder 6x3 magnet (embedded)', label: '6x3 magnet', mode: 'embedded', block: null}], pauses: []};
 const PLAN = {mode: 'embedded', face: 'top', shape: 'hexagon', size: [6.4, 6.4, 3.2], outer: [7.390083, 6.4], transform: [1,0,0,100, 0,1,0,100, 0,0,1,15.6, 0,0,0,1],
   floor: 15.6, top: 18.8, pause_z: 19, cover: 1.2, label: '6x3 magnet', kind: 'magnet',
   preview: {positions: [100,100,15.6, 103,100,15.6, 100,103,18.8], indices: [0, 1, 2]}, warnings: [], blocked: null};
@@ -1172,6 +1172,55 @@ test('Auto fridge magnet stages symmetric bottom pockets in one click', `
   eq(rows('staged')[0][1], 'Cube · bottom · embedded · pause at Z 3.80 mm', 'bottom row');
 `);
 
+test('auto fridge keeps pockets placed by hand on the bottom and replaces only its own (EMB-005)', `
+  await loaded();
+  await place({...PLAN, face: 'bottom'});
+  await click(byTest('add'));
+  const auto = (x) => ({args: {object: 0, part: 0, tri: 0, point: [x, 110, 0], preset: 'magnet-disc-6x3', mode: 'embedded', fridge: true},
+    plan: {...PLAN, face: 'bottom', pause_z: 3.8, point: [x, 110, 0]}});
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 2, short: false, items: [auto(104), auto(116)]});
+  await settle();
+  eq(rows('staged').length, 3, 'the pocket placed by hand stays next to the two auto ones');
+  await click(byTest('auto-fridge-1'));
+  await until(() => cmds('pocket.auto_fridge').length === 2, 'second press sent');
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: false, items: [auto(110)]});
+  await settle();
+  eq(rows('staged').length, 2, 'a second press replaces the first auto set, not the hand-placed pocket');
+`);
+
+test('auto fridge says when fewer magnets fit than were asked for (EMB-004)', `
+  await loaded();
+  await click(byTest('auto-fridge-4'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: true, items: [{args: {object: 0, part: 0, tri: 0, point: [100, 100, 0], preset: 'magnet-disc-6x3', mode: 'embedded', fridge: true},
+    plan: {...PLAN, face: 'bottom', point: [100, 100, 0]}}]});
+  await until(() => qa('.oui-toast').map(toastText).join(' | ').includes('Fewer magnets fit'), 'the notice says fewer were placed');
+`);
+
+test('a kept embedded pocket that can no longer pause says why on its row and holds Apply until it is marked (EMB-001)', `
+  await loaded({...PROJECT, existing: [{...PROJECT.existing[0], block: 'raft'}]});
+  assert(text(byTest('existing-block')).includes('the model prints on a raft'), 'the row says why: ' + text(byTest('existing-block')));
+  await place({...PLAN, mode: 'open', pause_z: null});
+  await click(byTest('add'));
+  assert(byTest('apply').disabled, 'Apply waits for the blocked pocket');
+  assert(text(byTest('summary')).includes('Mark it for removal'), 'and the footer says so: ' + text(byTest('summary')));
+  await click(q('#rm-9'));
+  assert(!byTest('existing-block') && !byTest('apply').disabled, 'marked for removal: Apply works');
+`);
+
+test('a kept pause that OrcaSlicer will not run is said on the result (EMB-003)', `
+  await loaded();
+  await place({...PLAN, mode: 'open', pause_z: null});
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  await reply(last('cmd', 'project.apply'), {path: '/storage/c.3mf', name: 'c.3mf', pockets: 1, removed: 0,
+    pauses: [{top_z: 19.2, extra: 'Embedder: insert 1 x 6x3 magnet', items: [{label: '6x3 magnet', polarity: null, n: 1}]}], warnings: ['pause_will_not_run'], pruned: 0});
+  assert(text(byTest('result')).includes('OrcaSlicer will not stop there'), 'the warning is on the card: ' + text(byTest('result')));
+`);
+
 test('removing one auto fridge pocket plans the rest of that object again', `
   await loaded();
   await click(byTest('auto-fridge-2'));
@@ -1351,7 +1400,7 @@ test('Apply refused for a kept embedded pocket says which object and why', `
   await click(byTest('apply'));
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   await fail(last('cmd', 'project.apply'), {code: 'kept_blocked', detail: 'Lid: raft'});
-  assert(alerts().includes('An embedded pocket already in this object can no longer get its pause, because embedded pockets no longer work there. Mark that pocket for removal, or change the project back (Lid: the project prints a raft)'), 'alert: ' + alerts());
+  assert(alerts().includes('An embedded pocket already in this object can no longer get its pause, because embedded pockets no longer work there. Mark that pocket for removal, or change the project back (Lid: the model prints on a raft)'), 'alert: ' + alerts());
 `);
 
 test('a cut object is named in the error', `
@@ -2005,6 +2054,12 @@ test('Add pocket waits for the plan of where the pocket is; the plan is announce
   await click(byTest('apply'));
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.point), [final.args.point], 'the pocket added is the one dropped');
+`, { gl: true });
+
+test('a lost WebGL context hands over to the numeric form instead of a blank view (EMB-019)', `
+  await loaded3d();
+  canvas().dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+  await until(() => byTest('fallback-place') && !byTest('viewer'), 'the numeric form took over');
 `, { gl: true });
 
 test('with Centre on the face the pocket is shown, and the arrows step it, from the middle of the face', `

@@ -7,7 +7,7 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { customComplete, HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { blockedKept, customComplete, HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
@@ -17,7 +17,8 @@ const inserts = computed(() => insertsNeeded(s.staged));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
 const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled());
+const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
+const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
 const noFridge = computed(() => tracker.isBusy('auto-fridge') || (!!s.insert.custom && !customComplete(s.insert.custom)));
 const empty = computed(() => splitLead(t('list.empty')));
@@ -45,6 +46,7 @@ const held = (p: Staged) => (p.plan.warnings ?? []).filter(w => HOLD_WARNINGS.in
 const heldTitle = (p: Staged) => held(p).map(w => tMaybe(`warn.${w}`, w)).join(' ');
 /** "2 pockets to add and 1 pocket to remove. Apply writes a new copy."; nothing while there is nothing to apply. */
 const summary = computed(() => {
+  if (keptBlocked.value) return t('list.keptHold');
   const parts = [s.staged.length ? tn('list.toAdd', s.staged.length) : '', s.remove.length ? tn('list.toRemove', s.remove.length) : ''].filter(Boolean);
   return parts.length ? t('list.summary', { what: listOf(parts) }) : '';
 });
