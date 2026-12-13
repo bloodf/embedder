@@ -22,6 +22,7 @@ storage folder. (`orca_organizer` uses the same route.)
 | `geometry.py` | 4x4 matrices, 3MF and config transform strings, hexagon and vented box meshes, face tilt | no |
 | `presets.py` | Built-in insert table, validation of user presets | no |
 | `settings.py` | Validated settings store (JSON file) | no |
+| `mesh.py` | Vendored from the shared Orca UI foundation: announces Embedder in an in-memory registry other plugins of the set read (presence only; requests are just logged) | no |
 | `ui/app.html` | The Embedder tab: one compiled Vue page, built from `ui/`. The wheel ships it as a plain file, `embedder/app.html`, read with `pkgutil.get_data` | - |
 
 Only `plugin.py` imports `orca`, so everything else is tested without OrcaSlicer. All modules are
@@ -80,7 +81,7 @@ Page to plugin:
 | type | fields | effect |
 |---|---|---|
 | `cmd` | `id`, `cmd`, `args` | run a command below; the answer is a `reply` with the same `id` |
-| `ui_language` | `value` | store the page's language choice (`auto`, `en`, `pt-BR`) |
+| `ui_language` | `value` | store the page's language choice (`auto`, `en`, `pt-BR`, `es`, `de`, `zh-CN`, `pl`, `ru`) |
 
 Plugin to page:
 
@@ -102,8 +103,8 @@ Plugin to page:
 | `project.load` | | the job description below (asynchronous) |
 | `mesh.chunk` | `job`, `object`, `part`, `kind` (`pos` or `idx`), `i` | `{i, chunks, bytes, data}` (base64) |
 | `pocket.plan` | see below | the planned pocket or a block |
-| `pocket.auto_fridge` | `job`, `object` (an index, or `"all"`: each object once), `count` (`auto` or `1`..`8`), `spread`, optional `magnet_grade` / `fridge_surface` overrides, plus the insert and pocket options | `{items: [{args, plan}, ...], count}` (asynchronous) |
-| `project.apply` | `job`, `pockets`, `remove` | `{path, name, pockets, removed, pauses, warnings, pruned}` (asynchronous); each pause is `{top_z, extra, items}`, `extra` the G-code comment and `items` the same as data (`[{label, polarity, n}]`) for the page to word in its language |
+| `pocket.auto_fridge` | `job`, `object` (an index, or `"all"`: each object once), `count` (`auto` or `1`..`8`), `spread`, optional `magnet_grade` / `fridge_surface` overrides, plus the insert and pocket options | `{items: [{args, plan}, ...], count, short}` (asynchronous); `short`: a fixed count did not fit, so fewer pockets were placed (never two closer than a pocket width plus a 1.2 mm wall) |
+| `project.apply` | `job`, `pockets`, `remove` (at least one of them non-empty; a repeated id counts once) | `{path, name, pockets, removed, pauses, warnings, pruned}` (asynchronous); each pause is `{top_z, extra, items}`, `extra` the G-code comment and `items` the same as data (`[{label, polarity, n}]`) for the page to word in its language |
 | `project.open` | `path` | `{open: "asked" or "none"}` |
 | `copies.status` | | `{count, bytes, kept}`: the old applied copies that may be deleted, and how many are kept |
 | `copies.clear` | | `{removed, freed, failed}` plus the status afterwards |
@@ -114,7 +115,7 @@ Plugin to page:
 
 | key | default | range |
 |---|---|---|
-| `ui_language` | `auto` | `auto`, `en`, `pt-BR` |
+| `ui_language` | `auto` | `auto`, `en`, `pt-BR`, `es`, `de`, `zh-CN`, `pl`, `ru` |
 | `xy_clearance` | 0.2 mm | 0 to 1; added on each side of the insert's width or diameter |
 | `z_clearance` | 0.2 mm | 0 to 1; added to the insert's thickness |
 | `cover_magnet` | 1.0 mm | 0 to 10; material sealed over an embedded magnet |
@@ -131,7 +132,8 @@ preset values (`layer_height`, `initial_layer_print_height`, `machine_pause_gcod
 `raft_layers`, `printable_area`) for projects that carry no settings of their own. The reply describes the
 job: the job id, project name, plate, `settings`, global `blocks`, the `objects` on the plate (each with its
 parts, vertex and triangle counts, chunk counts and an `embedded_block` code), the `existing` Embedder
-parts and the `pauses` on the plate.
+parts (an embedded one with a `block` code when its pause can no longer be written: Apply refuses with `kept_blocked`
+until it is marked for removal) and the `pauses` on the plate.
 
 Meshes are sent in plate coordinates. The page pulls them in chunks of 256 KiB of raw bytes
 (`CHUNK_BYTES`), base64-encoded, positions as float32 and indices as uint32, so one message stays small.
@@ -271,7 +273,8 @@ slot is one cover thickness behind the wall.
 same `pause_z` share one pause. The text is `Embedder: insert N x <label>, ...`.
 
 **Blocks** (embedded only; open pockets are never blocked by these): `tilted_face`, `by_object`
-(print sequence "by object", also read per plate), `no_pause_gcode`, `raft`, `variable_layer_height`
+(print sequence "by object", also read per plate), `no_pause_gcode`, `raft` (the object's own `raft_layers`
+when set, 0 included, else the project's; the plate banner names it only when every object is rafted), `variable_layer_height`
 (a layer height profile, or a layer range on the object), `instances_other_plate` (an instance of the
 object sits on another plate: the part would cut it, but the pause is written for this plate only).
 Also `below_bed`, `no_floor` (no printed layer under the cavity), `pause_too_low` (pause before the
@@ -285,7 +288,8 @@ slot they must be inside the solid just above its floor and just under its top. 
 circle, the hexagon's six corners and the middle of its six flats, or the middle of the box's four edges and the furthest reach of each
 corner vent), `nfc_near_magnet` (NFC pocket within 10 mm of a magnet pocket, measured from a circle's rim or the
 furthest corner of any other pocket, vents included), `existing_gcode_at_layer` (someone else's custom G-code already on
-the pause layer; no Embedder pause is added there).
+the pause layer; no Embedder pause is added there), and from apply only `pause_will_not_run` (a kept embedded pocket's
+pause is written but never runs: print sequence by object, or no pause G-code).
 
 **Hold advisories** (pockets from `pocket.auto_fridge` carry `fridge: true`, and optionally `magnet_grade` and `fridge_surface`; `pocket.plan` and `project.apply` re-check them): `weak_magnet_hold`, `excessive_magnet_hold` and `hold_uncertain` (open or empty mesh, or no infill or filament density in the project). All grade and surface factors are uncalibrated estimates; none is a safety guarantee.
 

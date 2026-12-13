@@ -1,7 +1,7 @@
 // Pure Embed-panel rules: plan arguments, the Embedded block reason, pause summary, preset groups, staging.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES, rememberedShape, insertsNeeded, pauseSummary, planArgs, previewsFor, sizeOf, splitLead, stage, toggle, unstage, ownWarnings, sharedWarnings } from '../../src/app/logic.ts';
+import { blockedKept, defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES, rememberedShape, insertsNeeded, pauseSummary, planArgs, previewsFor, sizeOf, splitLead, stage, toggle, unstage, ownWarnings, sharedWarnings, withoutAutoFridge } from '../../src/app/logic.ts';
 import type { ObjectInfo, Plan, Preset, Staged } from '../../src/app/types.ts';
 
 const hit = { part: 1, tri: 7, point: [1, 2, 3] as [number, number, number] };
@@ -140,4 +140,22 @@ test('the inserts to have ready count every pocket, open ones too, once per copy
   assert.deepEqual(insertsNeeded(list), [
     { label: '6x3 magnet', kind: 'magnet', n: 2 }, { label: '8x2 magnet', kind: 'magnet', n: 3 }, { label: '25 mm NFC sticker', kind: 'nfc', n: 1 }]);
   assert.deepEqual(insertsNeeded([]), []);
+});
+
+test('a kept embedded pocket that can no longer pause holds Apply until it is marked for removal (EMB-001)', () => {
+  const row = (id: string, block: string | null) => ({ id, object_id: '2', name: 'n', label: '6x3 magnet', mode: 'embedded' as const, block });
+  const existing = [row('2:3', 'raft'), row('2:4', null)];
+  assert.deepEqual(blockedKept(existing, []).map(x => x.id), ['2:3']);
+  assert.deepEqual(blockedKept(existing, ['2:3']), []);
+  assert.deepEqual(blockedKept(undefined, []), []);
+});
+
+test('auto fridge replaces only its own earlier pockets, on the objects it placed on (EMB-005)', () => {
+  const row = (key: number, object: number, fridge: boolean) =>
+    ({ key, args: { object, part: 0, tri: 0, point: [0, 0, 0], mode: 'open', ...(fridge ? { fridge: true } : {}) }, plan: { mode: 'open', face: 'bottom', preview: null, blocked: null } }) as Staged;
+  const staged = [row(1, 0, false), row(2, 0, true), row(3, 1, true), row(4, 1, false), row(5, 2, true)];
+  const objects = [{ id: '1' }, { id: '2' }, { id: '1' }];   // entry 2 is a copy of entry 0's object
+  assert.deepEqual(withoutAutoFridge(staged, [0], objects).map(x => x.key), [1, 3, 4]);
+  assert.deepEqual(withoutAutoFridge(staged, [0, 1], objects).map(x => x.key), [1, 4]);
+  assert.deepEqual(withoutAutoFridge(staged, [], objects).map(x => x.key), [1, 2, 3, 4, 5]);
 });

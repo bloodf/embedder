@@ -503,8 +503,32 @@ def _grid_dims(count, max_cols, max_rows, span_x, span_y):
     return best
 
 
+FRIDGE_WALL = 1.2   # mm of plastic between two auto fridge pockets
+
+
+def fridge_gap(insert, xy_clearance):
+    """The least distance between two auto fridge pocket centres: a pocket's width plus a wall."""
+    return max(insert.l, insert.w) + 2 * xy_clearance + FRIDGE_WALL
+
+
+def spaced(points, gap, key=lambda p: p):
+    """The points (in order) that keep `gap` from every one kept before: a fixed count on a small base gives fewer
+    pockets, never two in one spot or overlapping."""
+    kept = []
+    for p in points:
+        x, y = key(p)[:2]
+        if all(math.hypot(x - kx, y - ky) >= gap for kx, ky in (key(k)[:2] for k in kept)):
+            kept.append(p)
+    return kept
+
+
 def fridge_targets(down_tris, insert, xy_clearance, raw_count="auto", spread=0.28, needed_count=1):
-    """Symmetric 2D target centres `[(tx, ty), ...]` across the bottom footprint `down_tris`."""
+    """Symmetric 2D target centres `[(tx, ty), ...]` across the bottom footprint `down_tris`, at least fridge_gap
+    apart."""
+    return spaced(_fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count), fridge_gap(insert, xy_clearance))
+
+
+def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count):
     xs = [c[0] for _, _, cs, _ in down_tris for c in cs]
     ys = [c[1] for _, _, cs, _ in down_tris for c in cs]
     min_x, max_x = min(xs), max(xs)
@@ -543,8 +567,17 @@ def fridge_targets(down_tris, insert, xy_clearance, raw_count="auto", spread=0.2
             dims = (max_cols, max_rows)
             target_count = max_fit
     else:
-        target_count = int(raw_count)
-        dims = None if target_count == 3 else _grid_dims(target_count, max(target_count, max_cols), max(target_count, max_rows), span_x, span_y)
+        # a fixed count is capped at what fits a pocket width plus a wall apart, then laid out symmetrically: a count
+        # that does not fit never leaves the first points of a bigger grid off-centre
+        gap = fridge_gap(insert, xy_clearance)
+        cols_fit = 1 + max(0, int((span_x - 2 * req_margin) // gap))
+        rows_fit = 1 + max(0, int((span_y - 2 * req_margin) // gap))
+        target_count, dims = min(int(raw_count), cols_fit * rows_fit), None
+        while target_count > 1 and not (target_count == 3 and cols_fit >= 2 and rows_fit >= 2):   # 3: a triangle
+            dims = _grid_dims(target_count, cols_fit, rows_fit, span_x, span_y)
+            if dims:
+                break
+            target_count -= 1
 
     max_dx = max(0.0, 0.5 * span_x - req_margin)
     max_dy = max(0.0, 0.5 * span_y - req_margin)

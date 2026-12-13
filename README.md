@@ -157,7 +157,7 @@ OrcaSlicer 2.5 plugins cannot read or change the geometry of the open project, a
 <details>
 <summary>Embedded is off for my plate. Why?</summary>
 
-Embedder shows the reason. Embedded pockets are blocked when the print sequence is "By object" (OrcaSlicer ignores layer pauses then), the printer profile has no pause G-code, the project prints a raft, the object has a variable or per-range layer height, copies of the object sit on another plate, or the face is tilted. They are also refused when the pocket would reach below the bed, would have no printed layer under it, or the pause would come before the second layer. Open pockets still work.
+Embedder shows the reason. Embedded pockets are blocked when the print sequence is "By object" (OrcaSlicer ignores layer pauses then), the printer profile has no pause G-code, the object prints on a raft (an object's own Raft layers of 0 lifts a project raft), the object has a variable or per-range layer height, copies of the object sit on another plate, or the face is tilted. They are also refused when the pocket would reach below the bed, would have no printed layer under it, or the pause would come before the second layer. Open pockets still work.
 </details>
 
 <details>

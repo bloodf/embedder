@@ -56,6 +56,13 @@ class UserPresets(unittest.TestCase):
         self.assertTrue(b.id.startswith("user-"))
         self.assertEqual((b.l, b.w, b.t), (40.0, 30.0, 0.5))
 
+    def test_characters_xml_cannot_hold_are_dropped_from_names(self):
+        """EMB-009: U+0001 passed str.split() and quoteattr() and made the applied copy unreadable."""
+        raw = {"name": "a\x01b\x7f\x9fc\ufffe\td\u2028e", "kind": "magnet", "shape": "disc", "d": 5, "t": 1}
+        self.assertEqual(presets.parse_user(raw).label, "abc d e")
+        with self.assertRaises(presets.PresetError):
+            presets.parse_user(dict(raw, name="\x01\x02"))
+
     def test_invalid(self):
         bad = [None, [], {"name": "", "kind": "magnet", "shape": "disc", "d": 5, "t": 1},
                {"name": "x" * 41, "kind": "magnet", "shape": "disc", "d": 5, "t": 1},

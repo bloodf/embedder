@@ -17,6 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "src", "embedder"), os.path.join(ROOT, "tests")]
 import fixtures  # noqa: E402
 import session  # noqa: E402
+
+OPEN = fixtures.OPEN_POCKET
 import settings  # noqa: E402
 
 PRESET = {"name": "Mine", "kind": "magnet", "shape": "disc", "d": 7, "t": 2}
@@ -234,7 +236,7 @@ class SharedJobs(Tmp):
         plan = a.plan({"job": ra["job"], "object": 0, "part": 0, "tri": 2, "point": [110, 110, 20],
                        "preset": "magnet-disc-6x3", "mode": "embedded"})
         self.assertIsNone(plan["blocked"])
-        self.assertTrue(a.apply({"job": ra["job"], "pockets": [], "remove": []})["path"].endswith(".3mf"))
+        self.assertTrue(a.apply({"job": ra["job"], "pockets": [OPEN], "remove": []})["path"].endswith(".3mf"))
 
     def test_job_folders_left_long_ago_are_still_cleaned(self):
         old = os.path.join(self.dir, "jobs", "abandoned")
@@ -275,7 +277,7 @@ class SharedCopies(Tmp):
         job_id, source = s.new_job()
         fixtures.cube(source)
         r = s.load(job_id, "/p/Part.3mf", 1, {})
-        return s.apply({"job": r["job"], "pockets": [], "remove": []})["path"]
+        return s.apply({"job": r["job"], "pockets": [OPEN], "remove": []})["path"]
 
     def test_each_copy_records_its_process(self):
         out = self.apply(self.a)

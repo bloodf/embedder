@@ -13,6 +13,8 @@ HEAD = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:la
 SETTINGS = {"layer_height": "0.2", "initial_layer_print_height": "0.2", "machine_pause_gcode": "M601",
             "print_sequence": "by layer", "raft_layers": "0", "printable_area": ["0x0", "256x0", "256x256", "0x256"]}
 IDENT = "1 0 0 0 1 0 0 0 1 0 0 0"
+# one open 6x3 magnet on the top of cube(): an Apply with something to write
+OPEN_POCKET = {"object": 0, "part": 0, "tri": 2, "point": [110, 110, 20], "preset": "magnet-disc-6x3", "mode": "open"}
 VERSION = ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n'
 
 

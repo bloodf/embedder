@@ -1,5 +1,5 @@
 // Pure rules of the Embed panel (no Vue, no bridge), unit-tested in tests/unit/logic.test.ts.
-import type { Custom, Kind, Mode, ObjectInfo, Plan, PlanArgs, PocketShape, Polarity, Preset, Shape, Staged } from './types.ts';
+import type { Custom, Existing, Kind, Mode, ObjectInfo, Plan, PlanArgs, PocketShape, Polarity, Preset, Shape, Staged } from './types.ts';
 import type { Hit } from '../core/pick.ts';
 
 export interface InsertChoice { preset: string | null; custom: Custom | null }
@@ -189,4 +189,16 @@ export function unstage(list: readonly Staged[], key: number): Staged[] {
 export function toggle(list: readonly string[], id: string, on: boolean): string[] {
   const rest = list.filter(x => x !== id);
   return on ? [...rest, id] : rest;
+}
+
+/** Kept embedded pockets whose pause can no longer be written and that are not marked for removal: Apply waits for them. */
+export function blockedKept(existing: readonly Existing[] | undefined, remove: readonly string[]): Existing[] {
+  return (existing ?? []).filter(x => x.block && !remove.includes(x.id));
+}
+
+/** The staged list without the earlier auto fridge pockets on the objects of `placed` (entry indexes); pockets placed
+ *  by hand stay. Matched by object id: a copy of an object is an entry of its own, and its pockets cut every copy. */
+export function withoutAutoFridge(list: readonly Staged[], placed: readonly number[], objects: readonly { id: string }[]): Staged[] {
+  const ids = new Set(placed.map(i => objects[i]?.id));
+  return list.filter(x => !(x.args.fridge && ids.has(objects[x.args.object]?.id)));
 }

@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Please test
+- Set Raft layers to 0 on one object of a project that prints a raft. Check embedded pockets work on that object and the pause lands on the layer above the cavity.
+- Load an applied copy whose embedded pocket can no longer pause (for example after turning a raft on). Check its row says why and Apply waits until you mark it for removal.
+- Press 4 under Fridge magnets on a small base. Check the pockets never overlap and the page says when fewer fit.
+- Place a pocket by hand on the bottom, then press a Fridge magnets button. Check your pocket stays.
+
+### Fixed
+- An object's own Raft layers of 0 now lifts a project raft for that object, as in OrcaSlicer: embedded pockets work there and a kept one applies. The plate banner names the raft only when every object on the plate prints on one.
+- A kept embedded pocket that can no longer get its pause now says why on its row as soon as the project loads, and Apply waits until it is marked for removal, instead of failing only at Apply.
+- Apply now warns when a kept embedded pocket's pause will never run (print sequence By object, or no pause G-code), instead of listing it like a working pause.
+- Fridge magnets with a fixed count no longer stack pockets on one spot or overlap them on a small base: fewer are placed, at least a pocket width and a wall apart, and the page says so.
+- Fridge magnets now replace only the pockets an earlier press placed, on the objects it placed on; pockets placed by hand on the bottom stay.
+- Planning a pocket no longer scans the mesh of every other staged pocket, so moving a pocket and changing a setting with many pockets staged is much faster.
+- A control character in a preset name no longer writes a copy that neither Embedder nor OrcaSlicer can open; such characters are dropped from the name.
+- Apply with nothing to add or remove is refused, a pocket marked twice for removal counts once, and a copy parked off every plate no longer blocks embedded pockets.
+- The 3D view hands over to the numeric placer, with its note, when the WebGL context is lost, instead of staying blank.
+- Wording: the type error and the empty page now mention nuts, the raft reason fits an object's own raft, and Chinese uses one word for embedded.
+
+### Changed
+- Docs: the module table lists `mesh.py`, the language lists name all eight choices, the release workflow uses Node 26.
+- A test keeps every Python file of the wheel under the 150 kB Orca Cloud review limit.
+
 ## [0.13.3] - 2026-12-11
 
 ### Please test

@@ -267,7 +267,7 @@ class RoundTrip(Base):
         self.call("hello")                    # a callback: the folder is kept
         orca.storage_calls["inside"] = False   # worker threads cannot ask any more
         r = self.load()
-        applied = self.call("project.apply", job=r["job"], pockets=[], remove=[])
+        applied = self.call("project.apply", job=r["job"], pockets=[fixtures.OPEN_POCKET], remove=[])
         self.assertTrue(applied["path"].startswith(self.storage))
 
     def test_live_preset_values_fill_an_empty_project(self):
@@ -333,7 +333,7 @@ class RoundTrip(Base):
         with mock.patch.object(plugin.orca.host, "preset_bundle", side_effect=RuntimeError("no bundle")):
             self.assertEqual(plugin._live_values(), {})
         r_ok = self.load()
-        applied = self.call("project.apply", job=r_ok["job"], pockets=[], remove=[])
+        applied = self.call("project.apply", job=r_ok["job"], pockets=[fixtures.OPEN_POCKET], remove=[])
         with mock.patch.object(plugin, "_open_in_orca", side_effect=OSError("cannot launch")):
             self.assertEqual(self.error("project.open", path=applied["path"]), "open_failed")
         # get_icon() second call hits existing identical file, then directory blocks write -> ""

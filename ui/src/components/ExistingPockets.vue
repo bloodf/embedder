@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import Button from 'primevue/button';
 import { OuiHint, OuiIcon, OuiListRow } from '@orca-plugins/ui-foundation/src/components';
-import { trash } from '@orca-plugins/ui-foundation/src/icons';
+import { trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
 import { markRemove } from '../app/project';
-import { t, insertLabel } from '../core/i18n';
+import { t, tMaybe, insertLabel } from '../core/i18n';
+import type { Existing } from '../app/types';
+
+/** Why a kept embedded pocket stops Apply, while it is not marked for removal. */
+const blockText = (x: Existing) => (x.block && !s.remove.includes(x.id)
+  ? t('list.keptBlocked', { reason: tMaybe(`block.${x.block}`, x.block).replace(/\.$/, '') }) : '');
 </script>
 
 <!-- The pockets an earlier Apply left in the project, as rows like the staged ones. The bin marks one for removal in
-     the new copy: its row is struck through and says so, with Undo in the bin's place. -->
+     the new copy: its row is struck through and says so, with Undo in the bin's place. An embedded one whose pause can
+     no longer be written says why on its row, and Apply waits until it is marked for removal. -->
 <template>
   <div class="em-existing">
     <div class="em-labelled em-existing-head"><p id="em-existing-l" class="oui-label">{{ t('list.existing') }}</p><OuiHint :label="t('list.existing')">{{ t('list.existingHelp') }}</OuiHint></div>
@@ -17,6 +23,7 @@ import { t, insertLabel } from '../core/i18n';
         <span class="em-row-id">
           <span class="oui-strong em-existing-name">{{ insertLabel(x.label) }}</span>
           <span class="oui-meta" role="status">{{ s.remove.includes(x.id) ? t('list.willRemove') : t(`mode.${x.mode}`) }}</span>
+          <span v-if="blockText(x)" class="oui-meta em-warn em-note" data-test="existing-block"><OuiIcon :icon="warning" :size="13" />{{ blockText(x) }}</span>
         </span>
         <template #actions>
           <!-- One button that changes its face, so the focus stays on it through a press. -->
