@@ -26,6 +26,7 @@ EXPECTED = {"embedder/%s.py" % n for n in ("__init__", "_assets") + build.MODULE
                             "licenses/Manrope.txt")}
 # (?<![.\w]): a JS method call such as RegExp .exec( in the embedded page is not Python exec().
 FORBIDDEN = re.compile(r"(?<![.\w])exec\(|(?<![.\w])eval\(|__import__|importlib")
+MAX_PY_BYTES = 150_000   # Orca Cloud review rejects files over 150 kB
 DYNAMIC_BUILTINS = {"exec", "eval", "compile", "__import__"}
 
 
@@ -38,6 +39,12 @@ class WheelTests(unittest.TestCase):
 
     def read(self, name):
         return self.zip.read(name).decode("utf-8")
+
+    def test_every_python_file_stays_under_the_orca_cloud_review_limit(self):
+        """Orca Cloud review rejects files over 150 kB; _assets.py grows with the icon and the notices."""
+        for info in self.zip.infolist():
+            if info.filename.endswith(".py"):
+                self.assertLess(info.file_size, MAX_PY_BYTES, info.filename)
 
     def test_every_source_module_is_packed(self):
         sources = {p.stem for p in (ROOT / "src" / "embedder").glob("*.py")} - {"plugin"}
