@@ -119,7 +119,8 @@ Embedded pockets are blocked, with the reason shown, when:
 
 - the print sequence is "by object" (OrcaSlicer ignores layer pauses in that mode)
 - the printer profile has no pause G-code
-- the profile uses a raft, or the object has variable layer height or layer ranges
+- the object prints on a raft (its own Raft layers when set, 0 included, else the profile's), or it has variable
+  layer height or layer ranges
 - copies of the object sit on another plate (the pause is written for one plate)
 - the face is tilted (open pockets still work there)
 - the pocket would reach below the bed, would have no printed layer under it, or the pause would fall

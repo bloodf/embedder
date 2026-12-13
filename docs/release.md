@@ -11,7 +11,7 @@ GitHub": `on: release: types: [published]`, `id-token: write`, audience `orcaclo
 ## What the workflow enforces
 
 - The tag is `vX.Y.Z` (numeric) and equals `version` in `pyproject.toml`; `scripts/build.py --release-tag` checks it again.
-- Node 24 and Chrome are provisioned (same setup as `ci.yml`); `ui/` is rebuilt with `npm ci --ignore-scripts &&
+- Node 26 and Chrome are provisioned (same setup as `ci.yml`); `ui/` is rebuilt with `npm ci --ignore-scripts &&
   npm run build` and the run fails if `src/embedder/ui/app.html` or `ui/build.json` differ from the commit.
 - The whole suite runs with `WORKERS=1`.
 - `dist/SHA256SUMS` matches the wheel, and the wheel's metadata and `VERSION` equal the version.

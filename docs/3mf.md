@@ -1,7 +1,8 @@
 # 3MF notes
 
 What Embedder writes into an OrcaSlicer 3MF project, and where each fact comes from. Sources are
-OrcaSlicer v2.5.0: `src/libslic3r/Format/bbs_3mf.cpp`, `src/libslic3r/CustomGCode.hpp` and
+OrcaSlicer v2.5.0 (the pause and raft rules rechecked against v2.5.3, including `src/libslic3r/Slicing.cpp`):
+`src/libslic3r/Format/bbs_3mf.cpp`, `src/libslic3r/CustomGCode.hpp` and
 `src/libslic3r/GCode/ToolOrdering.cpp`, plus a real project file and the spike described at the end.
 The code is `src/embedder/threemf.py` (reading and writing) and `src/embedder/geometry.py` (transforms).
 

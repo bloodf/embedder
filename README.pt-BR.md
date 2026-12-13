@@ -157,7 +157,7 @@ Os plugins do OrcaSlicer 2.5 não conseguem ler nem alterar a geometria do proje
 <details>
 <summary>Embutido está desativado na minha mesa. Por quê?</summary>
 
-O Embedder mostra o motivo. Bolsos embutidos são bloqueados quando a sequência de impressão é "Por objeto" (o OrcaSlicer ignora pausas por camada nesse caso), quando o perfil da impressora não tem G-code de pausa, quando o projeto imprime um raft, quando o objeto tem altura de camada variável ou por faixa, quando há cópias do objeto em outra mesa, ou quando a face está inclinada. Eles também são recusados quando o bolso passaria abaixo da mesa, ficaria sem camada impressa embaixo, ou quando a pausa viria antes da segunda camada. Bolsos abertos continuam funcionando.
+O Embedder mostra o motivo. Bolsos embutidos são bloqueados quando a sequência de impressão é "Por objeto" (o OrcaSlicer ignora pausas por camada nesse caso), quando o perfil da impressora não tem G-code de pausa, quando o objeto é impresso sobre um raft (camadas de raft 0 no próprio objeto anulam o raft do projeto), quando o objeto tem altura de camada variável ou por faixa, quando há cópias do objeto em outra mesa, ou quando a face está inclinada. Eles também são recusados quando o bolso passaria abaixo da mesa, ficaria sem camada impressa embaixo, ou quando a pausa viria antes da segunda camada. Bolsos abertos continuam funcionando.
 </details>
 
 <details>
