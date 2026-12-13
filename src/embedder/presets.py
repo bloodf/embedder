@@ -1,6 +1,7 @@
 """Insert presets: the built-in magnet and NFC table plus validation of the user's own presets. Free of `orca`."""
 
 import math
+import unicodedata
 import uuid
 from dataclasses import dataclass
 
@@ -24,7 +25,7 @@ class PresetError(ValueError):
 class Preset:
     id: str
     label: str
-    kind: str      # magnet | nfc
+    kind: str      # magnet | nfc | nut
     shape: str     # disc | block
     l: float       # diameter for a disc
     w: float       # equals l for a disc
@@ -106,11 +107,18 @@ def default_label(kind, shape, l, w, t):
     return "%s %s" % (dims, suffix)
 
 
+def _xml_safe(text):
+    """Text without the characters XML 1.0 cannot hold (C0/C1 controls, surrogates, U+FFFE/U+FFFF): the name goes
+    into model_settings.config and the pause text. Tabs and newlines become spaces."""
+    return "".join(" " if c in "\t\n\r" else c for c in text
+                   if c in "\t\n\r" or unicodedata.category(c) not in ("Cc", "Cs") and c not in "\ufffe\uffff")
+
+
 def parse_user(raw):
     """A user preset from page or file data; raises PresetError."""
     if not isinstance(raw, dict):
         raise PresetError("bad_preset", "a preset must be an object")
-    name = " ".join(str(raw.get("name") or "").split())
+    name = " ".join(_xml_safe(str(raw.get("name") or "")).split())
     if not name or len(name) > MAX_NAME:
         raise PresetError("bad_name", "the name must have 1 to %d characters" % MAX_NAME)
     pid = raw.get("id")

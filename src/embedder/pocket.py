@@ -503,8 +503,32 @@ def _grid_dims(count, max_cols, max_rows, span_x, span_y):
     return best
 
 
+FRIDGE_WALL = 1.2   # mm of plastic between two auto fridge pockets
+
+
+def fridge_gap(insert, xy_clearance):
+    """The least distance between two auto fridge pocket centres: a pocket's width plus a wall."""
+    return max(insert.l, insert.w) + 2 * xy_clearance + FRIDGE_WALL
+
+
+def spaced(points, gap, key=lambda p: p):
+    """The points (in order) that keep `gap` from every one kept before: a fixed count on a small base gives fewer
+    pockets, never two in one spot or overlapping."""
+    kept = []
+    for p in points:
+        x, y = key(p)[:2]
+        if all(math.hypot(x - kx, y - ky) >= gap for kx, ky in (key(k)[:2] for k in kept)):
+            kept.append(p)
+    return kept
+
+
 def fridge_targets(down_tris, insert, xy_clearance, raw_count="auto", spread=0.28, needed_count=1):
-    """Symmetric 2D target centres `[(tx, ty), ...]` across the bottom footprint `down_tris`."""
+    """Symmetric 2D target centres `[(tx, ty), ...]` across the bottom footprint `down_tris`, at least fridge_gap
+    apart."""
+    return spaced(_fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count), fridge_gap(insert, xy_clearance))
+
+
+def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count):
     xs = [c[0] for _, _, cs, _ in down_tris for c in cs]
     ys = [c[1] for _, _, cs, _ in down_tris for c in cs]
     min_x, max_x = min(xs), max(xs)

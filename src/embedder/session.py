@@ -232,11 +232,18 @@ class Session:
                 "pause_gcode": bool(text("machine_pause_gcode").strip()), "print_sequence": text("print_sequence") or "by layer",
                 "raft_layers": int(raft)}
 
+    def _raft(self, job, obj):
+        """The raft this object prints on: its own raft_layers when set (0 included), else the project's. OrcaSlicer
+        reads the object's value (Slicing.cpp: params.base_raft_layers = object_config.raft_layers)."""
+        own = _float(obj.raft_layers)
+        return own if own is not None else self._settings(job.pkg)["raft_layers"]
+
     def _global_blocks(self, job):
         s = self._settings(job.pkg)
         seq = job.pkg.plate_meta.get(job.plate, {}).get("print_sequence") or s["print_sequence"]
+        objs = [e.obj for e in job.entries] or [None]   # an empty plate: the project's raft alone
         hits = {"by_object": seq.strip().lower() == "by object", "no_pause_gcode": not s["pause_gcode"],
-                "raft": s["raft_layers"] > 0}
+                "raft": all((s["raft_layers"] if o is None else self._raft(job, o)) > 0 for o in objs)}
         return [code for code in GLOBAL_BLOCKS if hits[code]]
 
     def _object_block(self, job, entry):
@@ -245,9 +252,10 @@ class Session:
 
     def _own_block(self, job, entry):
         """What keeps embedded pockets off this object in particular (the project-wide reasons aside)."""
-        if (_float(entry.obj.raft_layers) or 0) > 0:   # a raft set on the object alone lifts it as a global one does
+        if self._raft(job, entry.obj) > 0:   # a raft lifts the object off the layer grid
             return "raft"
-        if any(i.plate != job.plate for i in job.pkg.items if i.object_id == entry.obj.id):
+        # an instance parked off every plate (plate None) prints nowhere: it needs no pause
+        if any(i.plate not in (job.plate, None) for i in job.pkg.items if i.object_id == entry.obj.id):
             return "instances_other_plate"
         if job.pkg.variable_layers(entry.obj.id):
             return "variable_layer_height"
@@ -268,10 +276,15 @@ class Session:
                             "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e),
                             "parts": parts})
         on_plate = {e.obj.id for e in job.entries}
+        first = {}
+        for e in job.entries:
+            first.setdefault(e.obj.id, e)
+        kept_block = {oid: self._kept_block(job, e, self._grid(job, e)) for oid, e in first.items()}
         return {"job": job.id, "name": job.stem, "plate": job.plate, "plates": pkg.plate_count,
                 "config_source": pkg.config_source, "settings": self._settings(pkg), "blocks": self._global_blocks(job),
                 "objects": objects, "chunk_bytes": CHUNK_BYTES,
-                "existing": [{"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode}
+                "existing": [{"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode,
+                              "block": kept_block[x.object_id] if x.mode == "embedded" else None}
                              for x in pkg.embedder_parts() if x.object_id in on_plate],
                 "pauses": [{"top_z": l.top_z, "type": l.type, "extra": l.extra, "embedder": l.embedder}
                            for l in pkg.layers if l.plate == job.plate]}
@@ -363,8 +376,9 @@ class Session:
         """(entry, Pocket) or raises pocket.Blocked / SessionError."""
         return self._plan_at(job, args, cfg)[:2]
 
-    def _plan_at(self, job, args, cfg=None):
-        """(entry, Pocket, the point it was planned at: the face's middle under center)."""
+    def _plan_at(self, job, args, cfg=None, scan=True):
+        """(entry, Pocket, the point it was planned at: the face's middle under center). scan=False skips the mesh
+        scan for breaks_surface: a neighbour is planned only for its place, size and hold."""
         if not isinstance(args, dict):
             raise SessionError("bad_request", "a pocket is an object")
         entry, j, req = self._request(job, args, cfg)
@@ -372,7 +386,7 @@ class Session:
         if req.mode == "embedded" and grid is None:
             raise pocket.Blocked("no_layer_height", "the layer height is unknown")
         p = pocket.plan(req, ctx)
-        if pocket.breaks_surface(p, *entry.meshes[j]):
+        if scan and pocket.breaks_surface(p, *entry.meshes[j]):
             p = replace(p, warnings=p.warnings + ("breaks_surface",))
         return entry, p, req.point
 
@@ -387,17 +401,11 @@ class Session:
         others = args.get("others") or []
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
-        if others:
-            planned = [p] + [q for _, q in self._plan_quiet(job, others, cfg)]
-            warnings += [w[0] for w in pocket.proximity_warnings(planned) if 0 in w[1:]]
+        planned = self._plan_quiet(job, others, cfg)   # (args, Pocket): each neighbour once, without the mesh scan
+        if planned:
+            warnings += [w[0] for w in pocket.proximity_warnings([p] + [q for _, q in planned]) if 0 in w[1:]]
         if args.get("fridge") is True:
-            marked = [(args, p)]
-            for o in others:
-                if isinstance(o, dict) and o.get("fridge") is True:
-                    try:
-                        marked.append((o, self._plan_at(job, o, cfg)[1]))
-                    except (pocket.Blocked, SessionError):
-                        pass
+            marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
         return {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
                 "warnings": warnings, "blocked": None}
@@ -554,6 +562,8 @@ class Session:
             if p is not None:
                 planned_entries.append((p_args, p, point))
 
+        # snapping and nudging may bring two together again: the last guard keeps them apart
+        planned_entries = pocket.spaced(planned_entries, pocket.fridge_gap(insert, cfg["xy_clearance"]), key=lambda e: e[2])
         all_pockets = [p for _, p, _ in planned_entries]
         prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
         user_layers = self._user_layers(job)
@@ -591,30 +601,36 @@ class Session:
         if args.get("object") == "all":
             if not job.entries:
                 raise SessionError("bad_request", "no objects in project")
-            staged_out, first_err, seen = [], None, set()
+            staged_out, first_err, seen, short = [], None, set(), False
             for obj_idx, e in enumerate(job.entries):
                 if e.obj.id in seen:   # another instance of an object already planned: its pockets cut every copy
                     continue
                 seen.add(e.obj.id)
                 try:
-                    staged_out.extend(self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg))
+                    got = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg)
                 except SessionError as e:
                     if first_err is None:
                         first_err = e
+                    continue
+                staged_out.extend(got)
+                short = short or (got and isinstance(raw_count, int) and len(got) < raw_count)
             if not staged_out and first_err is not None:
                 raise first_err
         else:
             staged_out = self._auto_fridge_for_object(job, _index(args, "object", len(job.entries)), args, raw_count,
                                                       spread, insert, cfg)
+            short = isinstance(raw_count, int) and len(staged_out) < raw_count
         if not staged_out:   # every spot blocked: said, never an Auto press that does nothing
             raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
-        return {"items": staged_out, "count": len(staged_out)}
+        # short: a fixed count did not fit (on at least one object); the page says it placed fewer
+        return {"items": staged_out, "count": len(staged_out), "short": bool(short)}
 
     def _plan_quiet(self, job, many, cfg=None):
+        """(args, Pocket) for each pocket of `many` that plans; the rest are skipped. No mesh scan."""
         out = []
         for args in many:
             try:
-                out.append(self._plan_one(job, args, cfg))
+                out.append((args, self._plan_at(job, args, cfg, scan=False)[1]))
             except (pocket.Blocked, SessionError):
                 continue
         return out
@@ -689,7 +705,7 @@ class Session:
         if not isinstance(many, list) or not isinstance(remove, list) \
                 or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
             raise SessionError("bad_request", "pockets and remove are lists; remove names <object id>:<part id>")
-        remove = [tuple(r.split(":")) for r in remove]   # part ids are scoped per model file: the pair names one part
+        remove = list(dict.fromkeys(tuple(r.split(":")) for r in remove))   # the pair names one part; once each
         cfg = self.settings_fn()   # read once: a save from another window mid-Apply never mixes two settings in one copy
         planned = []
         for n, a in enumerate(many):
@@ -698,7 +714,9 @@ class Session:
             except pocket.Blocked as e:
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
         pockets = [p for _, p in planned]
-        kept = self._kept_pauses(job, set(remove))
+        kept = self._kept_pauses(job, set(remove))   # first: a kept pocket that blocks is the reason to give
+        if not many and not remove:
+            raise SessionError("bad_request", "nothing to apply")
         pausing = pockets + [k for k, _ in kept]
         copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept]
         pauses, pause_warnings = pocket.pauses(pausing, self._user_layers(job), copies)
@@ -712,7 +730,9 @@ class Session:
             if self.job is not None and self.job.id == job.id:
                 self.job = replace(self.job, applied=True)
         pruned = self._prune()
-        warnings = sorted({w for p in pockets for w in p.warnings} | hold | {w[0] for w in pause_warnings}
+        # a kept pause under By object or without pause G-code is written but never runs: the print closes the cavity
+        idle = {"pause_will_not_run"} if kept and set(self._global_blocks(job)) & set(IGNORED_PAUSE) else set()
+        warnings = sorted({w for p in pockets for w in p.warnings} | hold | idle | {w[0] for w in pause_warnings}
                           | {w[0] for w in pocket.proximity_warnings(pockets)})
         return {"path": out, "name": os.path.basename(out), "pockets": len(pockets), "removed": len(remove),
                 "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses],

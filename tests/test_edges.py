@@ -19,6 +19,7 @@ import threemf  # noqa: E402
 
 MAIN = "3D/3dmodel.model"
 SUB = "3D/Objects/object_1.model"
+OPEN = fixtures.OPEN_POCKET
 NO_BED = {k: v for k, v in fixtures.SETTINGS.items() if k != "printable_area"}
 
 
@@ -233,7 +234,7 @@ class SessionEdges(Tmp):
 
     def test_a_write_that_fails_on_disk(self):
         r = self.load()
-        args = {"job": r["job"], "pockets": [], "remove": []}
+        args = {"job": r["job"], "pockets": [OPEN], "remove": []}
         with mock.patch.object(session.threemf, "write", side_effect=OSError("disk full")):
             with self.assertRaises(OSError):
                 self.s.apply(args)
@@ -251,7 +252,7 @@ class SessionEdges(Tmp):
             self.s.job = newer
             return out
         self.s._write = write
-        self.s.apply({"job": r["job"], "pockets": [], "remove": []})
+        self.s.apply({"job": r["job"], "pockets": [OPEN], "remove": []})
         self.assertFalse(self.s.job.applied)
 
     def test_deleting_copies_that_are_already_gone_or_cannot_be_listed(self):

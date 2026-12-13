@@ -465,7 +465,8 @@ class Plan(Base):
         ]
         r_l = self.load(fixtures.build, objects=[{"name": "L", "parts": [fixtures.part("L", (l_verts, l_tris))]}])
         res_l = self.s.auto_fridge({"job": r_l["job"], "object": 0, "count": 4})
-        self.assertEqual(res_l["count"], 4)
+        # the corner target off the L snaps to within a pocket of its neighbour: it is dropped, and the answer says so
+        self.assertEqual((res_l["count"], res_l["short"]), (3, True))
 
         # Beveled bottom where the lowest vertex is at z=0 but the flat-ish bottom facet sits at z=0.5..0.8 (exercising fallback)
         bev_verts = [(0, 0, 0), (40, 0, 0.5), (40, 40, 0.5), (0, 40, 0.5),
@@ -726,7 +727,7 @@ class Apply(Base):
         e = self.s.job.entries[0]
         empty = tuple(m if p.subtype == "normal_part" else (array("f"), array("I")) for p, m in zip(e.obj.parts, e.meshes))
         self.s.job = replace_job(self.s.job, entries=(replace_job(e, meshes=empty),))
-        self.assertEqual(self.apply(job_id)["pauses"], [])
+        self.assertEqual(self.apply(job_id, [self.pocket(mode="open")])["pauses"], [])
 
     def test_a_project_named_like_a_reader_lease_keeps_its_copy(self):
         """'.reader-' in a project's name is not a lease whose copy is gone: the new copy stays, a real orphan goes."""
@@ -829,7 +830,7 @@ class Apply(Base):
         shutil.copyfile(first["path"], source)
         object_raft(source)
         r = self.s.load(job_id, first["path"], 1, {})
-        self.assertEqual(r["blocks"], [])
+        self.assertEqual(r["blocks"], ["raft"], "the plate's only object prints on a raft")
         self.assertEqual(r["objects"][0]["embedded_block"], "raft")
         self.assertEqual(self.plan(r["job"])["blocked"]["code"], "raft")
         self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"))
