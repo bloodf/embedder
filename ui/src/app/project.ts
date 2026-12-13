@@ -349,7 +349,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
   });
   if (!r.ok || s.project !== project || s.result || tracker.isBusy('apply')) return;   // another project loaded, or applied, meanwhile: its state stays
   // A new press replaces the earlier auto pockets of the objects it placed on; pockets placed by hand stay.
-  let staged = withoutAutoFridge(s.staged, r.result.items.map(i => i.args.object));
+  let staged = withoutAutoFridge(s.staged, r.result.items.map(i => i.args.object), project.objects);
   for (const item of r.result.items) staged = stage(staged, item.args, item.plan);
   letGo();
   Object.assign(s, { staged, result: null });

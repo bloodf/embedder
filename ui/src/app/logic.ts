@@ -196,7 +196,9 @@ export function blockedKept(existing: readonly Existing[] | undefined, remove: r
   return (existing ?? []).filter(x => x.block && !remove.includes(x.id));
 }
 
-/** The staged list without the earlier auto fridge pockets on these objects; pockets placed by hand stay. */
-export function withoutAutoFridge(list: readonly Staged[], objects: readonly number[]): Staged[] {
-  return list.filter(x => !(x.args.fridge && objects.includes(x.args.object)));
+/** The staged list without the earlier auto fridge pockets on the objects of `placed` (entry indexes); pockets placed
+ *  by hand stay. Matched by object id: a copy of an object is an entry of its own, and its pockets cut every copy. */
+export function withoutAutoFridge(list: readonly Staged[], placed: readonly number[], objects: readonly { id: string }[]): Staged[] {
+  const ids = new Set(placed.map(i => objects[i]?.id));
+  return list.filter(x => !(x.args.fridge && ids.has(objects[x.args.object]?.id)));
 }

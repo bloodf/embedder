@@ -76,6 +76,7 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
 }
 
+const lost = () => { s.webgl = false; };
 onMounted(() => {
   if (!host.value) return;
   try {
@@ -86,7 +87,7 @@ onMounted(() => {
   }
   // A GPU reset, a driver update or a sleep can take the context away for good: the numeric form takes over, with its
   // note, rather than a blank view that no longer picks (the event does not bubble: heard on the way down).
-  host.value.addEventListener('webglcontextlost', () => { s.webgl = false; }, { capture: true, once: true });
+  host.value.addEventListener('webglcontextlost', lost, { capture: true, once: true });
   showParts();
   showPockets();
 });
@@ -123,6 +124,7 @@ onMounted(() => {
   pageGrew.observe(document.body);
 });
 onBeforeUnmount(() => {
+  host.value?.removeEventListener('webglcontextlost', lost, { capture: true });   // dispose() drops the context itself
   window.removeEventListener('scroll', scrolled);
   pageGrew.disconnect();
   scene?.dispose();

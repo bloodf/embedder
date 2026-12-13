@@ -153,8 +153,9 @@ test('a kept embedded pocket that can no longer pause holds Apply until it is ma
 test('auto fridge replaces only its own earlier pockets, on the objects it placed on (EMB-005)', () => {
   const row = (key: number, object: number, fridge: boolean) =>
     ({ key, args: { object, part: 0, tri: 0, point: [0, 0, 0], mode: 'open', ...(fridge ? { fridge: true } : {}) }, plan: { mode: 'open', face: 'bottom', preview: null, blocked: null } }) as Staged;
-  const staged = [row(1, 0, false), row(2, 0, true), row(3, 1, true), row(4, 1, false)];
-  assert.deepEqual(withoutAutoFridge(staged, [0]).map(x => x.key), [1, 3, 4]);
-  assert.deepEqual(withoutAutoFridge(staged, [0, 1]).map(x => x.key), [1, 4]);
-  assert.deepEqual(withoutAutoFridge(staged, []).map(x => x.key), [1, 2, 3, 4]);
+  const staged = [row(1, 0, false), row(2, 0, true), row(3, 1, true), row(4, 1, false), row(5, 2, true)];
+  const objects = [{ id: '1' }, { id: '2' }, { id: '1' }];   // entry 2 is a copy of entry 0's object
+  assert.deepEqual(withoutAutoFridge(staged, [0], objects).map(x => x.key), [1, 3, 4]);
+  assert.deepEqual(withoutAutoFridge(staged, [0, 1], objects).map(x => x.key), [1, 4]);
+  assert.deepEqual(withoutAutoFridge(staged, [], objects).map(x => x.key), [1, 2, 3, 4, 5]);
 });
