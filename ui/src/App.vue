@@ -8,7 +8,7 @@ import NoticeArea from './components/NoticeArea.vue';
 import EmbedView from './components/EmbedView.vue';
 import SettingsView from './components/SettingsView.vue';
 import { s, start } from './app/store';
-import { loadProject } from './app/project';
+import { reloadProject } from './app/project';
 import { t, tn } from './core/i18n';
 
 const stop = start();
@@ -42,7 +42,7 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
       </span>
     </template>
     <template v-if="s.project && !s.loading" #actions>
-      <Button :label="t('load.again')" severity="secondary" size="small" data-test="reload" @click="loadProject">
+      <Button :label="t('load.again')" severity="secondary" size="small" data-test="reload" @click="reloadProject">
         <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
     </template>
   </OuiAppBar>

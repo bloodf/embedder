@@ -137,7 +137,7 @@ test('the Apply result and the copy counts agree with their number in every lang
   assert.deepEqual([1, 2].map(n => interpolate(en[n === 1 ? 'pause.item_one' : 'pause.item_other'], { n, label: 'Ø6 × 3 mm disc' })), ['1 pc Ø6 × 3 mm disc', '2 pcs Ø6 × 3 mm disc']);
   assert.deepEqual(['copies.cleared', 'copies.failed', 'copies.clearText'].map(k => say('en', en, k, 1)), [
     'Deleted 1 old copy, 1 MB freed.', '1 copy could not be deleted; it may be open in another program.',
-    '1 old project copy (1 MB) will be deleted from the plugin folder. Copies OrcaSlicer may have open are kept.']);
+    '1 old project copy (1 MB) will be deleted from the plugin folder. Copies OrcaSlicer may have open are kept. Copies you saved over with Save are kept.']);
   assert.equal(say('pt-BR', ptBR, 'copies.cleared', 1), '1 cópia antiga apagada, 1 MB liberados.');
   // A count goes through a plural message, never straight into one fixed sentence.
   for (const k of Object.keys(en)) if (/\{(n|pockets)\}/.test(en[k as keyof typeof en]) && !/_(one|other)$/.test(k))

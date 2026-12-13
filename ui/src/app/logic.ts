@@ -202,3 +202,8 @@ export function withoutAutoFridge(list: readonly Staged[], placed: readonly numb
   const ids = new Set(placed.map(i => objects[i]?.id));
   return list.filter(x => !(x.args.fridge && ids.has(objects[x.args.object]?.id)));
 }
+
+/** What the form's insert is: its own size's kind, else its preset's, else a magnet (auto fridge's default 6x2). */
+export function insertKindOf(insert: InsertChoice, presets: readonly Preset[]): Kind {
+  return insert.custom?.kind ?? presets.find(p => p.id === insert.preset)?.kind ?? 'magnet';
+}

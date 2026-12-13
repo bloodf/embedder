@@ -17,6 +17,24 @@ the project that OrcaSlicer exports, and writes new project files.
   that sits directly in the storage folder, and refuses any other path from the page.
 - **Threads:** the plugin asks OrcaSlicer for permission to run background threads, so parsing and writing
   do not block the interface.
+- **Starting a program:** **Open in OrcaSlicer** starts the launcher above. OrcaSlicer asks once whether
+  Embedder may start a program; No is fine, the page then shows where the copy is to open by hand.
+
+## What the Orca Cloud scanner flags, and why
+
+The listing's security summary is worked out from the code. These are the items it names and what they do:
+
+- **Other plugins' access:** `mesh.py`, shared by the bloodf plugins, puts a small entry for Embedder in an
+  in-memory registry that the other plugins of the set read, so they know it is there. Nothing is written to
+  disk or sent anywhere, and Embedder only logs a request it gets from another plugin.
+- **Control processes:** before deleting an old applied copy, Embedder checks whether the OrcaSlicer window that
+  wrote or opened it still runs: `os.kill(pid, 0)` on macOS and Linux (signal 0 sends nothing, it only asks
+  whether the process exists) and, on Windows, `OpenProcess` and `GetExitCodeProcess` through `ctypes` on
+  `kernel32`. The answer only decides whether a copy may be deleted; an unsure answer keeps it.
+- **Run programs:** the Open in OrcaSlicer launch above.
+- **Native code:** the `ctypes` call above, Windows only.
+- **Dynamic code, environment variables, OrcaSlicer profiles:** the page is one built HTML file; on Linux the
+  launcher reads `APPIMAGE`; the plugin reads six values of the active profile (see the README).
 
 ## Your project file
 

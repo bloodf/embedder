@@ -10,7 +10,7 @@ import { check, insert, magnet, plus, rfid, save, user, type OuiIconData } from 
 import PlanCard from './PlanCard.vue';
 import { choosePocketShape, choosePreset, s, savePreset } from '../app/store';
 import { addStaged, canAdd as addable, currentObject, replan, selectObject, selectStaged } from '../app/project';
-import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES } from '../app/logic';
+import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, insertKindOf, POCKET_SHAPES } from '../app/logic';
 import type { Custom, PocketShape } from '../app/types';
 import { prompt } from '../core/dialog';
 import { locale, t, tMaybe, fmt, presetLabel } from '../core/i18n';
@@ -42,7 +42,7 @@ const kinds = computed(() => [
   { value: 'nfc', label: t('kind.nfc') },
   { value: 'nut', label: t('kind.nut') },
 ]);
-const insertKind = computed(() => s.insert.custom?.kind ?? [...s.builtin, ...s.user].find(p => p.id === s.insert.preset)?.kind ?? 'magnet');
+const insertKind = computed(() => insertKindOf(s.insert, [...s.builtin, ...s.user]));
 const coverDefault = computed(() => (insertKind.value === 'nfc' ? s.settings?.cover_nfc : s.settings?.cover_magnet) ?? 1);
 const polarities = computed(() => [
   { value: null, label: t('polarity.none') },
@@ -121,7 +121,7 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
             <Select :model-value="s.insert.custom.shape" :options="shapes" option-label="label" option-value="value" aria-labelledby="sh-l" fluid @update:model-value="setDim('shape', $event)" /></div>
         </div>
         <div class="em-two" :data-three="s.insert.custom.shape === 'block' || undefined">
-          <div v-if="s.insert.custom.shape === 'disc'" class="oui-field"><label for="f-d">{{ t('form.d') }}</label>
+          <div v-if="s.insert.custom.shape === 'disc'" class="oui-field"><label for="f-d">{{ t(s.insert.custom.kind === 'nut' ? 'form.acrossFlats' : 'form.d') }}</label>
             <InputNumber v-decimal :locale="locale" input-id="f-d" :model-value="s.insert.custom.d" :invalid="s.insert.custom.d == null" :min="0.1" :max="300" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid @update:model-value="setDim('d', $event)" /></div>
           <template v-else>
             <div class="oui-field"><label for="f-l">{{ t('form.l') }}</label>

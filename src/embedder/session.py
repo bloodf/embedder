@@ -34,7 +34,7 @@ COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3m
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
-OWNER_SUFFIX = ".owner"      # <copy>.owner: the pid of the OrcaSlicer process that wrote the copy
+OWNER_SUFFIX = ".owner"      # <copy>.owner: "<pid> <mtime_ns>" of the OrcaSlicer process that wrote the copy, and when
 READER_SUFFIX = ".reader-"   # <copy>.reader-<pid>: an OrcaSlicer process loaded the copy; a lease renewed while it runs
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
@@ -596,6 +596,8 @@ class Session:
             insert = presets.resolve(resolve_args, cfg.get("user_presets"))
         except presets.PresetError as e:
             raise SessionError(e.code, e.detail) from None
+        if insert.kind != "magnet":   # the hold estimate and the buttons are for fridge magnets
+            raise SessionError("not_magnet", insert.label)
 
         self._hold_choice(args, {})   # a named grade or surface that is not one of ours is refused, not replaced
         if args.get("object") == "all":
@@ -768,7 +770,8 @@ class Session:
         for path, project, mtime, size in found:
             if project not in seen:
                 seen.add(project)
-            elif path not in written and path != reading and not _read(path, names) and _free(path, mtime):
+            elif path not in written and path != reading and not _read(path, names) and not _saved_over(path) \
+                    and _free(path, mtime):
                 old.append((path, mtime, size))
         return old, len(found) - len(old)
 
@@ -810,12 +813,34 @@ class Session:
 
 
 def _note_owner(copy):
-    """Best effort: a copy without a note is treated as a live other window's."""
+    """Best effort: a copy without a note is treated as a live other window's. The write time tells a copy the user
+    saved over in place (OrcaSlicer's Save) from Embedder's own, which the clean-up may delete."""
     try:
+        written = os.stat(copy).st_mtime_ns
         with open(copy + OWNER_SUFFIX, "w", encoding="utf-8") as f:
-            f.write(str(os.getpid()))
+            f.write("%d %d" % (os.getpid(), written))
     except OSError:
         pass
+
+
+def _note(copy):
+    """(pid, written mtime_ns) from the copy's note; either None when missing (a note before 0.14 has the pid only)."""
+    try:
+        with open(copy + OWNER_SUFFIX, encoding="utf-8") as f:
+            words = f.read().split()
+    except OSError:
+        return None, None
+    nums = [int(w) if w.isdigit() else None for w in words[:2]] + [None, None]
+    return nums[0], nums[1]
+
+
+def _saved_over(copy):
+    """The user saved into this copy after Embedder wrote it: it is their work now, never cleaned up."""
+    written = _note(copy)[1]
+    try:
+        return written is not None and os.stat(copy).st_mtime_ns != written
+    except OSError:
+        return False
 
 
 def _part_name(p):
@@ -858,12 +883,8 @@ def _read(copy, names):
 
 
 def _owner(copy):
-    try:
-        with open(copy + OWNER_SUFFIX, encoding="utf-8") as f:
-            pid = int(f.read().strip())
-    except (OSError, ValueError):
-        return None
-    return pid if pid > 0 else None   # os.kill(0) would signal our own process group
+    pid = _note(copy)[0]
+    return pid if pid else None   # 0: os.kill(0) would signal our own process group
 
 
 def _forget(note):

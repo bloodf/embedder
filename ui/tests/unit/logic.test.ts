@@ -1,7 +1,7 @@
 // Pure Embed-panel rules: plan arguments, the Embedded block reason, pause summary, preset groups, staging.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedKept, defaultPocketShape, embeddedBlock, groupPresets, POCKET_SHAPES, rememberedShape, insertsNeeded, pauseSummary, planArgs, previewsFor, sizeOf, splitLead, stage, toggle, unstage, ownWarnings, sharedWarnings, withoutAutoFridge } from '../../src/app/logic.ts';
+import { blockedKept, defaultPocketShape, insertKindOf, embeddedBlock, groupPresets, POCKET_SHAPES, rememberedShape, insertsNeeded, pauseSummary, planArgs, previewsFor, sizeOf, splitLead, stage, toggle, unstage, ownWarnings, sharedWarnings, withoutAutoFridge } from '../../src/app/logic.ts';
 import type { ObjectInfo, Plan, Preset, Staged } from '../../src/app/types.ts';
 
 const hit = { part: 1, tri: 7, point: [1, 2, 3] as [number, number, number] };
@@ -158,4 +158,12 @@ test('auto fridge replaces only its own earlier pockets, on the objects it place
   assert.deepEqual(withoutAutoFridge(staged, [0], objects).map(x => x.key), [1, 3, 4]);
   assert.deepEqual(withoutAutoFridge(staged, [0, 1], objects).map(x => x.key), [1, 4]);
   assert.deepEqual(withoutAutoFridge(staged, [], objects).map(x => x.key), [1, 2, 3, 4, 5]);
+});
+
+test('the insert kind of the form: its own size, else its preset, else a magnet (EMB-008)', () => {
+  const list = [{ id: 'nut-hex-m3', kind: 'nut' }, { id: 'user-a', kind: 'nfc' }] as Preset[];
+  assert.equal(insertKindOf({ preset: 'nut-hex-m3', custom: null }, list), 'nut');
+  assert.equal(insertKindOf({ preset: 'user-a', custom: null }, list), 'nfc');
+  assert.equal(insertKindOf({ preset: null, custom: null }, list), 'magnet');
+  assert.equal(insertKindOf({ preset: 'nut-hex-m3', custom: { kind: 'magnet', shape: 'disc', d: 6, l: 1, w: 1, t: 2 } }, list), 'magnet');
 });

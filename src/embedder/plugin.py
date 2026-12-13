@@ -308,6 +308,8 @@ def _cmd_project_open(page, args):
         raise CommandError("bad_request", "only an applied copy in the plugin folder can be opened")
     try:
         opened = _open_in_orca(real)   # the checked file itself, not a link that could change later
+    except PermissionError as e:   # OrcaSlicer asked whether Embedder may start a program, and the answer was No
+        raise CommandError("open_denied", str(e)) from None
     except Exception as e:
         raise CommandError("open_failed", str(e)) from None
     return {"open": "asked" if opened else "none"}

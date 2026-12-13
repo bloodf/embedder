@@ -7,12 +7,28 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Please test
+- Pick an NFC tag or a nut, then look at Fridge magnets on the bottom: the buttons wait and say to choose a magnet.
+- Stage a pocket and press Load project again in the top bar: it asks first, and Keep my pockets keeps them.
+- Press Open in OrcaSlicer for the first time and answer No to OrcaSlicer's question: the page says so and shows where the copy is.
+- Open an applied copy, change it and save with File > Save; Settings > Old project copies no longer counts it.
+- Make your own nut of shape Disc and place it with a circle pocket: the pocket clears the nut's corners.
 - Set Raft layers to 0 on one object of a project that prints a raft. Check embedded pockets work on that object and the pause lands on the layer above the cavity.
 - Load an applied copy whose embedded pocket can no longer pause (for example after turning a raft on). Check its row says why and Apply waits until you mark it for removal.
 - Press 4 under Fridge magnets on a small base. Check the pockets never overlap and the page says when fewer fit.
 - Place a pocket by hand on the bottom, then press a Fridge magnets button. Check your pocket stays.
 
+### Changed
+- Fridge magnets on the bottom works with magnets only: with an NFC tag or a nut in the form the buttons wait and say why (EMB-008).
+- Load project again in the top bar asks first when pockets are staged or marked for removal (EMB-012).
+- A nut of shape Disc, built in or your own, is a hex nut measured across flats: the field says Across flats and every pocket shape but the hexagon clears its corners (EMB-014).
+- The docs no longer say the polarity mark shows at the printer's pause: OrcaSlicer 2.5 does not show the pause text, so the mark is in the pocket list and on the result (EMB-006).
+- README and SECURITY.md explain OrcaSlicer's prompt to start a program (Open in OrcaSlicer) and what the Orca Cloud security summary flags and why (EMB-010, EMB-011).
+- Docs: the module table lists `mesh.py`, the language lists name all eight choices, the release workflow uses Node 26.
+- A test keeps every Python file of the wheel under the 150 kB Orca Cloud review limit.
+
 ### Fixed
+- A No to OrcaSlicer's prompt to start a program now says so and shows where the copy is, instead of a generic failure (EMB-010).
+- An applied copy you saved over with File > Save is never deleted by the clean-up or by Clear old copies; the confirm and the result card say so (EMB-013).
 - An object's own Raft layers of 0 now lifts a project raft for that object, as in OrcaSlicer: embedded pockets work there and a kept one applies. The plate banner names the raft only when every object on the plate prints on one.
 - A kept embedded pocket that can no longer get its pause now says why on its row as soon as the project loads, and Apply waits until it is marked for removal, instead of failing only at Apply.
 - Apply now warns when a kept embedded pocket's pause will never run (print sequence By object, or no pause G-code), instead of listing it like a working pause.
@@ -25,9 +41,9 @@ All notable changes to this project are documented here. The format follows
 - The page follows OrcaSlicer's language again: it is read from the app info, since OrcaSlicer 2.5 no longer has the old language attribute and the page fell back to the system language.
 - Wording: the type error and the empty page now mention nuts, the raft reason fits an object's own raft, and Chinese uses one word for embedded.
 
-### Changed
-- Docs: the module table lists `mesh.py`, the language lists name all eight choices, the release workflow uses Node 26.
-- A test keeps every Python file of the wheel under the 150 kB Orca Cloud review limit.
+### Follow-ups
+- A copy-list or printable checklist of the pauses (Z, insert, count, polarity) on the result card (EMB-006).
+- Drop the plugin mesh from Embedder and replace the process checks with lock files, to lower the Orca Cloud rating (EMB-011).
 
 ## [0.13.3] - 2026-12-11
 

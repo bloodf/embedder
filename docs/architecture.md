@@ -105,11 +105,13 @@ Plugin to page:
 | `pocket.plan` | see below | the planned pocket or a block |
 | `pocket.auto_fridge` | `job`, `object` (an index, or `"all"`: each object once), `count` (`auto` or `1`..`8`), `spread`, optional `magnet_grade` / `fridge_surface` overrides, plus the insert and pocket options | `{items: [{args, plan}, ...], count, short}` (asynchronous); `short`: a fixed count did not fit, so fewer pockets were placed (never two closer than a pocket width plus a 1.2 mm wall) |
 | `project.apply` | `job`, `pockets`, `remove` (at least one of them non-empty; a repeated id counts once) | `{path, name, pockets, removed, pauses, warnings, pruned}` (asynchronous); each pause is `{top_z, extra, items}`, `extra` the G-code comment and `items` the same as data (`[{label, polarity, n}]`) for the page to word in its language |
-| `project.open` | `path` | `{open: "asked" or "none"}` |
+| `project.open` | `path` | `{open: "asked" or "none"}`; error `open_denied` when OrcaSlicer's prompt to start a program was answered No |
 | `copies.status` | | `{count, bytes, kept}`: the old applied copies that may be deleted, and how many are kept |
 | `copies.clear` | | `{removed, freed, failed}` plus the status afterwards |
 
-`project.open` only accepts a `.3mf` that sits directly in the storage folder.
+`project.open` only accepts a `.3mf` that sits directly in the storage folder. `pocket.auto_fridge` takes magnet
+inserts only (`not_magnet` otherwise). Each applied copy has a `<copy>.owner` note, `<pid> <mtime_ns>`: a copy whose
+mtime no longer matches was saved over by the user and is never cleaned up.
 
 ### Settings
 
@@ -149,7 +151,7 @@ bounding boxes of its parts.
 `point` (plate frame), `preset` (id) or `custom` (`{kind, shape, d, t}` or `{kind, shape, l, w, t}`; `kind` is `magnet`, `nfc` or `nut`),
 `mode` (`open` or `embedded`), and optionally `pocket_shape` (`circle`, `hexagon`, `square` or `rectangle`; left out:
 the insert's default, a hexagon for a disc and a rectangle for a block; anything else plans as blocked `bad_shape`),
-`cover`, `spin` (degrees about the pocket axis), `polarity` (magnets only: `N` or `S`, added to the pause message as "N up"), `center`
+`cover`, `spin` (degrees about the pocket axis), `polarity` (magnets only: `N` or `S`, added to the pause text as "N up"; OrcaSlicer 2.5.3 shows that text nowhere, so the page's list and result card are where the user reads it), `center`
 (`true`: move the point to the area-weighted middle of the flat face around `tri`, the coplanar triangles
 joined to it through shared edges; the clicked point stays when that middle is off the face) and `others`
 (the other pockets already placed, for the NFC-near-magnet check).
