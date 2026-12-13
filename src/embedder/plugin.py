@@ -117,12 +117,17 @@ def _asset(name):
 
 
 def _host_language():
-    try:
-        attr = orca.host.app_language
-        lang = attr() if callable(attr) else attr
-    except Exception:
-        return None
-    return lang if isinstance(lang, str) and lang else None
+    """OrcaSlicer's UI language: app_info()["language"] (2.5; app_language was removed before 2.5.0, #16324), then the
+    old attribute for a build that still has it. None when neither answers."""
+    for read in (lambda: (orca.host.app_info() or {}).get("language"), lambda: orca.host.app_language):
+        try:
+            lang = read()
+            lang = lang() if callable(lang) else lang
+        except Exception:
+            continue
+        if isinstance(lang, str) and lang:
+            return lang
+    return None
 
 
 def page_html(language="auto"):

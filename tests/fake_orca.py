@@ -68,7 +68,8 @@ def install_orca(preset=None, storage=None, source=None, project_path="", plate_
     orca.host = types.SimpleNamespace(
         plater=lambda: orca.plater,
         model=lambda: types.SimpleNamespace(current_plate_index=plate_index),
-        app_language=language,
+        # OrcaSlicer 2.5: the language is in app_info() (orca.host.app_language was removed before 2.5.0, #16324)
+        app_info=lambda: {"language": language, "version": "2.5.3"},
         preset_bundle=lambda: bundle,
         plugin=types.SimpleNamespace(storage=storage_fn))
     sys.modules["orca"] = orca

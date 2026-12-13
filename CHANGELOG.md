@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows
 - A control character in a preset name no longer writes a copy that neither Embedder nor OrcaSlicer can open; such characters are dropped from the name.
 - Apply with nothing to add or remove is refused, a pocket marked twice for removal counts once, and a copy parked off every plate no longer blocks embedded pockets.
 - The 3D view hands over to the numeric placer, with its note, when the WebGL context is lost, instead of staying blank.
+- The page follows OrcaSlicer's language again: it is read from the app info, since OrcaSlicer 2.5 no longer has the old language attribute and the page fell back to the system language.
 - Wording: the type error and the empty page now mention nuts, the raft reason fits an object's own raft, and Chinese uses one word for embedded.
 
 ### Changed

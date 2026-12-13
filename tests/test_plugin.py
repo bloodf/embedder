@@ -210,10 +210,22 @@ class Bridge(Base):
                 held.__exit__(None, None, None)
 
     def test_page_html_has_boot_and_language(self):
-        orca.host.app_language = "pt_BR"
+        orca.host.app_info = lambda: {"language": "pt_BR", "version": "2.5.3"}
         html = self.page.get_ui()
         self.assertNotIn("__BOOT__", html)
         self.assertIn('"lang": "pt_BR"', html)
+
+    def test_host_language_comes_from_app_info_then_the_old_attribute(self):
+        """ORG-001: released OrcaSlicer has no orca.host.app_language; the language is app_info()["language"]."""
+        self.assertFalse(hasattr(orca.host, "app_language"), "the fake matches OrcaSlicer 2.5")
+        orca.host.app_info = lambda: {"language": "de_DE"}
+        self.assertEqual(plugin._host_language(), "de_DE")
+        orca.host.app_info = mock.MagicMock(side_effect=RuntimeError("UI thread only"))
+        orca.host.app_language = "ru_RU"   # an older build that still has it
+        self.assertEqual(plugin._host_language(), "ru_RU")
+        orca.host.app_info = lambda: {"language": ""}
+        del orca.host.app_language
+        self.assertIsNone(plugin._host_language())
 
 
 class RoundTrip(Base):
@@ -352,7 +364,7 @@ class RoundTrip(Base):
             self.assertEqual(plugin._asset("app.html"), "<html>")
             with self.assertRaises(FileNotFoundError):
                 plugin._asset("missing.html")
-        with mock.patch.object(plugin.orca.host, "app_language", side_effect=RuntimeError("no lang")):
+        with mock.patch.object(plugin.orca.host, "app_info", side_effect=RuntimeError("no lang")):
             self.assertIsNone(plugin._host_language())
         with mock.patch.object(plugin.orca.host, "preset_bundle", return_value=types.SimpleNamespace(
             full_config_value=mock.MagicMock(side_effect=RuntimeError("bad key"))
