@@ -62,6 +62,32 @@ class ApplyRecovery(test_session_review.Review):
         self.assertEqual(self.apply(job, [self.pocket()]), out)
         self.assertEqual(len(self.s.written), 1)
 
+    def test_result_survives_a_failed_temporary_unlink_after_publication(self):
+        job = self.load()["job"]
+        remove = os.remove
+
+        def fail_tmp(path):
+            if str(path).endswith(".tmp"):
+                raise PermissionError("file in use")
+            remove(path)
+
+        with mock.patch("os.remove", side_effect=fail_tmp):
+            out = self.apply(job, [self.pocket()])
+        self.assertIn("cleanup_failed", out["warnings"])
+        self.assertEqual(len(threemf.read(out["path"]).embedder_parts()), 1)
+        self.assertEqual(self.apply(job, [self.pocket()]), out)
+        self.assertEqual(len(list(Path(self.storage).glob("*.3mf"))), 1)
+
+    def test_write_only_cleans_up_the_temporary_file_it_created(self):
+        job = self.load()["job"]
+        occupied = Path(self.storage, "occupied.tmp")
+        occupied.write_bytes(b"other writer")
+        with mock.patch.object(threemf, "tmp_name", return_value=str(occupied)):
+            with self.assertRaises(FileExistsError):
+                self.apply(job, [self.pocket()])
+        self.assertEqual(occupied.read_bytes(), b"other writer")
+        self.assertTrue(Path(self.apply(job, [self.pocket()])["path"]).exists())
+
     def test_invalid_old_note_preserves_the_result_and_the_unverified_copy(self):
         old = Path(self.storage, "My Part-embedder-20241101-105050-abcdef.3mf")
         old.write_bytes(b"legacy edit")

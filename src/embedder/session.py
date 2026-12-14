@@ -882,8 +882,8 @@ class Session:
         for n in range(1, 100):
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
-                ids = threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
-                return out, ids
+                ids, cleanup_failed = threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
+                return out, ids, cleanup_failed
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
                     raise SessionError(e.code, e.detail) from None
@@ -968,7 +968,9 @@ class Session:
                   "placements": [x.describe(job) for x in placements],
                   "suppressed": [{"target_z": z, "reason": reason} for z, reason in suppressed],
                   "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses if z in effective]}
-        out, ids = self._write(job, adds, remove, pauses)
+        out, ids, cleanup_failed = self._write(job, adds, remove, pauses)
+        if cleanup_failed:
+            warnings.add("cleanup_failed")
         for x, data in zip(placements, result["placements"]):
             if x.row is not None:
                 data["id"] = ids[x.row]

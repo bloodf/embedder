@@ -734,12 +734,11 @@ def _publish(tmp, out):
     except OSError:
         pass
     try:
-        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        target = open(out, "xb")
     except FileExistsError:
         raise ThreeMFError("exists", out) from None
-    os.close(fd)   # created exclusively; reopened by path: os.fdopen is an audited "open" without a path to show
     try:
-        with open(out, "wb") as dst, open(tmp, "rb") as src:
+        with target as dst, open(tmp, "rb") as src:
             shutil.copyfileobj(src, dst)
     except BaseException:
         os.remove(out)
@@ -755,12 +754,13 @@ def tmp_name(out):
 
 
 def write(pkg, out, plate, additions=(), removals=(), pauses=()):
-    """Write a copy of pkg to `out` (never overwritten) and return added part IDs in request order."""
+    """Write a new copy and return (added part IDs in request order, temporary cleanup failed)."""
     out = str(out)
     added = []
     if os.path.exists(out):
         raise ThreeMFError("exists", out)
     tmp = tmp_name(out)
+    created = cleanup_failed = False
     try:
         with zipfile.ZipFile(pkg.path) as zin:
             names, edits = zin.namelist(), {}
@@ -780,7 +780,8 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
             gcodes = gcode_xml(_text(zin, GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
             if gcodes is not None:
                 edits[GCODES] = gcodes.encode("utf-8")
-            with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+            with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED) as zout:
+                created = True
                 for info in zin.infolist():
                     data = edits[info.filename] if info.filename in edits else zin.read(info)
                     zout.writestr(info, data)
@@ -789,8 +790,13 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                     new.compress_type = zipfile.ZIP_DEFLATED
                     zout.writestr(new, edits[GCODES])
         _publish(tmp, out)
-        return added
     finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        if created:
+            try:
+                os.remove(tmp)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                cleanup_failed = True  # a published result or the original write error still belongs to the user
+    return added, cleanup_failed
 
