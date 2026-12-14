@@ -25,7 +25,7 @@ Add pockets for magnets, NFC stickers and nuts to a copy of your OrcaSlicer proj
 1. Subscribe on this page. In OrcaSlicer 2.5.0 or newer open **Plugins**, click **Refresh**, activate Embedder and allow the background thread.
 2. Open the **Embedder** tab and choose **Load project**. Pick an insert, select a face and press **Add pocket**. Check the preview and dimensions.
 3. For evenly spaced magnets on the base, try **Fridge magnets on bottom**. Choose one object or **All objects** and review the proposed locations.
-4. Press **Apply** to write a new project. Then press **Open in OrcaSlicer**. Use **File > Save Project As** to keep your own copy outside plugin storage.
+4. Press **Apply** to write a new project. Then press **Open in OrcaSlicer**. If you decline the launch or it fails, open the path shown on the result card with **File > Open Project**. Use **File > Save Project As** to keep your own copy outside plugin storage.
 
 ![Make room for NFC stickers](https://raw.githubusercontent.com/bloodf/embedder/main/assets/orca-cloud/embedder-feature-03-nfc-en.png){align=center}
 
