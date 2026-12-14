@@ -1,10 +1,18 @@
 """Orca-style 3MF projects built in code (no binary fixtures), shaped like the files OrcaSlicer 2.5 writes and like the
 Phase 0 spike file that Orca accepted and sliced (scratchpad spike/make.py)."""
 
+import hashlib
 import json
 import math
 import re
 import zipfile
+from pathlib import Path
+
+
+def owner_note(path, pid):
+    copy = Path(path)
+    return "%d %d %s" % (pid, copy.stat().st_mtime_ns, hashlib.sha256(copy.read_bytes()).hexdigest())
+
 
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 PROD = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"

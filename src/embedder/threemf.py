@@ -776,7 +776,7 @@ def tmp_name(out):
     return "%s.%s.tmp" % (out, uuid.uuid4().hex[:8])
 
 
-def write(pkg, out, plate, additions=(), removals=(), pauses=()):
+def write(pkg, out, plate, additions=(), removals=(), pauses=(), *, before_publish=None):
     """Write a new copy and return (added part IDs in request order, temporary cleanup failed)."""
     out = str(out)
     added = []
@@ -813,6 +813,8 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                     new = zipfile.ZipInfo(GCODES, date_time=zin.getinfo(pkg.main_name).date_time)
                     new.compress_type = zipfile.ZIP_DEFLATED
                     zout.writestr(new, edits[GCODES])
+        if before_publish is not None:
+            before_publish(tmp)  # the closed ZIP, before another application can save over the result
         _publish(tmp, out)
     finally:
         if created:

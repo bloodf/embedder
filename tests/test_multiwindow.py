@@ -261,7 +261,7 @@ def dead_pid():
 
 def owned_by(path, pid):
     with open(path + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-        f.write("%d %d" % (pid, os.stat(path).st_mtime_ns))
+        f.write(fixtures.owner_note(path, pid))
 
 
 class SharedCopies(Tmp):

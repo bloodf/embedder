@@ -199,7 +199,7 @@ Cut objects with connectors, bare mesh objects without a parts list, and hand-ma
 <details>
 <summary>Where do the copies go, and do they pile up?</summary>
 
-Embedder keeps the newest copy of each project, copies in use and files whose original write time it cannot verify. After Apply, it cleans up eligible copies older than 30 days or beyond the ten most recent eligible copies. In **Settings > Old project copies**, review the protected filenames separately. **Clear old copies** only removes files that were eligible when you confirmed and are still unchanged and unused. Use **File > Save Project As** to keep your own copy.
+Embedder keeps the newest copy of each project, copies in use and files whose original write time or contents it cannot verify. This includes copies made by older versions without a content checksum. After Apply, it cleans up eligible copies older than 30 days or beyond the ten most recent eligible copies. In **Settings > Old project copies**, review the protected filenames separately. **Clear old copies** only removes files that were eligible when you confirmed and are still unchanged and unused. Use **File > Save Project As** to keep your own copy.
 </details>
 
 <details>

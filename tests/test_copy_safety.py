@@ -14,7 +14,7 @@ class CopySafety(test_session.Base):
         p.write_bytes(b"test")
         stamp = time.time() - days * 86400 + n
         os.utime(p, (stamp, stamp))
-        Path(str(p) + ".owner").write_text("%d %d" % (os.getppid(), p.stat().st_mtime_ns))
+        Path(str(p) + ".owner").write_text(test_session.fixtures.owner_note(p, os.getppid()))
         return p
 
     def test_clear_and_prune_leave_unverified_edits_for_manual_review(self):
@@ -73,6 +73,32 @@ class CopySafety(test_session.Base):
         self.assertEqual(self.s.copies_status()["review"], [edited.name])
         self.assertFalse(untouched.exists())
         self.assertTrue(newest.exists())
+
+    def test_legacy_time_alone_cannot_prove_the_bytes_are_unchanged(self):
+        older, _ = self.copy(1), self.copy(2)
+        Path(str(older) + session.OWNER_SUFFIX).write_text("%d %d" % (os.getppid(), older.stat().st_mtime_ns))
+        self.assertEqual(self.s._prune(), 0)
+        self.assertIn(older.name, self.s.copies_status()["review"])
+        self.assertTrue(older.is_file())
+
+    def test_a_replacement_with_the_same_metadata_is_never_cleaned_up(self):
+        for i, action in enumerate(("clear", "prune")):
+            with self.subTest(action=action):
+                edited, clean, _ = (self.copy(i * 3 + n) for n in (1, 2, 3))
+                stamp = edited.stat().st_mtime_ns
+                edited.write_bytes(b"edit")
+                os.utime(edited, ns=(stamp, stamp))
+                # Filesystem change time is not a reliable edit indicator on every platform.
+                later = time.time_ns() + 10**9
+                os.utime(str(edited) + session.OWNER_SUFFIX, ns=(later, later))
+                if action == "clear":
+                    status = self.s.copies_status()
+                    self.assertIn(edited.name, status["review"])
+                    self.s.clear_copies(status["confirmation"])
+                else:
+                    self.s._prune()
+                self.assertEqual(edited.read_bytes(), b"edit")
+                self.assertFalse(clean.exists())
 
     def test_recheck_after_listing_for_clear_and_prune(self):
         real_delete = self.s._delete

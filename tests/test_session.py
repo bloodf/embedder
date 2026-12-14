@@ -898,7 +898,7 @@ class Apply(Base):
         t = time.time() - days_old * 86400
         os.utime(path, (t, t))
         with open(path + session.OWNER_SUFFIX, "w", encoding="ascii") as f:
-            f.write("%d %d" % (os.getppid(), os.stat(path).st_mtime_ns))
+            f.write(fixtures.owner_note(path, os.getppid()))
         return path
 
     def names(self):
@@ -945,7 +945,7 @@ class Apply(Base):
         # a new OrcaSlicer session: the process that wrote the copies has ended, so they may go at once
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write("%d %d" % (self.ended_pid(), os.stat(c["path"]).st_mtime_ns))
+                f.write(fixtures.owner_note(c["path"], self.ended_pid()))
         fresh = session.Session(self.storage, self.store.effective)
         self.assertEqual(fresh.copies_status()["count"], 1)
         fresh.clear_copies(fresh.copies_status()["confirmation"])
@@ -958,7 +958,7 @@ class Apply(Base):
         second = self.apply(self.load()["job"], [self.pocket()])
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write("%d %d" % (self.ended_pid(), os.stat(c["path"]).st_mtime_ns))
+                f.write(fixtures.owner_note(c["path"], self.ended_pid()))
         b = session.Session(self.storage, self.store.effective)
         job_id, source = b.new_job()
         shutil.copyfile(first["path"], source)
@@ -978,7 +978,7 @@ class Apply(Base):
         self.apply(self.load()["job"], [self.pocket()])
         ended = self.ended_pid()
         with open(first["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-            f.write("%d %d" % (ended, os.stat(first["path"]).st_mtime_ns))
+            f.write(fixtures.owner_note(first["path"], ended))
         live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(lambda: (live.kill(), live.wait()))
         lease = first["path"] + session.READER_SUFFIX + str(live.pid)

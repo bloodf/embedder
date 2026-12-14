@@ -199,7 +199,7 @@ Objetos cortados com conectores, objetos de malha pura sem lista de peças e arq
 <details>
 <summary>Para onde vão as cópias? Elas se acumulam?</summary>
 
-O Embedder mantém a cópia mais nova de cada projeto, as cópias em uso e os arquivos cuja data de gravação original não consegue verificar. Após aplicar, ele apaga as cópias elegíveis com mais de 30 dias ou além das dez elegíveis mais recentes. Em **Configurações > Cópias antigas do projeto**, confira separadamente os nomes dos arquivos preservados para revisão. **Apagar cópias antigas** só remove as cópias que você confirmou e que continuam inalteradas e fora de uso. Use **Arquivo > Salvar projeto como** para guardar sua própria cópia.
+O Embedder mantém a cópia mais nova de cada projeto, as cópias em uso e os arquivos cuja data de gravação ou conteúdo original não consegue verificar. Isso inclui cópias de versões anteriores sem soma de verificação. Após aplicar, ele apaga as cópias elegíveis com mais de 30 dias ou além das dez elegíveis mais recentes. Em **Configurações > Cópias antigas do projeto**, confira separadamente os nomes dos arquivos preservados para revisão. **Apagar cópias antigas** só remove as cópias que você confirmou e que continuam inalteradas e fora de uso. Use **Arquivo > Salvar projeto como** para guardar sua própria cópia.
 </details>
 
 <details>

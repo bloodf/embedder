@@ -67,12 +67,12 @@ lease. Listing copies renews the lease. Loading another project releases it. Lea
 processes and those older than `STALE_JOB_DAYS` lapse.
 
 A regular file directly in storage must match the generated name and have a readable owner note
-with the original write time matching its current mtime. PID-only, missing, malformed and changed
-records go to manual review. After Apply, verified eligible copies past the most recent
+with the original write time and SHA-256 checksum. Content checks and removal run off the UI thread.
+Legacy, missing, malformed and changed records go to manual review. After Apply, verified eligible copies past the most recent
 `KEEP_COPIES` (10), or older than `KEEP_DAYS` (30), may be pruned. The reply counts these in
 `pruned`. A manual clear accepts a single-use confirmation of the listed file versions. It intersects
 that snapshot with a fresh eligibility list. Both paths recheck leases, writer, device, inode, change
-time, write time and size before unlinking.
+time, write time, size and contents before unlinking.
 
 ## Page protocol
 
@@ -112,8 +112,8 @@ Plugin to page:
 | `copies.clear` | `confirmation` | `{removed, freed, failed}` plus the updated status |
 
 `project.open` only accepts a `.3mf` that sits directly in the storage folder. `pocket.auto_fridge` takes magnet
-inserts only (`not_magnet` otherwise). Each applied copy has a `<copy>.owner` note, `<pid> <mtime_ns>`: a copy whose
-mtime no longer matches was saved over by the user and is never cleaned up.
+inserts only (`not_magnet` otherwise). Each applied copy has a `<copy>.owner` note, `<pid> <mtime_ns> <sha256>`. The digest comes from
+the completed private ZIP before publication. Any mismatch or read failure protects the copy.
 
 ### Settings
 

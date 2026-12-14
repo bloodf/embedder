@@ -262,6 +262,13 @@ class RoundTrip(Base):
         self.assertEqual(opened, [os.path.realpath(applied["path"])])
         self.assertEqual(self.error("project.open", path=self.src), "bad_request")
 
+    def test_copy_verification_and_removal_run_off_the_ui_thread(self):
+        service = plugin.get_session(self.page)
+        for command, method in (("copies.status", "copies_status"), ("copies.clear", "clear_copies")):
+            with self.subTest(command=command), mock.patch.object(
+                    service, method, side_effect=lambda *a: {"worker": threading.current_thread() is not threading.main_thread()}):
+                self.assertTrue(self.call(command)["worker"])
+
     def test_old_copies_status_and_clear(self):
         old = os.path.join(self.storage, "Cube-embedder-20250101-000000-abcdef.3mf")
         new = os.path.join(self.storage, "Cube-embedder-20260101-000000-abcdef.3mf")
@@ -270,7 +277,7 @@ class RoundTrip(Base):
                 f.write(b"x" * 300)
             os.utime(path, (t, t))
             with open(path + ".owner", "w", encoding="ascii") as f:
-                f.write("%d %d" % (os.getppid(), os.stat(path).st_mtime_ns))
+                f.write(fixtures.owner_note(path, os.getppid()))
         status = self.call("copies.status")
         token = status.pop("confirmation")
         self.assertEqual(status, {"count": 1, "bytes": 300, "kept": 1})

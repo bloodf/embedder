@@ -37,7 +37,7 @@ COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3m
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
-OWNER_SUFFIX = ".owner"      # <copy>.owner: "<pid> <mtime_ns>" of the OrcaSlicer process that wrote the copy, and when
+OWNER_SUFFIX = ".owner"      # <copy>.owner: "<pid> <mtime_ns> <sha256>" for the copy as published
 READER_SUFFIX = ".reader-"   # <copy>.reader-<pid>: an OrcaSlicer process loaded the copy; a lease renewed while it runs
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
@@ -81,13 +81,22 @@ class Copy:
     written: int
     size: int
     owner: int
+    digest: str = ""
 
     @classmethod
     def verified(cls, path, st):
-        pid, written = _note(path, st.st_ctime_ns)
-        if pid and written == st.st_mtime_ns and stat.S_ISREG(st.st_mode):
-            return cls(path, st.st_dev, st.st_ino, st.st_ctime_ns, written, st.st_size, pid)
+        pid, written, digest = _note(path, st.st_ctime_ns)
+        if pid and digest and written == st.st_mtime_ns and stat.S_ISREG(st.st_mode):
+            return cls(path, st.st_dev, st.st_ino, st.st_ctime_ns, written, st.st_size, pid, digest)
         return None
+
+    def unchanged(self):
+        try:
+            return (self.verified(self.path, os.lstat(self.path)) == self
+                    and _file_digest(self.path) == self.digest
+                    and self.verified(self.path, os.lstat(self.path)) == self)
+        except OSError:
+            return False
 
 
 @dataclass(frozen=True)
@@ -879,11 +888,17 @@ class Session:
         tail = "-embedder-%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), job.id[:6])
         # budget for the longest name tried (-99.3mf) and its temporary file, so every collision retry fits
         base = os.path.join(self.storage, _fit_stem(job.stem, self.storage, tail + "-99.3mf") + tail)
+        digest = None
+
+        def remember(tmp):
+            nonlocal digest
+            digest = _file_digest(tmp)
+
         for n in range(1, 100):
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
-                ids, cleanup_failed = threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
-                return out, ids, cleanup_failed
+                ids, cleanup_failed = threemf.write(job.pkg, out, job.plate, adds, remove, pauses, before_publish=remember)
+                return out, ids, cleanup_failed, digest
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
                     raise SessionError(e.code, e.detail) from None
@@ -968,7 +983,7 @@ class Session:
                   "placements": [x.describe(job) for x in placements],
                   "suppressed": [{"target_z": z, "reason": reason} for z, reason in suppressed],
                   "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses if z in effective]}
-        out, ids, cleanup_failed = self._write(job, adds, remove, pauses)
+        out, ids, cleanup_failed, digest = self._write(job, adds, remove, pauses)
         if cleanup_failed:
             warnings.add("cleanup_failed")
         for x, data in zip(placements, result["placements"]):
@@ -980,7 +995,7 @@ class Session:
             if self.job is not None and self.job.id == job.id:
                 self.job = replace(self.job, applied=True)
         try:
-            if not _note_owner(out):
+            if not _note_owner(out, digest):
                 warnings.add("cleanup_failed")
             result["pruned"] = self._prune(warnings)
         except Exception:   # housekeeping must never hide an already published copy
@@ -989,8 +1004,8 @@ class Session:
 
     # -------------------------------------------------------------- applied copies
 
-    def _old_copies(self):
-        """Verified candidates, newest first. Files without a trustworthy write time are for manual review only."""
+    def _old_copies(self, *, verify=True):
+        """Newest first. For automatic pruning, defer hashing until a file is actually due for removal."""
         found, names = [], set(os.listdir(self.storage))
         for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
@@ -1018,7 +1033,10 @@ class Session:
             if project not in seen:
                 seen.add(project)
             elif copy and path not in written and path != reading and not _read(path, names) and _free(copy):
-                old.append(copy)
+                if verify and not copy.unchanged():
+                    review.append(os.path.basename(path))
+                else:
+                    old.append(copy)
         return old, len(found) - len(old), review
 
     def _delete(self, copies):
@@ -1028,7 +1046,7 @@ class Session:
             path = copy.path
             try:
                 # A save, replacement or reader can arrive even after the final listing.
-                if _read(path, os.listdir(self.storage)) or not _free(copy):
+                if not _free(copy) or not copy.unchanged() or _read(path, os.listdir(self.storage)):
                     continue
                 with self.lock:
                     if path in self.written or path == self.reading or Copy.verified(path, os.lstat(path)) != copy:
@@ -1047,7 +1065,7 @@ class Session:
         """After an apply: drop old copies past KEEP_COPIES or KEEP_DAYS. Best effort: a copy that can't be deleted
         now is tried again after the next apply. Returns how many went."""
         try:
-            old, _, _ = self._old_copies()
+            old, _, _ = self._old_copies(verify=False)
         except OSError:
             if warnings is not None:
                 warnings.add("cleanup_failed")
@@ -1077,38 +1095,53 @@ class Session:
                 raise SessionError("bad_request", "check the list of copies again")
             _, confirmed = self.confirmation
             self.confirmation = None
-        removed, freed, failed = self._delete([c for c in self._old_copies()[0] if c in confirmed])
+        removed, freed, failed = self._delete([c for c in self._old_copies(verify=False)[0] if c in confirmed])
         return {"removed": removed, "freed": freed, "failed": failed, **self.copies_status()}
 
 
-def _note_owner(copy):
-    """Best effort: a copy without a note is always kept. The write time tells a copy the user
-    saved over in place (OrcaSlicer's Save) from Embedder's own, which the clean-up may delete."""
+def _file_digest(path):
+    """Read one regular file in bounded chunks. An unreadable or replaced file is never eligible."""
+    def open_file(name, flags):
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
     try:
-        written = os.stat(copy).st_mtime_ns
-        with open(copy + OWNER_SUFFIX, "x", encoding="utf-8") as f:
-            f.write("%d %d" % (os.getpid(), written))
+        with open(path, "rb", opener=open_file) as stream:
+            st = os.fstat(stream.fileno())
+            if stat.S_ISREG(st.st_mode) and os.path.samestat(st, os.lstat(path)):
+                return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError:
+        pass
+    return None
+
+
+def _note_owner(copy, digest=None):
+    """Record the private ZIP's hash. A missing note always protects the published copy."""
+    if not digest:
+        return False
+    try:
+        written = os.lstat(copy).st_mtime_ns
+        with open(copy + OWNER_SUFFIX, "x", encoding="ascii") as f:
+            f.write("%d %d %s" % (os.getpid(), written, digest))
         return True
     except OSError:
         return False
 
 
 def _note(copy, changed_ns=None):
-    """(pid, written mtime_ns) from the copy's note; either None when missing (a note before 0.14 has the pid only)."""
+    """Return (pid, mtime_ns, sha256). Older notes lack the digest and cannot authorize removal."""
     try:
         note = os.lstat(copy + OWNER_SUFFIX)
-        if not stat.S_ISREG(note.st_mode):
-            return None, None
-        # A save or replacement can preserve mtime. POSIX ctime after our note still proves a change.
+        if not stat.S_ISREG(note.st_mode) or note.st_size > 128:
+            return None, None, None
         if os.name == "posix" and changed_ns is not None and changed_ns > note.st_mtime_ns:
-            return None, None
+            return None, None, None
         with open(copy + OWNER_SUFFIX, encoding="ascii") as f:
-            match = re.fullmatch(r"([1-9][0-9]{0,9})(?: ([0-9]{1,20}))?\s?", f.read(64))
+            match = re.fullmatch(r"([1-9][0-9]{0,9})(?: ([0-9]{1,20})(?: ([0-9a-f]{64}))?)?\s?", f.read(129))
     except (OSError, UnicodeError):
-        return None, None
+        return None, None, None
     if not match or int(match[1]) > 2**31 - 1:
-        return None, None
-    return int(match[1]), int(match[2]) if match[2] else None
+        return None, None, None
+    return int(match[1]), int(match[2]) if match[2] else None, match[3]
 
 
 def _part_name(p):

@@ -12,7 +12,7 @@ All notable changes to this project are documented here. The format follows
 - Review each printed insert by object, position and polarity in the result, including open pockets.
 
 ### Fixed
-- Cleanup protects edited and unverifiable copies. Clear rechecks the exact files you confirmed.
+- Cleanup checks each copy against the original file contents, even if the edit preserved its size and date. Copies from older versions without a checksum stay available for manual review.
 - Export preserves custom layer commands and the component hierarchy in compact projects.
 - Automatic fridge placement accounts for corners, vents, other cuts and the base edges. It keeps
   the chosen mode and polarity and reports any objects or magnets that did not fit.
