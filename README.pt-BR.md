@@ -82,21 +82,21 @@ O Embedder é um projeto independente, que não é feito nem mantido pela equipe
 
 | | Recurso | O que você ganha |
 |---|---|---|
-| | Bolsos embutidos | Uma cavidade selada sob uma cobertura (1,0 mm para ímãs e 0,6 mm para NFC, por padrão) em faces planas e em faces laterais verticais. A impressão pausa uma camada antes de a cavidade fechar. |
+| | Bolsos embutidos | A impressão sela uma cavidade sob uma cobertura numa face plana ou atrás de uma parede vertical. Por padrão, a cobertura é de 1,0 mm para ímãs e 0,6 mm para NFC. Confira a pausa na primeira camada acima da cavidade. |
 | | Bolsos abertos | Um bolso aberto em qualquer face, inclusive as inclinadas, para encaixar o inserto depois de imprimir. Sem pausa. |
 | | Formatos com respiro | Um disco fica num hexágono, e um bloco numa caixa com um respiro redondo de 1 mm em cada canto. O ar e a cola que sobra saem, e o inserto desce até o fundo. |
 | | Escolha o formato | Círculo, hexágono, quadrado ou retângulo, cada um o menor que segura o inserto. A escolha fica guardada para a predefinição. |
 | | Fendas em faces laterais | Atrás de uma parede vertical, o inserto fica de pé numa fenda vertical e entra por cima. |
-| | Ímãs de geladeira na base | Abaixo da lista de bolsos, **Ímãs de geladeira na base** (`Auto`, `1`, `2`, `4`) encontra a base do objeto selecionado e posiciona ali bolsos de ímã igualmente espaçados, longe da borda. Funciona só com ímãs: com uma etiqueta NFC ou uma porca no formulário, os botões esperam. Marque **Todos os objetos** para fazer isso em cada objeto da mesa com um clique. |
+| | Ímãs de geladeira na base | Escolha o ímã, a polaridade e o tipo de bolso. **Auto**, **1**, **2** ou **4** posiciona os bolsos na base com espaço para cantos, respiros e paredes. **Todos os objetos** tenta posicioná-los uma vez por objeto e informa quais foram ignorados. Confira a quantidade antes de aplicar. |
 | | Marca de polaridade | Marque um bolso de ímã como "N para cima" ou "S para cima". A marca aparece na lista de bolsos e no cartão de resultado depois de Aplicar, para você colocar cada ímã do lado certo. O OrcaSlicer e a impressora não a mostram na pausa: tenha a lista à mão. |
 | | Centralizar na face | Leva o bolso ao meio da face plana clicada, que é o que uma tampa, uma base ou um azulejo pedem. |
 | | Seus tamanhos | Qualquer disco, bloco ou porca, salvo com um nome e mantido entre as sessões. Uma porca de formato Disco é uma porca sextavada, medida entre faces; os outros formatos de bolso deixam folga para os cantos. |
-| | Insertos para deixar à mão | Abaixo da lista de bolsos, por exemplo "2 x 6x3 magnet, 1 x 25 mm NFC sticker", com as alturas em que a impressão vai pausar. Cada cópia do objeto conta. |
+| | Insertos para deixar à mão | A lista conta cada cópia impressa, inclusive os insertos que você manteve e os bolsos abertos. Confira cada pausa separadamente. |
 | | Pausas compartilhadas | Bolsos que terminam na mesma altura dividem uma pausa. |
 | | Avisos ao posicionar | Cobertura fina, bolso que sai da peça, etiqueta NFC a menos de 10 mm de um ímã ou um G-code seu já na camada da pausa. |
-| | Cópia segura | **Aplicar** grava um novo arquivo de projeto e o abre. O seu projeto nunca é gravado. |
+| | Cópia segura | **Aplicar** grava um novo projeto. Clique em **Abrir no OrcaSlicer** para abrir essa cópia. O projeto original permanece intacto. |
 | | Remover ou reaplicar | Os bolsos e as pausas do Embedder são marcados. Carregue o projeto de novo e eles aparecem na lista, prontos para remover. |
-| | Pasta em ordem | Depois de cada **Aplicar**, as cópias além das 10 mais recentes ou com mais de 30 dias são apagadas. |
+| | Pasta em ordem | O Embedder verifica as cópias antigas antes de apagá-las. Os arquivos que ele não consegue verificar ficam na pasta do plugin para revisão manual. |
 
 Tamanhos prontos, em mm:
 
@@ -118,10 +118,10 @@ As regras completas dos formatos de bolso, da pausa, dos avisos e dos limites es
 1. Abra o projeto no OrcaSlicer e escolha a mesa com a peça.
 2. Abra a aba **Embedder** e clique em **Carregar projeto**.
 3. Em **Inserto**, escolha um tamanho da lista, ou escolha **Tamanho personalizado…** no fim dela e informe o seu. Em **Tipo de bolso**, escolha **Embutido** ou **Aberto**.
-4. Gire a peça e clique na face onde o inserto vai. Marque **Centralizar na face** para levá-lo ao meio. **Este bolso** mostra o que vai dentro, onde a impressão pausa e a cobertura; **Dimensões** abre o tamanho e a posição.
+4. Clique numa face ou pressione Enter na visualização 3D para usar o teclado. Escolha a peça e a face. Use **Deslocamentos** para indicar a posição a partir do centro da peça. **Dimensões** mostra a posição e as medidas do encaixe.
 5. Clique em **Adicionar bolso**. Adicione outros do mesmo jeito.
-6. Clique em **Aplicar** e depois em **Abrir no OrcaSlicer**. No novo projeto, use **Arquivo > Salvar projeto como** para guardá-lo.
-7. Fatie. Na pré-visualização, a pausa aparece no controle de camadas logo acima de cada bolso embutido.
+6. Clique em **Aplicar** para salvar uma nova cópia e depois em **Abrir no OrcaSlicer**. Se a abertura falhar ou você negar a permissão, use **Arquivo > Abrir projeto** com o caminho indicado no resultado. Use **Arquivo > Salvar projeto como** para guardar a cópia fora da pasta do plugin.
+7. Confira se a nova cópia está aberta. Fatie e verifique cada pausa prevista no controle de camadas. Se faltar alguma, resolva isso antes de imprimir.
 8. Comece a impressão. Quando ela pausar, coloque o inserto e retome.
 
 <p align="center">
@@ -131,9 +131,9 @@ As regras completas dos formatos de bolso, da pausa, dos avisos e dos limites es
   </picture>
 </p>
 
-Para mover um bolso, arraste-o na vista 3D: ele desliza pela superfície e acompanha a face embaixo dele. Clique em um bolso, ou na linha dele em **Bolsos a adicionar**, para selecioná-lo. O formulário passa a alterar esse bolso no lugar (tamanho, tipo, rotação, cobertura), as setas o movem 0,5 mm pela face (5 mm com Shift), R o gira 15° e Delete o remove. Um bolso que um Aplicar anterior já gravou fica onde está: marque-o para remoção e coloque-o de novo.
+Para editar um bolso, selecione a linha em **Bolsos a adicionar**. Arraste o bolso, use **Mover para cá** em **Posicionar sem a visualização 3D** ou, com o foco na visualização 3D, use as setas para movê-lo 0,5 mm por vez (5 mm com Shift). R gira o bolso 15°. A fenda embutida na lateral acompanha a parede e não permite rotação. Delete remove o bolso selecionado. Para mover um bolso já salvo, marque-o para remoção e posicione-o de novo.
 
-Um **Aplicar** por carga: para mudar os bolsos depois, abra o novo projeto, clique em **Carregar projeto** de novo e reaplique.
+Cada carregamento gera no máximo uma cópia. Se o prazo de resposta se esgotar, repita o mesmo pedido para recuperar o resultado. Se o tamanho ou a folga mudou em outra janela, confira a prévia atualizada e clique em **Aplicar** de novo. Para fazer outras alterações, abra a nova cópia e clique em **Carregar projeto**.
 
 ## 🔒 Privacidade e segurança
 
@@ -149,9 +149,9 @@ Uma cópia aplicada contém o projeto inteiro, então cuide dela como do origina
 ## ❓ Perguntas frequentes
 
 <details>
-<summary>Por que Aplicar abre um projeto novo em vez de alterar o meu?</summary>
+<summary>Onde está o projeto que salvei com Aplicar?</summary>
 
-Os plugins do OrcaSlicer 2.5 não conseguem ler nem alterar a geometria do projeto aberto, e não desenham na visualização 3D do OrcaSlicer. Por isso o Embedder pede ao OrcaSlicer uma cópia da mesa atual, grava cada bolso como uma peça negativa e cada pausa num arquivo novo ao lado dela, e pede ao OrcaSlicer que abra esse arquivo. Use **Arquivo > Salvar projeto como** para guardá-lo.
+Os plugins do OrcaSlicer 2.5 trabalham numa cópia exportada da mesa atual. **Aplicar** salva os bolsos e as pausas num novo arquivo na pasta do plugin. Clique em **Abrir no OrcaSlicer**. Se a abertura falhar, o resultado mostra o caminho para usar em **Arquivo > Abrir projeto**. Confira o nome do arquivo antes de fatiar.
 </details>
 
 <details>
@@ -163,7 +163,7 @@ O Embedder mostra o motivo. Bolsos embutidos são bloqueados quando a sequência
 <details>
 <summary>A impressão não pausou.</summary>
 
-Confira três coisas. A sequência de impressão precisa ser "Por camada". O perfil da impressora precisa ter um G-code de pausa. E, se você mudou a altura de camada depois de Aplicar, as camadas mudaram de lugar: carregue o novo projeto de novo e reaplique. Quando um G-code seu já está na camada da pausa, o Embedder o mantém e não adiciona pausa ali; ele avisa assim que você posiciona o bolso.
+Confira se a sequência de impressão é “Por camada” e se o perfil da impressora tem um G-code de pausa. Se mudou a altura de camada, carregue o novo projeto de novo. Quando as pausas mudarem, **Atualizar pausas** salva uma cópia atualizada. Abra essa cópia e confira o controle de camadas. O Embedder preserva os comandos de camada existentes e avisa quando um deles ocupa o lugar de uma pausa.
 </details>
 
 <details>
@@ -181,7 +181,7 @@ Pode, na nova cópia. Abra-a, clique em **Carregar projeto** de novo, e o Embedd
 <details>
 <summary>Meu objeto tem várias cópias. Cada uma ganha um bolso?</summary>
 
-Ganha. Uma peça negativa corta todas as cópias, e a lista de insertos conta cada uma. Quando as cópias diferem por mais do que uma rotação em Z e um deslocamento, nenhum bolso é oferecido.
+Sim. Uma peça negativa corta todas as cópias daquele objeto. A lista de insertos conta as instâncias imprimíveis na mesa. As cópias precisam ter a mesma escala e orientação, salvo uma rotação em Z e um deslocamento.
 </details>
 
 <details>
@@ -199,7 +199,7 @@ Objetos cortados com conectores, objetos de malha pura sem lista de peças e arq
 <details>
 <summary>Para onde vão as cópias? Elas se acumulam?</summary>
 
-Cada Aplicar grava uma nova cópia na pasta do plugin. O Embedder sempre mantém a cópia mais nova de cada projeto e todas as gravadas desde que o OrcaSlicer foi aberto, porque o OrcaSlicer pode estar com elas abertas. Depois de cada Aplicar, ele apaga as cópias além das 10 mais recentes e as com mais de 30 dias. **Configurações > Cópias antigas do projeto** mostra quantas podem sair e quanto espaço ocupam, e **Apagar cópias antigas** apaga todas de uma vez, depois de perguntar. Arquivos que você mesmo pôs na pasta nunca são tocados, nem uma cópia sobre a qual você salvou com **Arquivo > Salvar**. Mesmo assim, use **Salvar projeto como** para guardar seu trabalho num lugar seu.
+O Embedder mantém a cópia mais nova de cada projeto, as cópias em uso e os arquivos cuja data de gravação original não consegue verificar. Após aplicar, ele apaga as cópias elegíveis com mais de 30 dias ou além das dez elegíveis mais recentes. Em **Configurações > Cópias antigas do projeto**, confira separadamente os nomes dos arquivos preservados para revisão. **Apagar cópias antigas** só remove as cópias que você confirmou e que continuam inalteradas e fora de uso. Use **Arquivo > Salvar projeto como** para guardar sua própria cópia.
 </details>
 
 <details>

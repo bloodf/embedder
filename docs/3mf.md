@@ -59,6 +59,12 @@ A magnet with a polarity carries it before the mode: `Embedder 6x3 magnet (N up)
 part's name when it saves a project, so the polarity is still there when the copy is applied again and its pause
 says it once more. The name is how a later load recognises it (`^Embedder (.+?)(?: \(([NS]) up\))? \((embedded|open)\)$`,
 subtype `negative_part`) and offers to remove or re-apply it. Parts without that pattern are never touched.
+
+Saved and custom sizes include a suffix with the insert kind, dimensions and escaped id,
+as in `Embedder Workshop [magnet 7x3 mm #user-1] (S up) (open)`. The suffix distinguishes
+different sizes with the same display name after reload, even after a preset is deleted. Older parts
+without this information retain their original label. Their exact custom dimensions cannot be recovered.
+
 Removing a part deletes its `<component>`, its mesh `<object>` and its `<part>` entry.
 
 ### The matrix
@@ -73,7 +79,8 @@ all get the same part, so Embedder only plans on objects whose instances differ 
 On a multi-plate project the plate's origin is offset by the bed size with a 20 percent gap
 (`PLATE_GAP = 0.2`, from Orca's logical plate gap, 1.2 x the bed size). A build item belongs to the first
 plate listed for it in `model_settings.config` (`<plate>/<model_instance>`, object id plus instance
-number); an instance missing from those lists goes to the first plate whose area its bounding box touches.
+number). An unlisted instance goes to the first plate its bounding box touches. When the bed
+bounds are known, this check also excludes parked instances from a single plate.
 
 For an object whose meshes sit inline in the main model, the new mesh `<object>` is written right before
 the object that references it, and the new `<component>` copies its `p:path` (if any) from the component
@@ -116,9 +123,9 @@ of the object's first part, which names the file the new mesh went into.
 
 On Apply, Embedder replaces its own pauses (type 1, empty G-code and an `extra` starting with `Embedder:`).
 It keeps custom commands, color changes, other pauses and unrelated XML. It refuses ambiguous plate or
-component layouts before saving a copy. Entries are sorted by `top_z`. If a non-Embedder
-entry already sits within 0.001 mm of a pause height, Embedder keeps it and adds no pause there (the
-`existing_gcode_at_layer` warning).
+component layouts before saving a copy. A user entry less than 0.001 mm from a target height
+suppresses the new pause (`existing_gcode_at_layer`). An entry at 19.25 mm and a target at
+19.20 mm remain separate in the XML. Check how the host resolves nearby heights on the layer slider.
 
 ### Where the pause goes
 

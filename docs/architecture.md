@@ -6,10 +6,9 @@ project in `ui/`, built into one offline HTML file (`src/embedder/ui/app.html`) 
 
 ## Why it works on a copy
 
-OrcaSlicer 2.5 plugins cannot read or edit live geometry, and cannot draw or pick in Orca's 3D view.
-The one route is the host's `plater().export_3mf_copy(path)`: export a copy, edit the copy, ask Orca
-to open it. So Embedder never changes the user's project. Every result is a new `.3mf` in the plugin's
-storage folder. (`orca_organizer` uses the same route.)
+OrcaSlicer 2.5 plugins cannot edit live geometry or draw in Orca’s 3D view.
+`project.load` uses `plater().export_3mf_copy(path)` for the source. `project.apply` saves a new
+`.3mf` in plugin storage. Only the separate **Open in OrcaSlicer** action sends `project.open`.
 
 ## Modules
 
@@ -62,15 +61,18 @@ was still reading a dropped job answers `stale_job`.
 
 Starting a new load deletes the older job folders.
 
-Applied copies are the files the user opens and saves, so some are always kept: the newest copy of each
-project (a copy of a copy counts as the same project, by the name before the first `-embedder-`) and every
-copy written since the plugin loaded (`Session.written`), since OrcaSlicer may have any of those open. A copy
-loaded in any window is kept too: loading an applied copy leaves a lease `<copy>.reader-<pid>` next to it, renewed
-while that window lists copies and dropped when it loads another project; a lease of an ended process, or one not
-renewed for `STALE_JOB_DAYS`, lapses. The others are "old copies". After each apply, old copies past the `KEEP_COPIES` (10) most recent, or older
-than `KEEP_DAYS` (30), are deleted; the apply reply counts them in `pruned`. A copy that cannot be deleted
-is tried again after the next apply. `copies.status` reports the old copies and `copies.clear` deletes all
-of them. Only names of the applied-copy form directly in the storage folder are touched, never links.
+Cleanup protects the newest copy of each project, identified by the stem before the first
+`-embedder-`, and copies written by this process. Loading a copy leaves a `<copy>.reader-<pid>`
+lease. Listing copies renews the lease. Loading another project releases it. Leases of ended
+processes and those older than `STALE_JOB_DAYS` lapse.
+
+A regular file directly in storage must match the generated name and have a readable owner note
+with the original write time matching its current mtime. PID-only, missing, malformed and changed
+records go to manual review. After Apply, verified eligible copies past the most recent
+`KEEP_COPIES` (10), or older than `KEEP_DAYS` (30), may be pruned. The reply counts these in
+`pruned`. A manual clear accepts a single-use confirmation of the listed file versions. It intersects
+that snapshot with a fresh eligibility list. Both paths recheck leases, writer, device, inode, change
+time, write time and size before unlinking.
 
 ## Page protocol
 
@@ -103,11 +105,11 @@ Plugin to page:
 | `project.load` | | the job description below (asynchronous) |
 | `mesh.chunk` | `job`, `object`, `part`, `kind` (`pos` or `idx`), `i` | `{i, chunks, bytes, data}` (base64) |
 | `pocket.plan` | see below | the planned pocket or a block |
-| `pocket.auto_fridge` | `job`, `object` (an index, or `"all"`: each object once), `count` (`auto` or `1`..`8`), `spread`, optional `magnet_grade` / `fridge_surface` overrides, plus the insert and pocket options | `{items: [{args, plan}, ...], count, short}` (asynchronous); `short`: a fixed count did not fit, so fewer pockets were placed (never two closer than a pocket width plus a 1.2 mm wall) |
-| `project.apply` | `job`, `pockets`, `remove` (at least one of them non-empty; a repeated id counts once) | `{path, name, pockets, removed, pauses, warnings, pruned}` (asynchronous); each pause is `{top_z, extra, items}`, `extra` the G-code comment and `items` the same as data (`[{label, polarity, n}]`) for the page to word in its language |
+| `pocket.auto_fridge` | `job`, `object` (index or `"all"`), `count` (`auto` or 1–8), `spread`, optional `magnet_grade` / `fridge_surface`, insert, pocket options, `others`, `remove` | `{items, count, short, skipped}` with a plan and arguments per candidate. Skipped or undersupplied objects carry their name and reason. |
+| `project.apply` | `job`, `pockets` including each plan’s `revision`, and `remove` | `{path, name, pockets, removed, placements, pauses, suppressed, warnings, pruned}`. Each effective pause has `top_z`, comment `extra` and structured `items`. |
 | `project.open` | `path` | `{open: "asked" or "none"}`; error `open_denied` when OrcaSlicer's prompt to start a program was answered No |
-| `copies.status` | | `{count, bytes, kept}`: the old applied copies that may be deleted, and how many are kept |
-| `copies.clear` | | `{removed, freed, failed}` plus the status afterwards |
+| `copies.status` | | `{count, bytes, kept}`, optional `review` filenames and `confirmation` for an eligible set |
+| `copies.clear` | `confirmation` | `{removed, freed, failed}` plus the updated status |
 
 `project.open` only accepts a `.3mf` that sits directly in the storage folder. `pocket.auto_fridge` takes magnet
 inserts only (`not_magnet` otherwise). Each applied copy has a `<copy>.owner` note, `<pid> <mtime_ns>`: a copy whose
@@ -134,16 +136,16 @@ preset values (`layer_height`, `initial_layer_print_height`, `machine_pause_gcod
 `raft_layers`, `printable_area`) for projects that carry no settings of their own. The reply describes the
 job: the job id, project name, plate, `settings`, global `blocks`, the `objects` on the plate (each with its
 parts, vertex and triangle counts, chunk counts and an `embedded_block` code), the `existing` Embedder
-parts (an embedded one with a `block` code when its pause can no longer be written: Apply refuses with `kept_blocked`
-until it is marked for removal) and the `pauses` on the plate.
+parts, the saved `pauses` and the `refresh_pauses` flag. A retained pocket that cannot be placed on
+the new grid carries a `block`. Apply refuses with `kept_blocked` until it is marked for removal.
 
 Meshes are sent in plate coordinates. The page pulls them in chunks of 256 KiB of raw bytes
 (`CHUNK_BYTES`), base64-encoded, positions as float32 and indices as uint32, so one message stays small.
 A reply to a stale job id fails with `stale_job`.
 
-A build item's plate comes from `<plate>/<model_instance>` in `model_settings.config` (object id plus
-instance number, in build order); only an instance missing there is placed by position, from the cached
-bounding boxes of its parts.
+An instance is assigned by the object id and instance number in `<plate>/<model_instance>` in
+`model_settings.config`. For unlisted instances, known bed bounds also apply to a single plate.
+Parked copies outside those bounds contribute no printed inserts.
 
 ### Planning
 
@@ -153,15 +155,15 @@ bounding boxes of its parts.
 the insert's default, a hexagon for a disc and a rectangle for a block; anything else plans as blocked `bad_shape`),
 `cover`, `spin` (degrees about the pocket axis), `polarity` (magnets only: `N` or `S`, added to the pause text as "N up"; OrcaSlicer 2.5.3 shows that text nowhere, so the page's list and result card are where the user reads it), `center`
 (`true`: move the point to the area-weighted middle of the flat face around `tri`, the coplanar triangles
-joined to it through shared edges; the clicked point stays when that middle is off the face) and `others`
-(the other pockets already placed, for the NFC-near-magnet check).
+joined through shared edges, keeping the clicked point if the middle lies outside), `others`
+(staged neighbours) and `remove` (retained cuts pending removal).
 
-Python is the single source of geometry. The page only draws the primitive Python returns. The point must
-lie within 1 mm of the triangle's plane. The reply carries the pocket's mode, face class, shape, size,
-transform, the `point` it was planned at (the face's middle under `center`), cavity `floor` and `top`,
-`pause_z`, the actual cover (never thinner than asked), label, kind, `copies` (instances of the object on the plate; each gets the insert), a preview mesh and `warnings`, or
-a `blocked` object with a stable `code`. An embedded pocket whose pause height already carries someone
-else's custom G-code gets the `existing_gcode_at_layer` warning here too, not only from apply.
+Python returns the geometry. The point must lie within 1 mm of the triangle’s plane. The reply
+carries the mode, face class, shape, cutter `size`, effective `depth`, transform, planned `point`,
+`floor`, `top`, cover, structured `insert`, `polarity`, printable `copies`, preview mesh, `instances`
+transforms for other copies, `revision` and `warnings`. A block has a stable `code`. `target_z` is
+the intended pause height. `pause_z` is null when `suppressed` is `not_printing`,
+`existing_gcode_at_layer` or `pause_will_not_run`.
 
 Projects without `model_settings.config` (`no_model_settings`) and bare mesh objects (`unsupported_object`)
 are refused while planning, so a pocket that apply could not write is never staged.
@@ -176,6 +178,9 @@ pocket steps from the `point` of its plan, where it is drawn, not from where it 
 One pocket is "in hand" on the page: the new one being placed, or a pocket of the list that was selected (a
 click on its marker in the 3D view or on its row). The form, the arrow keys (0.5 mm along the face, 5 mm
 with Shift, in the direction the camera shows), R (15 degrees) and a drag all change the pocket in hand.
+Embedded wall slots have a fixed angle. Enter on the viewer opens the same part, face and offset
+picker used without WebGL. A default ray through empty space tries a visible triangle from that
+direction. Explicit offsets never move to another point. Losing WebGL cancels an active drag.
 
 - **A click on a face always places a new pocket** and lets go of a selected one. A click on a pocket selects
   it; a click on nothing, Escape or **Done** lets go.
@@ -193,25 +198,32 @@ with Shift, in the direction the camera shows), R (15 degrees) and a drag all ch
 - **Letting go before the answer.** A pocket of the list let go (Escape, **Done**, another row, a click) while
   its last change is unplanned or unanswered is planned once more for its row, and the row takes that answer
   (or stays, saying why) even though the pocket is no longer in hand.
-- **A blocked answer.** A new pocket keeps it, flagged and without **Add pocket**, exactly as after a click
-  there. A pocket of the list goes back to where it was and the pocket panel says why, because the list only
-  holds pockets Apply can write (`verdict` in `ui/src/app/logic.ts`). Warnings never stop a move.
+- **A blocked answer.** The page explains a blocked new pocket and disables Add. A blocked move
+  restores the previous row. A failed refresh keeps the editable row marked stale and holds Apply
+  until a successful retry, edit or removal. A confirmed missing preset invalidates its rows.
+- **An unanswered read.** Job-scoped reads expire after 20 seconds. Loading another job cancels
+  the old reads, and their late replies cannot update the new job.
 
-Pockets that an earlier Apply already wrote (`existing`) are not movable: the project keeps only their name
-and mesh, not the insert, face, cover and rotation a new plan needs. They can be ticked for removal.
+Saved pockets can be marked for removal. Their name and mesh preserve identity and position,
+but a fresh plan still needs a chosen source face, cover and orientation.
 
 ### Applying
 
-`project.apply` re-plans every pocket (never trusting the page's earlier answer), then writes the copy.
-Pauses are recomputed from all embedded pockets on every apply, including the Embedder parts that stay
-because they were not in `remove`. A negative part cuts every instance of its object, so the pause text
-counts each pocket once per instance on the plate.
+The session reserves the job before planning, releases it after failure and refuses a concurrent
+write with `apply_busy`. It reads settings once and checks the resolved cut and insert against the
+preview revision. A mismatch returns `stale_preview` before publication. The page refreshes the
+previews and waits for another Apply.
 
-A successful apply ends the job: the new copy is the project now, and later `pocket.plan` or
-`project.apply` calls for that job answer `stale_job`. The page shows the result and asks for
-**Load project** again before more pockets, so a second apply never rebuilds from the old copy and drops
-the first one's pockets. The output name is claimed atomically (a hard link from the temporary file, or an
-exclusive create where links are not supported); a name already taken gets `-2`, `-3`, ...
+Each embedded pocket kept or added contributes to the new schedule once per printable instance.
+If the saved schedule differs, **Refresh pauses** can submit empty edit lists. Unchanged projects
+still reject an empty Apply. The result distinguishes placements, effective stops and suppressed
+targets. Placement identity includes object, instance, pocket, insert, position and polarity.
+
+The writer creates the temporary file exclusively and publishes by hard link or exclusive create,
+trying `-2`, `-3` and so on for occupied output names. A failed cleanup becomes a warning. An
+identical retry of the most recently committed request returns its saved result, even after a new
+load. Other requests for the finished job return `stale_job`. During a timeout the page keeps the
+request intact for retry. A late result after a new load remains separately accessible.
 
 ### Error codes
 
@@ -271,8 +283,9 @@ for a disc) plus clearance, depth is the thickness plus clearance, height is the
 width (block) plus Z clearance, centred on the clicked height and snapped to the grid. The back of the
 slot is one cover thickness behind the wall.
 
-**Pause.** `pause_z = cavity top + layer height`: the first layer that closes the cavity. Pockets with the
-same `pause_z` share one pause. The text is `Embedder: insert N x <label>, ...`.
+**Pause.** The target height is the cavity top plus one layer. Pockets at the same effective height
+share a pause. The text is `Embedder: insert N x <label>, ...`. Counts distinguish insert identity,
+dimensions and polarity.
 
 **Blocks** (embedded only; open pockets are never blocked by these): `tilted_face`, `by_object`
 (print sequence "by object", also read per plate), `no_pause_gcode`, `raft` (the object's own `raft_layers`
@@ -283,15 +296,18 @@ Also `below_bed`, `no_floor` (no printed layer under the cavity), `pause_too_low
 second layer) and `no_layer_height`. `instances_differ` (instances differ by more than a Z rotation and a
 move) blocks both modes, because one part cuts every instance.
 
-**Warnings:** `thin_cover` (cover under two layers on a top or bottom face, under 0.8 mm for a side wall),
-`breaks_surface` (an embedded cavity leaves the part: probe columns through the centre and the rim are
-ray-tested against the clicked part's mesh above the top, through the middle and under the floor; for a side
-slot they must be inside the solid just above its floor and just under its top. The rim is twelve points round a
-circle, the hexagon's six corners and the middle of its six flats, or the middle of the box's four edges and the furthest reach of each
-corner vent), `nfc_near_magnet` (NFC pocket within 10 mm of a magnet pocket, measured from a circle's rim or the
-furthest corner of any other pocket, vents included), `existing_gcode_at_layer` (someone else's custom G-code already on
-the pause layer; no Embedder pause is added there), and from apply only `pause_will_not_run` (a kept embedded pocket's
-pause is written but never runs: print sequence by object, or no pause G-code).
+**Fit checks.** The planner tests the rotated cutter outline, including vents, against nearby mesh
+triangles clipped to the cutter depth. Open and automatic pockets require an intact floor and sides.
+Manual embedded placement warns on `breaks_surface`. Automatic placement checks the bottom
+outline and keeps a 1.2 mm wall between cuts and at the base edge. A smaller count or skipped
+object is reported. The planner keeps the requested mode. Intersections with existing negative
+parts and other staged cuts block placement and Apply.
+
+**Warnings** include `thin_cover` (under two layers on a flat face or 0.8 mm on a side) and
+`nfc_near_magnet` (gap under 10 mm using each cut’s outer reach). The proximity check includes
+retained cuts and transformed additions in every printable instance. `existing_gcode_at_layer`
+preserves the user command and suppresses the new pause. A retained pause ignored under
+by-object printing or missing pause G-code gets `pause_will_not_run` and no insertion instructions.
 
 **Hold advisories** (pockets from `pocket.auto_fridge` carry `fridge: true`, and optionally `magnet_grade` and `fridge_surface`; `pocket.plan` and `project.apply` re-check them): `weak_magnet_hold`, `excessive_magnet_hold` and `hold_uncertain` (open or empty mesh, or no infill or filament density in the project). All grade and surface factors are uncalibrated estimates; none is a safety guarantee.
 

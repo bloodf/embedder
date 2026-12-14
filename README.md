@@ -82,21 +82,21 @@ Embedder is an independent project, not made or supported by the OrcaSlicer team
 
 | | Feature | What you get |
 |---|---|---|
-| | Embedded pockets | A cavity sealed under a cover (1.0 mm for magnets, 0.6 mm for NFC by default) on flat faces and upright side faces. The print pauses one layer before the cavity closes. |
+| | Embedded pockets | The print seals a cavity under a cover on a flat face or behind an upright wall. The default cover is 1.0 mm for magnets and 0.6 mm for NFC. Check the pause on the first layer above the cavity. |
 | | Open pockets | A pocket cut into any face, tilted ones included, for press-fit after printing. No pause. |
 | | Vented shapes | A disc sits in a hexagon and a block in a box with a 1 mm round vent on each corner. Air and spare glue get out, so the insert goes all the way down. |
 | | Pick the shape | Circle, hexagon, square or rectangle, each the smallest that holds the insert. Your pick is kept for its preset. |
 | | Side-face slots | Behind an upright wall the insert stands on edge in a vertical slot and is dropped in from above. |
-| | Fridge magnets on the bottom | Under the pocket list, **Fridge magnets on the bottom** (`Auto`, `1`, `2`, `4`) finds the bottom of the selected object and stages evenly spaced magnet pockets there, away from the edge. It works with magnets only: with an NFC tag or a nut in the form the buttons wait. Tick **All objects** to do it for every object on the plate in one click. |
+| | Fridge magnets on the bottom | Choose a magnet, its polarity and a pocket type. **Auto**, **1**, **2** or **4** places pockets on the base with room for corners, vents and walls. **All objects** tries each object once and reports any it skips. Check the staged count before applying. |
 | | Polarity mark | Mark a magnet pocket "N up" or "S up". The mark shows in the pocket list and on the result card after Apply, so each magnet goes in the right way round. OrcaSlicer and the printer do not show it at the pause: keep the list at hand. |
 | | Centre on the face | Puts the pocket in the middle of the flat face you click, which is what a lid, a base or a tile needs. |
 | | Your own sizes | Any disc, block or nut, saved by name and kept between sessions. A nut of shape Disc is a hex nut, measured across its flats; other pocket shapes clear its corners. |
-| | Inserts to have ready | Under the pocket list, for example "2 x 6x3 magnet, 1 x 25 mm NFC sticker", with the heights where the print will pause. Every copy of an object counts. |
+| | Inserts to have ready | The list counts each printed copy, including existing inserts you keep and open pockets. Check each pause separately. |
 | | Shared pauses | Pockets that end at the same height share one pause. |
 | | Warnings while you place | A thin cover, a pocket that reaches outside the part, an NFC tag within 10 mm of a magnet, or your own custom G-code already on the pause layer. |
-| | Safe copy | **Apply** writes a new project file and opens it. Your project is never written. |
+| | Safe copy | **Apply** writes a new project. Press **Open in OrcaSlicer** to open that copy. Your original stays unchanged. |
 | | Remove or re-apply | Pockets and pauses Embedder made are marked. Load the project again and they are listed, ready to remove. |
-| | Tidy storage | After each **Apply**, copies beyond the 10 most recent or older than 30 days are deleted. |
+| | Tidy storage | Embedder checks older copies before cleanup. Files it cannot verify stay in the plugin folder for manual review. |
 
 Built-in sizes, in mm:
 
@@ -118,10 +118,10 @@ The full rules for pocket shapes, the pause, warnings and limits are in [docs/po
 1. Open your project in OrcaSlicer and pick the plate with the part.
 2. Open the **Embedder** tab and press **Load project**.
 3. Under **Insert**, choose a size from the list, or pick **Custom size…** at its end and enter your own. Under **Pocket type**, choose **Embedded** or **Open**.
-4. Rotate the part and click the face where the insert goes. Tick **Centre on the face** to put it in the middle. **This pocket** shows what goes in, where the print pauses and the cover; **Dimensions** opens its size and position.
+4. Click a face or press Enter in the 3D view for the keyboard controls. Choose the part and face, then use **Offsets** for a point measured from the part’s centre. **Dimensions** shows the position and fit.
 5. Press **Add pocket**. Add more the same way.
-6. Press **Apply**, then **Open in OrcaSlicer**. In the new project, use **File > Save Project As** to keep it.
-7. Slice. In the preview, the pause shows on the layer slider just above each embedded pocket.
+6. Press **Apply** to save a new copy, then **Open in OrcaSlicer**. If opening fails or you decline the launch, use **File > Open Project** and the path on the result card. Use **File > Save Project As** to keep the copy outside plugin storage.
+7. Check that the new copy is open. Slice it and verify each expected pause on the layer slider. Resolve any missing pause before printing.
 8. Start the print. When it pauses, put the insert in and resume.
 
 <p align="center">
@@ -131,9 +131,9 @@ The full rules for pocket shapes, the pause, warnings and limits are in [docs/po
   </picture>
 </p>
 
-To move a pocket, drag it in the 3D view: it slides over the surface and turns to the face under it. Click a pocket, or its row under **Pockets to add**, to select it. The form then changes that pocket in place (size, type, rotation, cover), the arrow keys step it 0.5 mm along its face (5 mm with Shift), R turns it 15°, and Delete removes it. A pocket that an earlier Apply already wrote stays where it is: tick it for removal and place it again.
+To edit a pocket, select its row under **Pockets to add**. Drag it, choose **Move here** under **Place without the 3D view**, or focus the 3D view and use the arrow keys to step 0.5 mm (5 mm with Shift). R turns the pocket 15°. Embedded wall slots follow the wall and cannot be turned. Delete removes the selected pocket. To move one saved in an earlier copy, mark it for removal and place it again.
 
-One **Apply** per load: to change the pockets later, open the new project, press **Load project** again and re-apply.
+Each load can produce one copy. If Apply times out, retry the same request to recover the result. If a size or fit changed in another window, review the updated previews and press **Apply** again. To make further changes, open the new copy and press **Load project**.
 
 ## 🔒 Privacy and safety
 
@@ -149,9 +149,9 @@ An applied copy contains your whole project, so treat it like the original. A ma
 ## ❓ FAQ
 
 <details>
-<summary>Why does Apply open a new project instead of changing mine?</summary>
+<summary>Where is the project I saved with Apply?</summary>
 
-OrcaSlicer 2.5 plugins cannot read or change the geometry of the open project, and they cannot draw in OrcaSlicer's 3D view. So Embedder asks OrcaSlicer to export a copy of the current plate, adds each pocket as a negative part and each pause to a new file next to it, and asks OrcaSlicer to open that file. Use **File > Save Project As** to keep it.
+OrcaSlicer 2.5 plugins work on an exported copy of the current plate. **Apply** saves the pockets and pauses to a new file in the plugin folder. Press **Open in OrcaSlicer**. If it cannot start, the result card shows the path to use with **File > Open Project**. Check the file name before slicing.
 </details>
 
 <details>
@@ -163,7 +163,7 @@ Embedder shows the reason. Embedded pockets are blocked when the print sequence 
 <details>
 <summary>The print did not pause.</summary>
 
-Check three things. The print sequence must be "By layer". The printer profile must have a pause G-code. And if you changed the layer height after Apply, the layers moved: load the new project again and re-apply. When your own custom G-code already sits on the pause layer, Embedder leaves it alone and adds no pause there; it warns you as soon as you place the pocket.
+Check that the print sequence is “By layer” and that the printer profile has pause G-code. If you changed layer height, load the new project again. When the schedule changes, **Refresh pauses** saves an updated copy. Open that copy and check the slider. Embedder keeps existing layer commands and warns when one takes the place of a pause.
 </details>
 
 <details>
@@ -181,7 +181,7 @@ Yes, on the new copy. Open it, press **Load project** again, and Embedder lists 
 <details>
 <summary>My object has several copies. Does each one get a pocket?</summary>
 
-Yes. One negative part cuts every copy, and the list of inserts counts each one. When the copies differ by more than a Z rotation and a move, no pocket is offered at all.
+Yes. A negative part cuts every copy of that object. The insert list counts the printable instances on the plate. Copies must have the same orientation and scale apart from a Z rotation and a move.
 </details>
 
 <details>
@@ -199,7 +199,7 @@ Cut objects with connectors, bare mesh objects without a parts list, and hand-ma
 <details>
 <summary>Where do the copies go, and do they pile up?</summary>
 
-Each Apply writes a new copy into the plugin's storage folder. Embedder always keeps the newest copy of each project and every copy written since OrcaSlicer started, since OrcaSlicer may have those open. After each Apply it deletes older copies beyond the 10 most recent, and any older than 30 days. **Settings > Old project copies** shows how many can go and how much space they take, and **Clear old copies** deletes them at once, after asking. Files you put in the folder yourself are never touched, and neither is a copy you saved over with **File > Save**. Still, use **Save Project As** to keep your work somewhere of your own.
+Embedder keeps the newest copy of each project, copies in use and files whose original write time it cannot verify. After Apply, it cleans up eligible copies older than 30 days or beyond the ten most recent eligible copies. In **Settings > Old project copies**, review the protected filenames separately. **Clear old copies** only removes files that were eligible when you confirmed and are still unchanged and unused. Use **File > Save Project As** to keep your own copy.
 </details>
 
 <details>

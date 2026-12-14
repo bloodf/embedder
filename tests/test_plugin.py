@@ -245,7 +245,11 @@ class RoundTrip(Base):
         pocket = {"object": 0, "part": 0, "tri": 2, "point": [110, 110, 20], "preset": "magnet-disc-6x3", "mode": "embedded"}
         plan = self.call("pocket.plan", job=r["job"], **pocket)
         self.assertAlmostEqual(plan["pause_z"], 19.2)
+        opened = []
+        plugin._open_in_orca = lambda path: opened.append(path) or True
+        self.addCleanup(setattr, plugin, "_open_in_orca", plugin.open_in_orca)
         applied = self.call("project.apply", job=r["job"], pockets=[pocket], remove=[])
+        self.assertEqual(opened, [], "Apply leaves opening the saved copy to the user")
         self.assertEqual(applied["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet",
             "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 1}]}])
         self.assertTrue(applied["path"].startswith(self.storage))
@@ -254,9 +258,6 @@ class RoundTrip(Base):
         self.assertEqual(len(pkg.embedder_parts()), 1)
         with open(self.src, "rb") as f, open(os.path.join(self.storage, "jobs", r["job"], "source.3mf"), "rb") as g:
             self.assertEqual(f.read(), g.read(), "the exported copy is used as is; the original is never written")
-        opened = []
-        plugin._open_in_orca = lambda path: opened.append(path) or True
-        self.addCleanup(setattr, plugin, "_open_in_orca", plugin.open_in_orca)
         self.assertEqual(self.call("project.open", path=applied["path"]), {"open": "asked"})
         self.assertEqual(opened, [os.path.realpath(applied["path"])])
         self.assertEqual(self.error("project.open", path=self.src), "bad_request")

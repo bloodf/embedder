@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Start a pocket with Enter in the 3D view. Choose the part, face and optional offsets with or without WebGL.
+- Use **Refresh pauses** to save a changed schedule without adding or removing a pocket.
+- Review each printed insert by object, position and polarity in the result, including open pockets.
+
+### Fixed
+- Cleanup protects edited and unverifiable copies. Clear rechecks the exact files you confirmed.
+- Export preserves custom layer commands and the component hierarchy in compact projects.
+- Automatic fridge placement accounts for corners, vents, other cuts and the base edges. It keeps
+  the chosen mode and polarity and reports any objects or magnets that did not fit.
+- Open pockets need a floor and sides. Dimensions show the actual recess depth. Embedded wall
+  slots have a fixed angle.
+- Changed fits require a fresh preview. Interrupted previews keep the staged edits for retry.
+  Retrying a timed-out Apply recovers the saved copy without writing it again.
+- Pause instructions exclude user-command conflicts, unprinted copies and ignored pauses.
+  NFC warnings include identifiable retained inserts and shared copies.
+- Saved sizes keep their names, kinds and dimensions. Hex nuts use the distance across flats.
+- **Apply** saves a copy. Use **Open in OrcaSlicer** to open it, or use the path shown if opening fails.
+
 ## [0.14.0] - 2026-12-14
 
 ### Please test

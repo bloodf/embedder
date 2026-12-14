@@ -24,6 +24,13 @@ class Schedule(test_session_review.Review):
                 if reason == "existing_gcode_at_layer":
                     self.assertEqual([l.gcode for l in layers], ["M117 custom"])
 
+    def test_off_grid_command_is_preserved_without_assuming_the_host_rounds_it(self):
+        job = self.load(gcode_xml=fixtures.user_pause_xml(19.25, gcode="M117 off grid"))["job"]
+        out = self.apply(job, [self.pocket()])
+        layers = threemf.read(out["path"]).layers
+        self.assertEqual([(l.top_z, l.embedder) for l in layers], [(19.2, True), (19.25, False)])
+        self.assertEqual(layers[1].gcode, "M117 off grid")
+
     def test_auto_fridge_skips_conflicting_pause_too(self):
         job = self.load(gcode_xml=fixtures.user_pause_xml(3.8, gcode="M117 custom"))["job"]
         row = self.s.auto_fridge({"job": job, "object": 0, "count": 1, "mode": "embedded",
