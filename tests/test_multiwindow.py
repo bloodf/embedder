@@ -282,7 +282,7 @@ class SharedCopies(Tmp):
     def test_each_copy_records_its_process(self):
         out = self.apply(self.a)
         with open(out + session.OWNER_SUFFIX, encoding="utf-8") as f:
-            self.assertEqual(f.read(), str(os.getpid()))
+            self.assertEqual(f.read().split()[0], str(os.getpid()))
 
     def test_a_copy_from_an_ended_session_goes_at_once(self):
         a1, _ = self.apply(self.a), self.apply(self.a)

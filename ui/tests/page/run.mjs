@@ -79,6 +79,11 @@ const alerts = () => [...qa('.oui-toast[role=alert]').map(toastText), ...qa('[ro
 const answered = new Set();
 const open = name => cmds(name).filter(m => !answered.has(m.id));
 const b64 = u => btoa(String.fromCharCode(...u));
+/** Say yes to Load project again's question (asked when pockets are not applied yet). */
+async function confirmReload() {
+  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.p-dialog')), 'Load project again asks');
+  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.p-dialog')));
+}
 /** Answer n mesh.chunk requests, checking that the page never has more than one in flight. */
 async function serveChunks(n) {
   for (let k = 0; k < n; k++) {
@@ -1056,6 +1061,48 @@ test('when OrcaSlicer cannot be asked to open the copy, the result says where th
   eq(text(byTest('saved-copy')), 'Copy path', 'with a button to copy it');
 `);
 
+test('fridge magnets wait, saying why, while the form holds a nut; a custom nut is sized across flats (EMB-008, EMB-014)', `
+  await loaded();
+  assert(!byTest('auto-fridge-2').disabled && !byTest('auto-fridge-not-magnet'), 'a magnet: the buttons work');
+  await custom();
+  await choose(q('[aria-labelledby=k-l]'), 'Nut');
+  assert(byTest('auto-fridge-2').disabled && byTest('auto-fridge-auto').disabled, 'a nut: the buttons wait');
+  assert(text(byTest('auto-fridge-not-magnet')).includes('Choose a magnet'), 'and say why: ' + text(byTest('auto-fridge-not-magnet')));
+  eq(text(q('label[for=f-d]')), 'Across flats', 'a nut is measured across its flats');
+`);
+
+test('Load project again asks first when pockets are not applied yet (EMB-012)', `
+  await loaded();
+  await click(byTest('reload'));
+  await until(() => cmds('project.load').length === 2, 'nothing staged: loads at once');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => !byTest('fallback-place').disabled, 'meshes ready');
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('reload'));
+  await until(() => q('[data-dlg=confirm]') || text(q('.oui-confirm')).includes('Load the project again'), 'asked');
+  assert(text(document.body).includes('1 pocket change is not applied yet and will be lost.'), 'says what is lost');
+  await click(qa('button').find(b => text(b) === 'Keep my pockets'));
+  await settle();
+  eq([cmds('project.load').length, rows('staged').length], [2, 1], 'kept: no load, the pocket stays');
+`);
+
+test('a No to OrcaSlicer\'s prompt to start a program says so and shows where the file is (EMB-010)', `
+  await loaded();
+  await place({...PLAN, mode: 'open', pause_z: null});
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  const path = '/storage/cube-embedder-20261114-120000-j1.3mf';
+  await reply(last('cmd', 'project.apply'), {path, name: 'c.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0});
+  await click(byTest('saved-open'));
+  await until(() => last('cmd', 'project.open'), 'open sent');
+  await fail(last('cmd', 'project.open'), {code: 'open_denied', detail: 'process denied'});
+  await until(() => alerts().includes('did not allow Embedder to start a program'), 'said: ' + alerts());
+  eq(text(byTest('saved-path')), path, 'the path is shown to open by hand');
+`);
+
 test('a stale job error tells the user to load again', `
   await loaded();
   const m = await place(null);
@@ -1834,6 +1881,7 @@ test('an Apply answer that comes after another project was loaded leaves that pr
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   const out = last('cmd', 'project.apply');
   await click(byTest('reload'));
+  await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loads again');
   await reply(last('cmd', 'project.load'), {...PROJECT, job: 'j2', name: 'other'});
   await serveChunks(5);
@@ -2162,6 +2210,7 @@ test('a move planned for its row after letting go says nothing when it fails aft
   await until(() => open('pocket.plan').length === 2, 'letting go plans the step for the row');
   const kept = last('cmd', 'pocket.plan');
   await click(byTest('reload'));
+  await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loaded again');
   await reply(last('cmd', 'project.load'), PROJECT);
   answered.add(kept.id);

@@ -348,6 +348,9 @@ class RoundTrip(Base):
         applied = self.call("project.apply", job=r_ok["job"], pockets=[fixtures.OPEN_POCKET], remove=[])
         with mock.patch.object(plugin, "_open_in_orca", side_effect=OSError("cannot launch")):
             self.assertEqual(self.error("project.open", path=applied["path"]), "open_failed")
+        # EMB-010: OrcaSlicer's prompt to start a program was declined (its audit hook refuses the launch)
+        with mock.patch.object(plugin, "_open_in_orca", side_effect=PermissionError("process denied")):
+            self.assertEqual(self.error("project.open", path=applied["path"]), "open_denied")
         # get_icon() second call hits existing identical file, then directory blocks write -> ""
         self.assertTrue(self.page.get_icon().endswith("embedder-icon.png"))
         self.assertTrue(self.page.get_icon().endswith("embedder-icon.png"))

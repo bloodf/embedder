@@ -7,7 +7,7 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { blockedKept, customComplete, HOLD_WARNINGS, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { blockedKept, customComplete, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
@@ -20,7 +20,9 @@ const applying = computed(() => tracker.isBusy('apply'));   // the list stays as
 const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
 const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
-const noFridge = computed(() => tracker.isBusy('auto-fridge') || (!!s.insert.custom && !customComplete(s.insert.custom)));
+// Fridge magnets are magnets: with an NFC tag or a nut in the form the buttons wait, and say why.
+const notMagnet = computed(() => insertKindOf(s.insert, [...s.builtin, ...s.user]) !== 'magnet');
+const noFridge = computed(() => tracker.isBusy('auto-fridge') || notMagnet.value || (!!s.insert.custom && !customComplete(s.insert.custom)));
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
 const objectName = (k: number) => {
@@ -99,6 +101,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
         <Button v-for="n in FRIDGE_COUNTS" :key="n" :label="String(n)" :aria-label="tn('form.autoFridgeN', n)" severity="secondary" size="small" fluid
                 :disabled="noFridge" :data-test="`auto-fridge-${n}`" @click="fridge(n)" />
       </div>
+      <p v-if="notMagnet" class="oui-meta em-note" data-test="auto-fridge-not-magnet"><OuiIcon :icon="warning" :size="13" />{{ t('form.autoFridgeMagnetOnly') }}</p>
       <label v-if="several" class="em-check" for="f-fridge-all"><Checkbox v-model="fridgeAll" binary input-id="f-fridge-all" data-test="auto-fridge-all" />{{ t('form.autoFridgeAll') }}</label>
     </div>
 

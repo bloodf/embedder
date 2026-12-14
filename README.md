@@ -43,7 +43,7 @@ From a file:
 
 1. Download `embedder_any.whl` from the [latest release](https://github.com/bloodf/embedder/releases/latest).
 2. Open **Plugins** as above, click the small arrow on the left end of the **Install plugin** button and choose **Install local plugin**, then click it and pick the wheel.
-3. Tick **Activate** and allow the background thread when OrcaSlicer asks.
+3. Tick **Activate** and allow the background thread when OrcaSlicer asks. The first time you press **Open in OrcaSlicer**, OrcaSlicer asks once more whether Embedder may start a program: that is the button opening the copy. No is fine; then open the file with **File > Open Project**.
 4. Open the **Embedder** tab, next to Prepare, Preview and Device.
 
 Embedder is an independent project, not made or supported by the OrcaSlicer team. Credits for the code and fonts it builds on are in [NOTICE.md](NOTICE.md).
@@ -87,10 +87,10 @@ Embedder is an independent project, not made or supported by the OrcaSlicer team
 | | Vented shapes | A disc sits in a hexagon and a block in a box with a 1 mm round vent on each corner. Air and spare glue get out, so the insert goes all the way down. |
 | | Pick the shape | Circle, hexagon, square or rectangle, each the smallest that holds the insert. Your pick is kept for its preset. |
 | | Side-face slots | Behind an upright wall the insert stands on edge in a vertical slot and is dropped in from above. |
-| | Fridge magnets on the bottom | Under the pocket list, **Fridge magnets on the bottom** (`Auto`, `1`, `2`, `4`) finds the bottom of the selected object and stages evenly spaced magnet pockets there, away from the edge. Tick **All objects** to do it for every object on the plate in one click. |
-| | Polarity mark | Mark a magnet pocket "N up" or "S up". The mark shows in the pocket list and in the pause message, so each magnet goes in the right way round. |
+| | Fridge magnets on the bottom | Under the pocket list, **Fridge magnets on the bottom** (`Auto`, `1`, `2`, `4`) finds the bottom of the selected object and stages evenly spaced magnet pockets there, away from the edge. It works with magnets only: with an NFC tag or a nut in the form the buttons wait. Tick **All objects** to do it for every object on the plate in one click. |
+| | Polarity mark | Mark a magnet pocket "N up" or "S up". The mark shows in the pocket list and on the result card after Apply, so each magnet goes in the right way round. OrcaSlicer and the printer do not show it at the pause: keep the list at hand. |
 | | Centre on the face | Puts the pocket in the middle of the flat face you click, which is what a lid, a base or a tile needs. |
-| | Your own sizes | Any disc, block or nut, saved by name and kept between sessions. |
+| | Your own sizes | Any disc, block or nut, saved by name and kept between sessions. A nut of shape Disc is a hex nut, measured across its flats; other pocket shapes clear its corners. |
 | | Inserts to have ready | Under the pocket list, for example "2 x 6x3 magnet, 1 x 25 mm NFC sticker", with the heights where the print will pause. Every copy of an object counts. |
 | | Shared pauses | Pockets that end at the same height share one pause. |
 | | Warnings while you place | A thin cover, a pocket that reaches outside the part, an NFC tag within 10 mm of a magnet, or your own custom G-code already on the pause layer. |
@@ -199,7 +199,13 @@ Cut objects with connectors, bare mesh objects without a parts list, and hand-ma
 <details>
 <summary>Where do the copies go, and do they pile up?</summary>
 
-Each Apply writes a new copy into the plugin's storage folder. Embedder always keeps the newest copy of each project and every copy written since OrcaSlicer started, since OrcaSlicer may have those open. After each Apply it deletes older copies beyond the 10 most recent, and any older than 30 days. **Settings > Old project copies** shows how many can go and how much space they take, and **Clear old copies** deletes them at once, after asking. Files you put in the folder yourself are never touched.
+Each Apply writes a new copy into the plugin's storage folder. Embedder always keeps the newest copy of each project and every copy written since OrcaSlicer started, since OrcaSlicer may have those open. After each Apply it deletes older copies beyond the 10 most recent, and any older than 30 days. **Settings > Old project copies** shows how many can go and how much space they take, and **Clear old copies** deletes them at once, after asking. Files you put in the folder yourself are never touched, and neither is a copy you saved over with **File > Save**. Still, use **Save Project As** to keep your work somewhere of your own.
+</details>
+
+<details>
+<summary>OrcaSlicer asks whether Embedder may start a program.</summary>
+
+That is **Open in OrcaSlicer**: it asks the system to open the new copy in OrcaSlicer. OrcaSlicer asks once and remembers a Yes. If you say No, Embedder says so and shows where the copy is; open it with **File > Open Project**.
 </details>
 
 <details>

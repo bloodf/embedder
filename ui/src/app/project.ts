@@ -1,7 +1,8 @@
 // The Embed flow: load the project copy, pull the selected object's meshes, plan pockets on click, move them, stage,
 // apply, open. Mesh arrays never enter Vue state: they live in `meshes` and the page is told through s.mesh.version.
 import * as bridge from '../core/bridge';
-import { t, tMaybe, insertLabel } from '../core/i18n';
+import { t, tn, tMaybe, insertLabel } from '../core/i18n';
+import { ask } from '../core/dialog';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
 import { blockedKept, customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict, withoutAutoFridge } from './logic';
@@ -408,4 +409,12 @@ export async function openResult(): Promise<void> {
   if (!s.result) return;
   const r = await tracker.run<{ open: 'asked' | 'none' }>({ key: 'open', label: t('act.open'), cmd: 'project.open', args: { path: s.result.path } });
   if (r.ok) s.opened = r.result.open;
+  else if (r.reason === 'error') s.opened = 'none';   // refused (No to OrcaSlicer's prompt) or failed: show where the file is
+}
+
+/** The bar's Load project again: pockets not applied yet are lost with the load, so it asks first. */
+export async function reloadProject(): Promise<void> {
+  const n = s.staged.length + s.remove.length;
+  if (n && !(await ask({ title: t('reload.title'), text: tn('reload.text', n), yes: t('load.again'), no: t('reload.keep'), danger: true }))) return;
+  await loadProject();
 }

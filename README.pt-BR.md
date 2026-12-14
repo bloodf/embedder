@@ -43,7 +43,7 @@ A partir de um arquivo (os menus do OrcaSlicer aparecem aqui com os nomes em ing
 
 1. Baixe `embedder_any.whl` da [última versão](https://github.com/bloodf/embedder/releases/latest).
 2. Abra **Plugins** como acima, clique na pequena seta na ponta esquerda do botão **Install plugin**, escolha **Install local plugin**, clique nele e escolha o arquivo.
-3. Marque **Activate** e permita a thread em segundo plano quando o OrcaSlicer pedir.
+3. Marque **Activate** e permita a thread em segundo plano quando o OrcaSlicer pedir. Na primeira vez que você clicar em **Abrir no OrcaSlicer**, o OrcaSlicer pergunta mais uma vez se o Embedder pode iniciar um programa: é o botão abrindo a cópia. Responder não tudo bem; aí abra o arquivo por **Arquivo > Abrir projeto**.
 4. Abra a aba **Embedder**, ao lado de Prepare, Preview e Device.
 
 O Embedder é um projeto independente, que não é feito nem mantido pela equipe do OrcaSlicer. Os créditos do código e das fontes em que ele se apoia estão no [NOTICE.md](NOTICE.md).
@@ -87,10 +87,10 @@ O Embedder é um projeto independente, que não é feito nem mantido pela equipe
 | | Formatos com respiro | Um disco fica num hexágono, e um bloco numa caixa com um respiro redondo de 1 mm em cada canto. O ar e a cola que sobra saem, e o inserto desce até o fundo. |
 | | Escolha o formato | Círculo, hexágono, quadrado ou retângulo, cada um o menor que segura o inserto. A escolha fica guardada para a predefinição. |
 | | Fendas em faces laterais | Atrás de uma parede vertical, o inserto fica de pé numa fenda vertical e entra por cima. |
-| | Ímãs de geladeira na base | Abaixo da lista de bolsos, **Ímãs de geladeira na base** (`Auto`, `1`, `2`, `4`) encontra a base do objeto selecionado e posiciona ali bolsos de ímã igualmente espaçados, longe da borda. Marque **Todos os objetos** para fazer isso em cada objeto da mesa com um clique. |
-| | Marca de polaridade | Marque um bolso de ímã como "N para cima" ou "S para cima". A marca aparece na lista de bolsos e na mensagem de pausa, para você colocar cada ímã do lado certo. |
+| | Ímãs de geladeira na base | Abaixo da lista de bolsos, **Ímãs de geladeira na base** (`Auto`, `1`, `2`, `4`) encontra a base do objeto selecionado e posiciona ali bolsos de ímã igualmente espaçados, longe da borda. Funciona só com ímãs: com uma etiqueta NFC ou uma porca no formulário, os botões esperam. Marque **Todos os objetos** para fazer isso em cada objeto da mesa com um clique. |
+| | Marca de polaridade | Marque um bolso de ímã como "N para cima" ou "S para cima". A marca aparece na lista de bolsos e no cartão de resultado depois de Aplicar, para você colocar cada ímã do lado certo. O OrcaSlicer e a impressora não a mostram na pausa: tenha a lista à mão. |
 | | Centralizar na face | Leva o bolso ao meio da face plana clicada, que é o que uma tampa, uma base ou um azulejo pedem. |
-| | Seus tamanhos | Qualquer disco ou bloco, salvo com um nome e mantido entre as sessões. |
+| | Seus tamanhos | Qualquer disco, bloco ou porca, salvo com um nome e mantido entre as sessões. Uma porca de formato Disco é uma porca sextavada, medida entre faces; os outros formatos de bolso deixam folga para os cantos. |
 | | Insertos para deixar à mão | Abaixo da lista de bolsos, por exemplo "2 x 6x3 magnet, 1 x 25 mm NFC sticker", com as alturas em que a impressão vai pausar. Cada cópia do objeto conta. |
 | | Pausas compartilhadas | Bolsos que terminam na mesma altura dividem uma pausa. |
 | | Avisos ao posicionar | Cobertura fina, bolso que sai da peça, etiqueta NFC a menos de 10 mm de um ímã ou um G-code seu já na camada da pausa. |
@@ -199,7 +199,13 @@ Objetos cortados com conectores, objetos de malha pura sem lista de peças e arq
 <details>
 <summary>Para onde vão as cópias? Elas se acumulam?</summary>
 
-Cada Aplicar grava uma nova cópia na pasta do plugin. O Embedder sempre mantém a cópia mais nova de cada projeto e todas as gravadas desde que o OrcaSlicer foi aberto, porque o OrcaSlicer pode estar com elas abertas. Depois de cada Aplicar, ele apaga as cópias além das 10 mais recentes e as com mais de 30 dias. **Configurações > Cópias antigas do projeto** mostra quantas podem sair e quanto espaço ocupam, e **Apagar cópias antigas** apaga todas de uma vez, depois de perguntar. Arquivos que você mesmo pôs na pasta nunca são tocados.
+Cada Aplicar grava uma nova cópia na pasta do plugin. O Embedder sempre mantém a cópia mais nova de cada projeto e todas as gravadas desde que o OrcaSlicer foi aberto, porque o OrcaSlicer pode estar com elas abertas. Depois de cada Aplicar, ele apaga as cópias além das 10 mais recentes e as com mais de 30 dias. **Configurações > Cópias antigas do projeto** mostra quantas podem sair e quanto espaço ocupam, e **Apagar cópias antigas** apaga todas de uma vez, depois de perguntar. Arquivos que você mesmo pôs na pasta nunca são tocados, nem uma cópia sobre a qual você salvou com **Arquivo > Salvar**. Mesmo assim, use **Salvar projeto como** para guardar seu trabalho num lugar seu.
+</details>
+
+<details>
+<summary>O OrcaSlicer pergunta se o Embedder pode iniciar um programa.</summary>
+
+É o **Abrir no OrcaSlicer**: ele pede ao sistema para abrir a nova cópia no OrcaSlicer. O OrcaSlicer pergunta uma vez e lembra um Sim. Se você disser Não, o Embedder avisa e mostra onde a cópia está; abra-a por **Arquivo > Abrir projeto**.
 </details>
 
 <details>
