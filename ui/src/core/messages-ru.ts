@@ -197,7 +197,7 @@ export const ru: Record<MessageKey | `${PluralBase}_few`, string> = {
   'list.toRemove_other': '{n} карманов будет удалено',
   'list.summary': '{what}. «Применить» сохраняет новую копию.',
   'list.forObjects': '{names}: {text}',
-  'list.dropped': 'Эти карманы больше не помещаются и убраны из списка: {labels}',
+  'list.dropped': 'Сохранённый размер не найден. Из списка удалены следующие карманы. {labels}',
   'list.help': 'Выберите карман, чтобы изменить его. Перетащите его в 3D-виде, чтобы сдвинуть.',
   'list.helpFallback': 'Выберите карман, чтобы изменить его.',
   'edit.back': 'Карман остался прежним: {reason}.',

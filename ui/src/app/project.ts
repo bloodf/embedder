@@ -29,6 +29,7 @@ let dragFrom: Pick<typeof s, 'hit' | 'plan' | 'planArgs' | 'center'> | null = nu
 
 export const meshesOf = (object: number): PartMesh[] => meshes.get(object) ?? [];
 export const currentObject = () => (s.project && s.object != null ? s.project.objects[s.object] ?? null : null);
+export const selectedStale = () => s.staged.some(x => x.key === s.selected && x.stale);
 
 let loadToken = 0;
 interface Writing { project: Project; args: Record<string, unknown>; attempt: number; saved?: boolean }
@@ -342,6 +343,12 @@ export async function replanStaged(): Promise<void> {
   if (dropped.length) tracker.notify('error', t('list.dropped', { labels: dropped.join(', ') }));
   if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();
   leavePreset();
+  // The selected row and its form share one answer. Preserve any newer edit made during this round.
+  const selected = kept.find(x => x.key === s.selected);
+  if (selected && !s.dragging && JSON.stringify(argsInHand()) === JSON.stringify(selected.args)) {
+    takeStaged(selected);
+    return;
+  }
   await replan(true);
 }
 
@@ -437,7 +444,8 @@ export function removeStaged(key: number): void {
   const gone = s.staged.find(x => x.key === key);
   s.staged = unstage(s.staged, key);   // first: a pocket that goes is not planned into its row again
   if (key === s.selected) letGo();
-  if (gone?.args.fridge) void refreshFridge(gone.args.object, null);
+  if (s.staged.some(x => x.plan.warnings?.includes('nfc_near_magnet') || x.plan.blocked?.code === 'intersects_cut')) void replanStaged();
+  else if (gone?.args.fridge) void refreshFridge(gone.args.object, null);
 }
 export function markRemove(id: string, on: boolean): void {
   s.remove = toggle(s.remove, id, on);

@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, target } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectStaged } from '../app/project';
+import { currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectedStale, selectStaged } from '../app/project';
 import { hitOf, previewsFor, sizeOf, turn } from '../app/logic';
 import { createScene, type InHand, type SceneApi } from '../core/scene';
 import type { Hit } from '../core/pick';
@@ -43,6 +43,7 @@ function showPockets() {
   if (!s.hit || s.selected !== drawnFor) drawn = null;   // another pocket in hand never wears this one's shape
   drawnFor = s.selected;
   if (s.hit && s.plan?.preview && s.planArgs) drawn = { preview: s.plan.preview, base: hitOf(s.planArgs) };
+  if (selectedStale()) drawn = null;
   const tone = s.plan?.blocked ? 'blocked' : s.plan?.warnings?.length ? 'warn' : 'ok';
   scene?.setPockets(drawn && { ...drawn, tone }, previewsFor(s.staged, s.object, s.selected));
   scene?.pose(s.hit);

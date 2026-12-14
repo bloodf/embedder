@@ -1040,6 +1040,7 @@ test('apply writes a copy with the staged and removed pockets; open asks OrcaSli
   assert(!byTest('saved-path') && !text(byTest('result')).includes('cube-embedder') && !text(byTest('result')).includes('/storage'), 'no file name and no folder while all is well: ' + text(byTest('result')));
   assert(!byTest('apply') && !byTest('viewer') && !byTest('no3d') && !byTest('preset'), 'the job is over: no more staging on this copy');
   assert(text(byTest('result')).includes('Load project'), 'result asks for a new load: ' + text(byTest('result')));
+  eq(cmds('project.open').length, 0, 'Apply only saves the file');
   await click(byTest('saved-open'));
   await until(() => last('cmd', 'project.open'), 'open sent');
   eq(last('cmd', 'project.open').args, {path}, 'open arguments');
@@ -1149,7 +1150,7 @@ test('settings show the saved values and the user presets', `
   assert(byTest('presets-empty'), 'no user presets');
 `);
 
-test('a changed setting is saved by itself and plans the staged pockets again; one that no longer fits is dropped, saying so', `
+test('a changed setting is saved and replans the staged pockets, explaining a missing preset', `
   await loaded();
   const m = await place(PLAN);
   await click(byTest('add'));
@@ -1170,7 +1171,7 @@ test('a changed setting is saved by itself and plans the staged pockets again; o
   await reply(first, {...PLAN, size: [6.8, 6.8, 3.2]});
   await until(() => cmds('pocket.plan').length > before + 1, 'second staged pocket planned again');
   await fail(last('cmd', 'pocket.plan'), {code: 'unknown_preset', detail: 'user-x'});
-  await until(() => alerts().includes('no longer fit'), 'drop notice');
+  await until(() => alerts().includes('saved size is missing'), 'missing preset notice');
   assert(alerts().includes('Lid magnet'), 'names the dropped pocket: ' + alerts());
   await tab('embed');
   assert(text(byTest('staged')).includes('Ø6 × 3 mm disc') && !text(byTest('staged')).includes('Lid magnet'), 'staged: ' + text(byTest('staged')));
@@ -1988,6 +1989,58 @@ test('recover startup after both hello and preset listing fail', `
   await serveChunks(5);
   const m = await place(PLAN);
   eq(m.args.preset, 'magnet-disc-6x3', 'the default insert is usable again');
+`);
+
+test('recover remaining controls after only the initial preset list fails', `
+  await until(() => last('cmd', 'hello'), 'hello');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await fail(last('cmd', 'presets.list'), {code: 'internal', detail: 'offline'});
+  await until(() => byTest('hello-retry') && byTest('load').disabled, 'a missing list has a retry');
+  await click(byTest('hello-retry'));
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => cmds('presets.list').length === 2, 'retry the absent list');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await until(() => !byTest('load').disabled, 'can load again');
+`);
+
+test('recover remaining controls after the selected row fails a replan', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('[data-test=staged] .oui-listrow-pick'));
+  assert(byTest('plan-pause') && byTest('plan-size'), 'the current preview is visible');
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  await fail(last('cmd', 'pocket.plan'), {code: 'internal', detail: 'temporary'});
+  await tab('embed');
+  eq(cmds('pocket.plan').length, 2, 'a failed selected plan waits for an explicit retry');
+  assert(byTest('stale') && !byTest('plan-pause') && !byTest('plan-size') && byTest('apply').disabled, 'no stale instructions');
+  await click(byTest('retry-plan'));
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 18.6});
+  await until(() => !byTest('apply').disabled, 'the refreshed row is valid');
+  eq(cmds('pocket.plan').length, 3, 'one request suffices for both views');
+  assert(text(byTest('plan-pause')).includes('18.60') && text(byTest('staged')).includes('18.60'), 'updated together');
+`);
+
+test('recover remaining controls after removing the magnet next to a staged NFC tag', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await choose(byTest('preset'), 'Ø25 mm sticker');
+  const tag = {...PLAN, kind: 'nfc', label: '25 mm NFC sticker'};
+  await place({...tag, warnings: ['nfc_near_magnet']});
+  await click(byTest('add'));
+  assert(byTest('row-warning'), 'warning where both are staged');
+  await click(q('[data-test=staged] button[aria-label]'));
+  await until(() => cmds('pocket.plan').length === 3, 'the surviving tag is checked again');
+  assert(!last('cmd', 'pocket.plan').args.others, 'the removed magnet stays out of proximity checks');
+  await reply(last('cmd', 'pocket.plan'), tag);
+  await until(() => !byTest('row-warning') && !byTest('apply').disabled, 'no obsolete proximity warning');
 `);
 
 test('recover a rejected or absent replan with the original row still editable', `

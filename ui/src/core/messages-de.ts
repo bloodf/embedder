@@ -189,7 +189,7 @@ export const de: Record<MessageKey, string> = {
   'list.toRemove_other': '{n} Taschen zu entfernen',
   'list.summary': '{what}. Anwenden schreibt eine neue Kopie.',
   'list.forObjects': '{names}: {text}',
-  'list.dropped': 'Diese Taschen passen nicht mehr und wurden von der Liste genommen: {labels}',
+  'list.dropped': 'Eine gespeicherte Größe fehlt. Diese Taschen wurden aus der Liste entfernt. {labels}',
   'list.help': 'Wählen Sie eine Tasche aus, um sie zu ändern. Ziehen Sie sie in der 3D-Ansicht, um sie zu verschieben.',
   'list.helpFallback': 'Wählen Sie eine Tasche aus, um sie zu ändern.',
   'edit.back': 'Die Tasche bleibt, wie sie war: {reason}.',

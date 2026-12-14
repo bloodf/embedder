@@ -197,7 +197,7 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'list.toRemove_other': '{n} kieszeni do usunięcia',
   'list.summary': '{what}. Zastosuj zapisuje nową kopię.',
   'list.forObjects': '{names}: {text}',
-  'list.dropped': 'Te kieszenie już się nie mieszczą i zostały usunięte z listy: {labels}',
+  'list.dropped': 'Brak zapisanego rozmiaru. Usunięto z listy te kieszenie. {labels}',
   'list.help': 'Zaznacz kieszeń, aby ją zmienić. Przeciągnij ją w widoku 3D, aby ją przesunąć.',
   'list.helpFallback': 'Zaznacz kieszeń, aby ją zmienić.',
   'edit.back': 'Kieszeń pozostaje bez zmian: {reason}.',

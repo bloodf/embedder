@@ -189,7 +189,7 @@ export const es: Record<MessageKey, string> = {
   'list.toRemove_other': '{n} alojamientos por quitar',
   'list.summary': '{what}. Aplicar guarda una nueva copia.',
   'list.forObjects': '{names}: {text}',
-  'list.dropped': 'Estos alojamientos ya no caben y se quitaron de la lista: {labels}',
+  'list.dropped': 'Falta un tamaño guardado. Se quitaron estos huecos de la lista. {labels}',
   'list.help': 'Seleccione un alojamiento para cambiarlo. Arrástrelo en la vista 3D para moverlo.',
   'list.helpFallback': 'Seleccione un alojamiento para cambiarlo.',
   'edit.back': 'El alojamiento se queda como estaba: {reason}.',

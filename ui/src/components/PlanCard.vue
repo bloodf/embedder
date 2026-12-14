@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
+import { selectedStale } from '../app/project';
 import { hasPause, splitLead } from '../app/logic';
 import { locale, t, tMaybe, fmt, insertLabel } from '../core/i18n';
 
@@ -22,7 +23,8 @@ const fit = computed(() => {
 /** Warnings and the note as banners: the first sentence is the bold lead, the rest the text after it. */
 const warnings = computed(() => (s.plan?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
 const note = computed(() => splitLead(s.note));
-const planned = computed(() => !!s.hit && !!s.plan && !s.plan.blocked);
+const stale = computed(selectedStale);
+const planned = computed(() => !stale.value && !!s.hit && !!s.plan && !s.plan.blocked);
 /** "· top · embedded" after the insert: on which face, how. */
 const how = computed(() => {
   const p = s.plan, lower = (text: string) => text.toLocaleLowerCase(locale.value);
@@ -49,6 +51,7 @@ const at = computed(() => {
       <p v-if="!s.hit" class="em-note" data-test="plan-empty"><OuiIcon :icon="target" :size="16" />{{ t(s.webgl === false ? 'plan.emptyFallback' : 'plan.empty') }}</p>
       <p v-else-if="s.plan?.blocked" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
         {{ t('plan.blocked', { reason: tMaybe(`block.${s.plan.blocked.code}`, s.plan.blocked.detail || s.plan.blocked.code) }) }}</p>
+      <p v-else-if="stale" class="em-note em-warn">{{ t('list.stale') }}</p>
       <template v-else-if="s.plan">
         <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="plan-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
         <dl class="em-facts oui-num">

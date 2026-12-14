@@ -190,7 +190,7 @@ export const zhCN: Record<MessageKey, string> = {
   'list.toRemove_other': '移除 {n} 个凹槽',
   'list.summary': '{what}。“应用”将写入新副本。',
   'list.forObjects': '{names}：{text}',
-  'list.dropped': '这些凹槽已放不下，已从列表中移除：{labels}',
+  'list.dropped': '找不到已保存的尺寸，已从列表中移除以下凹槽。{labels}',
   'list.help': '选中凹槽即可修改。在 3D 视图中拖动即可移动。',
   'list.helpFallback': '选中凹槽即可修改。',
   'edit.back': '凹槽保持原样：{reason}。',
