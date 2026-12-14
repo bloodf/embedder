@@ -79,6 +79,11 @@ const alerts = () => [...qa('.oui-toast[role=alert]').map(toastText), ...qa('[ro
 const answered = new Set();
 const open = name => cmds(name).filter(m => !answered.has(m.id));
 const b64 = u => btoa(String.fromCharCode(...u));
+/** Say yes to Load project again's question (asked when pockets are not applied yet). */
+async function confirmReload() {
+  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.p-dialog')), 'Load project again asks');
+  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.p-dialog')));
+}
 /** Answer n mesh.chunk requests, checking that the page never has more than one in flight. */
 async function serveChunks(n) {
   for (let k = 0; k < n; k++) {
@@ -1876,6 +1881,7 @@ test('an Apply answer that comes after another project was loaded leaves that pr
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   const out = last('cmd', 'project.apply');
   await click(byTest('reload'));
+  await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loads again');
   await reply(last('cmd', 'project.load'), {...PROJECT, job: 'j2', name: 'other'});
   await serveChunks(5);
@@ -2204,6 +2210,7 @@ test('a move planned for its row after letting go says nothing when it fails aft
   await until(() => open('pocket.plan').length === 2, 'letting go plans the step for the row');
   const kept = last('cmd', 'pocket.plan');
   await click(byTest('reload'));
+  await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loaded again');
   await reply(last('cmd', 'project.load'), PROJECT);
   answered.add(kept.id);
