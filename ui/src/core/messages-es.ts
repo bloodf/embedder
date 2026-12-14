@@ -51,10 +51,12 @@ export const es: Record<MessageKey, string> = {
   'view.fit': 'Encuadrar',
 
   'no3d.title': 'Colocar sin la vista 3D',
-  'no3d.help': 'Elija la cara; el alojamiento va en el centro del objeto, en la cara justo encima o debajo de él.',
+  'no3d.help': 'Elige la cara. La posición inicial está en el centro de la pieza o en una superficie cercana. Los desplazamientos se miden desde el centro.',
   'place.face': 'Cara',
-  'place.top': 'Superior, en el centro',
-  'place.bottom': 'Inferior, en el centro',
+  'place.start': 'Pulsa Intro para elegir la pieza, la cara y la posición con el teclado.',
+  'place.move': 'Mover aquí',
+  'place.offsets': 'Desplazamientos',
+  'place.part': 'Pieza',
   'place.button': 'Colocar',
   'place.miss': 'Ahí no hay ninguna cara. Pruebe con otra cara u otro objeto.',
 

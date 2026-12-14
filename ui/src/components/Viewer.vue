@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, target } from '@orca-plugins/ui-foundation/src/icons';
@@ -62,6 +62,10 @@ function onKey(e: KeyboardEvent) {
       if (s.selected == null) return;
       selectStaged(null);
     }
+  } else if (e.key === 'Enter' && !s.dragging) {
+    const picker = document.querySelector<HTMLDetailsElement>('#em-manual');
+    if (picker) picker.open = true;
+    void nextTick(() => document.getElementById('em-place')?.focus());
   } else if (!s.hit || s.dragging) {
     return;
   } else if (arrow) {
@@ -77,7 +81,12 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
 }
 
-const lost = () => { s.webgl = false; };
+const lost = () => {
+  const focused = document.activeElement === host.value || s.dragging;
+  scene?.cancel();
+  s.webgl = false;
+  if (focused) void nextTick(() => document.getElementById('em-place')?.focus());
+};
 onMounted(() => {
   if (!host.value) return;
   try {
@@ -128,6 +137,7 @@ onBeforeUnmount(() => {
   host.value?.removeEventListener('webglcontextlost', lost, { capture: true });   // dispose() drops the context itself
   window.removeEventListener('scroll', scrolled);
   pageGrew.disconnect();
+  scene?.cancel();
   scene?.dispose();
   scene = null;
 });
@@ -141,7 +151,7 @@ onBeforeUnmount(() => {
     </template>
     <div class="em-stage">
       <div ref="host" class="em-stage-host" tabindex="0" role="application" :aria-label="t('view.label')" aria-describedby="em-view-keys" data-test="stage" @keydown="onKey" />
-      <p id="em-view-keys" class="oui-sr">{{ t('view.keys') }}</p>
+      <p id="em-view-keys" class="oui-sr">{{ t('place.start') }} {{ t('view.keys') }}</p>
       <!-- How to start, until the first pocket is on the list. -->
       <p v-if="!s.staged.length" class="oui-meta em-hint"><span>{{ t('view.hint') }}</span></p>
     </div>

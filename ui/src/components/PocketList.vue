@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
@@ -58,6 +58,13 @@ const summary = computed(() => {
 const fridgeAll = ref(false);
 const fridge = (count: 'auto' | number) => autoFridge(count, several.value && fridgeAll.value);
 const FRIDGE_COUNTS = [1, 2, 4];
+
+async function remove(key: number, index: number) {
+  removeStaged(key);
+  await nextTick();
+  const buttons = document.querySelectorAll<HTMLElement>('[data-test=staged] .oui-listrow-pick');
+  (buttons[index] ?? buttons[index - 1] ?? document.querySelector<HTMLElement>('#em-manual summary') ?? document.getElementById('em-place'))?.focus();
+}
 </script>
 
 <template>
@@ -90,7 +97,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
           <!-- The hold advice said once above the rows covers this pocket: a mark to see, the sentence to hear. -->
           <span v-if="held(p).length" class="em-row-flag em-warn" :title="heldTitle(p)" data-test="row-hold"><OuiIcon :icon="warning" :size="13" /><span class="oui-sr">{{ heldTitle(p) }}</span></span>
           <template #actions>
-            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label, p.plan.insert) })" @click="removeStaged(p.key)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label, p.plan.insert) })" @click="remove(p.key, i)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
           </template>
         </OuiListRow>
       </ul>

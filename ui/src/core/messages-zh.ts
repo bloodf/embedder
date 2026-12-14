@@ -52,10 +52,12 @@ export const zhCN: Record<MessageKey, string> = {
   'view.fit': '适合视图',
 
   'no3d.title': '不使用 3D 视图放置',
-  'no3d.help': '选择面；凹槽将放在对象中心正上方或正下方的面上。',
+  'no3d.help': '选择表面。起点位于零件中心或附近的表面。偏移量从零件中心算起。',
   'place.face': '面',
-  'place.top': '顶部，居中',
-  'place.bottom': '底部，居中',
+  'place.start': '按 Enter 键即可用键盘选择零件、表面和位置。',
+  'place.move': '移到此处',
+  'place.offsets': '偏移量',
+  'place.part': '零件',
   'place.button': '放置',
   'place.miss': '那里没有面。请换一个面或对象。',
 

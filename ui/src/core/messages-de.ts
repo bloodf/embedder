@@ -51,10 +51,12 @@ export const de: Record<MessageKey, string> = {
   'view.fit': 'Einpassen',
 
   'no3d.title': 'Ohne 3D-Ansicht platzieren',
-  'no3d.help': 'Wählen Sie die Fläche; die Tasche kommt in die Mitte des Objekts, auf die Fläche direkt darüber oder darunter.',
+  'no3d.help': 'Wähle die Fläche. Die Ausgangsposition liegt in der Mitte des Teils oder auf einer nahen Fläche. Der Versatz gilt ab der Mitte.',
   'place.face': 'Fläche',
-  'place.top': 'Oben, in der Mitte',
-  'place.bottom': 'Unten, in der Mitte',
+  'place.start': 'Drücke die Eingabetaste, um Teil, Fläche und Position per Tastatur auszuwählen.',
+  'place.move': 'Hierher verschieben',
+  'place.offsets': 'Versatz',
+  'place.part': 'Teil',
   'place.button': 'Platzieren',
   'place.miss': 'Dort ist keine Fläche. Versuchen Sie eine andere Fläche oder ein anderes Objekt.',
 

@@ -56,10 +56,12 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'view.fit': 'Dopasuj widok',
 
   'no3d.title': 'Umieszczanie bez widoku 3D',
-  'no3d.help': 'Wybierz ściankę; kieszeń trafi na środek obiektu, na ściankę dokładnie nad nim lub pod nim.',
+  'no3d.help': 'Wybierz ścianę. Punkt początkowy leży w środku części lub na pobliskiej powierzchni. Przesunięcia są liczone od środka.',
   'place.face': 'Ścianka',
-  'place.top': 'Góra, na środku',
-  'place.bottom': 'Dół, na środku',
+  'place.start': 'Naciśnij Enter, aby wybrać część, ścianę i położenie klawiaturą.',
+  'place.move': 'Przesuń tutaj',
+  'place.offsets': 'Przesunięcia',
+  'place.part': 'Część',
   'place.button': 'Umieść',
   'place.miss': 'W tym miejscu nie ma ścianki. Spróbuj innej ścianki lub innego obiektu.',
 

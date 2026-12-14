@@ -114,14 +114,40 @@ export function boundsOf(targets: Mesh[]): Box3 {
   return targets.reduce((box, m) => box.expandByObject(m), new Box3());
 }
 
-/** The face straight above ('top') or below ('bottom') the centre of the parts' bounding box. */
-export function centrePick(targets: Mesh[], face: 'top' | 'bottom'): Hit | null {
+export type Approach = 'top' | 'bottom' | 'x+' | 'x-' | 'y+' | 'y-';
+export const offsetAxes = (face: Approach) => face[0] === 'x' ? [1, 2] : face[0] === 'y' ? [0, 2] : [0, 1];
+
+/** Cast from outside the part towards its centre, optionally offset along the other two plate axes. */
+export function centrePick(targets: Mesh[], face: Approach, offset?: [number, number]): Hit | null {
   const box = boundsOf(targets);
   if (box.isEmpty()) return null;
-  const c = box.getCenter(new Vector3());
-  const z = face === 'top' ? box.max.z + 1 : box.min.z - 1;
-  const ray = new Raycaster(new Vector3(c.x, c.y, z), new Vector3(0, 0, face === 'top' ? -1 : 1));
-  return first(ray.intersectObjects(targets, false));
+  const [a, b] = offsetAxes(face), axis = 3 - a - b, sign = face === 'top' || face.endsWith('+') ? 1 : -1;
+  const origin = box.getCenter(new Vector3());
+  if (offset) {
+    origin.setComponent(a, origin.getComponent(a) + offset[0]);
+    origin.setComponent(b, origin.getComponent(b) + offset[1]);
+  }
+  const outside = (sign === 1 ? box.max : box.min).getComponent(axis) + sign;
+  const cast = () => first(new Raycaster(origin.setComponent(axis, outside), new Vector3().setComponent(axis, -sign)).intersectObjects(targets, false));
+  const hit = cast();
+  if (hit || offset) return hit;
+
+  // The centre can lie in a hole or between two arms. Aim at the largest face in projection and pick
+  // the first surface in front of it. Explicit coordinates must never be moved to a different point.
+  const tri = new Triangle(), normal = new Vector3();
+  let best = 0;
+  for (const { geometry } of targets) {
+    const index = geometry.index, pos = geometry.getAttribute('position');
+    if (!index || !pos) continue;
+    for (let i = 0; i < index.count; i += 3) {
+      tri.a.fromBufferAttribute(pos, index.getX(i));
+      tri.b.fromBufferAttribute(pos, index.getX(i + 1));
+      tri.c.fromBufferAttribute(pos, index.getX(i + 2));
+      const area = sign * tri.getNormal(normal).getComponent(axis) * tri.getArea();
+      if (area > best) { best = area; tri.getMidpoint(origin); }
+    }
+  }
+  return best > 0 ? cast() : null;
 }
 
 /** Aim the camera (Z up) at the box from the front-right, far enough to see all of it across both the view's height

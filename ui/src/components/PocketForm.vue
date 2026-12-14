@@ -5,9 +5,10 @@ import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import InputNumber from 'primevue/inputnumber';
 import Checkbox from 'primevue/checkbox';
-import { OuiHint, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import { OuiDisclosure, OuiHint, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, insert, magnet, plus, rfid, save, user, type OuiIconData } from '@orca-plugins/ui-foundation/src/icons';
 import PlanCard from './PlanCard.vue';
+import FacePicker from './FacePicker.vue';
 import { choosePocketShape, choosePreset, s, savePreset } from '../app/store';
 import { addStaged, canAdd as addable, currentObject, replan, selectObject, selectStaged } from '../app/project';
 import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, insertKindOf, POCKET_SHAPES } from '../app/logic';
@@ -174,6 +175,9 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
         <label class="em-check" for="f-center"><Checkbox v-model="s.center" binary input-id="f-center" data-test="center" aria-describedby="f-center-help" />{{ t('form.center') }}</label>
         <OuiHint :label="t('form.center')"><span id="f-center-help">{{ t('form.centerHelp') }}</span></OuiHint>
       </div>
+      <OuiDisclosure v-if="s.webgl !== false" id="em-manual" :title="t('no3d.title')" data-test="manual-place">
+        <FacePicker :key="s.object ?? -1" />
+      </OuiDisclosure>
     </div>
 
     <!-- The pocket in hand and the way on stay in sight under the settings, which scroll: what the click on a face

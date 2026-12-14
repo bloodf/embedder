@@ -51,10 +51,12 @@ export const en = {
   'view.fit': 'Fit view',
 
   'no3d.title': 'Place without the 3D view',
-  'no3d.help': 'Choose the face; the pocket goes at the centre of the object, on the face straight above or below it.',
+  'no3d.help': 'Choose the face. Place uses the centre of the part or a nearby surface. Offsets are measured from the centre.',
   'place.face': 'Face',
-  'place.top': 'Top, at the centre',
-  'place.bottom': 'Bottom, at the centre',
+  'place.start': 'Press Enter to choose a part, face and position with the keyboard.',
+  'place.move': 'Move here',
+  'place.offsets': 'Offsets',
+  'place.part': 'Part',
   'place.button': 'Place',
   'place.miss': 'There is no face there. Try another face or object.',
 
@@ -420,10 +422,12 @@ export const ptBR: Record<MessageKey, string> = {
   'view.fit': 'Enquadrar',
 
   'no3d.title': 'Posicionar sem a visualização 3D',
-  'no3d.help': 'Escolha a face; o bolso vai no centro do objeto, na face logo acima ou abaixo dele.',
+  'no3d.help': 'Escolha a face. A posição inicial fica no centro da peça ou em uma superfície próxima. Os deslocamentos partem do centro.',
   'place.face': 'Face',
-  'place.top': 'Topo, no centro',
-  'place.bottom': 'Base, no centro',
+  'place.start': 'Pressione Enter para escolher a peça, a face e a posição pelo teclado.',
+  'place.move': 'Mover para cá',
+  'place.offsets': 'Deslocamentos',
+  'place.part': 'Peça',
   'place.button': 'Posicionar',
   'place.miss': 'Não há face ali. Tente outra face ou outro objeto.',
 

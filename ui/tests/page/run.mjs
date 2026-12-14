@@ -2387,6 +2387,108 @@ test('Add pocket waits for the plan of where the pocket is; the plan is announce
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.point), [final.args.point], 'the pocket added is the one dropped');
 `, { gl: true });
 
+test('keyboard placement starts an NFC pocket, edits, rotates and applies without a pointer', `
+  await ready();
+  const enter = async el => { el.focus(); await press('Enter'); };
+  await enter(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load from the keyboard');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => canvas(), 'WebGL is present');
+  const preset = q('[aria-labelledby=ins-l][role=combobox]');
+  preset.focus();
+  await press('Enter'); await press('ArrowDown'); await press('Enter');
+  await enter(stage());
+  assert(byTest('manual-place').open && document.activeElement === byTest('fallback-place'), 'Enter opens the controls and focuses Place');
+  await press('Enter');
+  await until(() => last('cmd', 'pocket.plan'), 'first hit without a pointer');
+  const first = await answerPlans(a => planAt(a, {label: '25 mm NFC sticker', kind: 'nfc'}));
+  eq([first.args.preset, first.args.point], ['nfc-sticker-25', [100,100,20]], 'a non-magnet on a model surface');
+  await enter(byTest('add'));
+  await enter(q('[data-test=staged] .oui-listrow-pick'));
+  stage().focus();
+  await press('ArrowRight');
+  await until(() => open('pocket.plan').length, 'keyboard step');
+  const step = await answerPlans(planAt);
+  assert(Math.abs(dist(step.args.point, first.args.point) - 0.5) < 0.001, 'moved half a millimetre');
+  await press('r');
+  await until(() => open('pocket.plan').length, 'keyboard turn');
+  await answerPlans(planAt);
+  await press('Escape');
+  await enter(byTest('apply'));
+  const saved = last('cmd', 'project.apply').args.pockets[0];
+  eq([saved.point, saved.spin, saved.preset], [step.args.point, 15, first.args.preset], 'Apply keeps the keyboard edits');
+`, { gl: true });
+
+test('keyboard placement chooses a normal part and offset and restores focus after removing a row', `
+  await ready();
+  await click(byTest('load'));
+  const parts = [part(0), {...part(1), name: 'Hole', subtype: 'negative_part'}, {...part(2), name: 'Wing'}];
+  await reply(last('cmd', 'project.load'), {...PROJECT, objects: [object(0, {parts})]});
+  await serveChunks(15);
+  await click(byTest('fallback-part'));
+  await until(() => qa('[role=option]').length, 'normal parts');
+  eq(qa('[role=option]').length, 2, 'no negative parts');
+  await click(qa('[role=option]').find(el => text(el).includes('Wing')));
+  await click(byTest('offsets'));
+  await type(q('#offset-a'), '3'); q('#offset-a').blur();
+  await type(q('#offset-b'), '-2'); q('#offset-b').blur();
+  const m = await place(PLAN);
+  eq([m.args.part, m.args.point], [2, [103,98,20]], 'the selected part and point');
+  await click(byTest('add'));
+  await click(q('[data-test=staged] .oui-listrow-pick'));
+  eq(text(byTest('fallback-place')), 'Move here', 'the selected row can be moved without WebGL');
+  await type(q('#offset-a'), '-3'); q('#offset-a').blur();
+  const moved = await place(PLAN);
+  eq([moved.args.part, moved.args.point], [2, [97,98,20]], 'move on the same chosen part');
+  await click(byTest('done'));
+  await type(q('#offset-a'), '6'); q('#offset-a').blur();
+  await place(PLAN);
+  await click(byTest('add'));
+  for (const n of [1, 0]) {
+    q('[data-test=staged] button[aria-label]').focus();
+    await press('Enter');
+    eq(rows('staged').length, n, 'one row removed');
+    const target = n ? q('[data-test=staged] .oui-listrow-pick') : byTest('fallback-place');
+    assert(document.activeElement === target, 'focus follows removal to the next action');
+  }
+  assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal overflow');
+`, { width: 420 });
+
+test('keyboard placement cannot rotate a wall slot with R and Open restores rotation', `
+  await loaded3d();
+  await place3d(FRONT, {shape: 'slot'});
+  const n = cmds('pocket.plan').length;
+  stage().focus();
+  await press('r'); await press('R', true);
+  assert(q('#f-spin').disabled && !text(byTest('plan-at')).includes('turned'), 'no ineffective rotation');
+  eq(cmds('pocket.plan').length, n, 'no unchanged request');
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => open('pocket.plan').length, 'Open');
+  await answerPlans(planAt);
+  stage().focus();
+  await press('r');
+  await until(() => open('pocket.plan').length, 'rotation is back');
+  eq(last('cmd', 'pocket.plan').args.spin, 15, 'effective open turn');
+`, { gl: true });
+
+test('keyboard placement recovers when the WebGL context disappears mid-drag', `
+  await loaded3d();
+  const first = await place3d(TOP_A);
+  await click(byTest('add'));
+  await dragTo(TOP_A, TOP_B);
+  assert(byTest('apply').disabled, 'drag in progress');
+  canvas().dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+  await until(() => byTest('no3d') && !byTest('viewer'), 'numeric picker took over');
+  await dropAfterLoss();
+  await answerPlans(planAt);
+  await until(() => !byTest('apply').disabled, 'the cancelled drag releases Apply');
+  assert(document.activeElement === byTest('fallback-place'), 'focus is on an available placement control');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.pockets[0].point, first.args.point, 'restore the position before the drag');
+  async function dropAfterLoss() { await pointer('mouseReleased', 0, 0); }
+`, { gl: true });
+
 test('a lost WebGL context hands over to the numeric form instead of a blank view (EMB-019)', `
   await loaded3d();
   canvas().dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
