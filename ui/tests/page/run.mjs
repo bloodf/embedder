@@ -1280,6 +1280,29 @@ test('a kept embedded pocket that can no longer pause says why on its row and ho
   assert(!byTest('existing-block') && !byTest('apply').disabled, 'marked for removal: Apply works');
 `);
 
+test('effective pauses exclude a user command and a nonprinting object throughout the page', `
+  await loaded();
+  for (const [reason, copies] of [['existing_gcode_at_layer', 1], ['not_printing', 0]]) {
+    await place({...PLAN, target_z: 19.2, pause_z: null, copies, suppressed: reason, warnings: [reason]});
+    assert(!byTest('plan-pause') && byTest('plan-cover') && byTest('plan-warning'), 'cover and warning without a promised pause');
+    await click(byTest('add'));
+    assert(!byTest('pauses') && !text(byTest('staged')).includes('pause at Z'), 'no instruction for an omitted pause');
+  }
+  await click(byTest('apply'));
+  await reply(last('cmd', 'project.apply'), {...SAVED, warnings: ['existing_gcode_at_layer', 'not_printing']});
+  assert(!byTest('result-pauses') && text(byTest('result')).includes('no pause'), 'result matches the schedule');
+`);
+
+test('effective pauses refresh a changed grid with no unrelated edits', `
+  await loaded({...PROJECT, refresh_pauses: true, existing: [{...PROJECT.existing[0], copies: 1, pause_z: 19.1}]});
+  assert(text(byTest('pauses')).includes('19.10'), 'the retained insert has the new height');
+  eq(text(byTest('apply')), 'Refresh pauses', 'explicit refresh');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args, {job: 'j1', pockets: [], remove: []}, 'no unrelated cuts');
+  await reply(last('cmd', 'project.apply'), {...SAVED, pockets: 0, pauses: [{top_z: 19.1, items: [{label: '6x3 magnet', n: 1}]}]});
+  assert(text(byTest('result-banner')).includes('Pauses updated') && text(byTest('result-pauses')).includes('19.10'), 'refreshed copy');
+`);
+
 test('a kept pause that OrcaSlicer will not run is said on the result (EMB-003)', `
   await loaded();
   await place({...PLAN, mode: 'open', pause_z: null});
@@ -1289,6 +1312,7 @@ test('a kept pause that OrcaSlicer will not run is said on the result (EMB-003)'
   await reply(last('cmd', 'project.apply'), {path: '/storage/c.3mf', name: 'c.3mf', pockets: 1, removed: 0,
     pauses: [{top_z: 19.2, extra: 'Embedder: insert 1 x 6x3 magnet', items: [{label: '6x3 magnet', polarity: null, n: 1}]}], warnings: ['pause_will_not_run'], pruned: 0});
   assert(text(byTest('result')).includes('OrcaSlicer will not stop there'), 'the warning is on the card: ' + text(byTest('result')));
+  assert(!byTest('result-pauses'), 'even an older reply cannot announce an ignored pause');
 `);
 
 test('removing one auto fridge pocket plans the rest of that object again', `
@@ -2033,6 +2057,7 @@ test('recover a lost Apply through a busy reply and the saved result on retry', 
   eq(last('cmd', 'project.apply').args, first.args, 'retry cannot change the operation');
   await reply(last('cmd', 'project.apply'), SAVED);
   await until(() => byTest('result'), 'retry retrieved the saved result');
+  await until(() => !alerts().includes('failed'), 'the busy notice leaves after a successful retry');
   await fail(first, {code: 'internal', detail: 'late'});
   assert(!alerts().includes('failed') && byTest('result'), 'the old failure cannot replace a confirmed result');
 `);

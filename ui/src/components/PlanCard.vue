@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { splitLead } from '../app/logic';
+import { hasPause, splitLead } from '../app/logic';
 import { locale, t, tMaybe, fmt, insertLabel } from '../core/i18n';
 
 const mm = (v: number | null | undefined) => (v == null ? '—' : fmt.number(v, 2));
@@ -54,7 +54,9 @@ const at = computed(() => {
         <dl class="em-facts oui-num">
           <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label) }}</span>{{ how }}</dd>
           <template v-if="s.plan.mode === 'embedded'">
-            <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>
+            <template v-if="hasPause(s.plan)">
+              <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>
+            </template>
             <dt><OuiIcon :icon="layers" :size="14" />{{ t('plan.cover') }}</dt><dd data-test="plan-cover">{{ mm(s.plan.cover) }} {{ t('unit.mm') }}</dd>
           </template>
         </dl>

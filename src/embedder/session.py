@@ -346,12 +346,22 @@ class Session:
         for e in job.entries:
             first.setdefault(e.obj.id, e)
         kept_block = {oid: self._kept_block(job, e, self._grid(job, e)) for oid, e in first.items()}
+        kept = self._kept_pauses(job, set(), skip_blocked=True)
+        existing = []
+        for x in pkg.embedder_parts():
+            if x.object_id not in on_plate:
+                continue
+            block = kept_block[x.object_id] if x.mode == "embedded" else None
+            pair = kept.get((x.object_id, x.id))
+            existing.append({"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name,
+                             "label": x.label, "mode": x.mode, "block": block, "copies": job.copies(x.object_id),
+                             **(self._pause(job, *pair) if pair else {})})
+        schedule = pocket.pauses([p for p, _ in kept.values()], self._user_layers(job), [n for _, n in kept.values()])[0]
+        refresh = bool(kept) and not any(x["block"] for x in existing) and self._changed(job, schedule)
         return {"job": job.id, "name": job.stem, "plate": job.plate, "plates": pkg.plate_count,
                 "config_source": pkg.config_source, "settings": self._settings(pkg), "blocks": self._global_blocks(job),
                 "objects": objects, "chunk_bytes": CHUNK_BYTES,
-                "existing": [{"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode,
-                              "block": kept_block[x.object_id] if x.mode == "embedded" else None}
-                             for x in pkg.embedder_parts() if x.object_id in on_plate],
+                "existing": existing, "refresh_pauses": refresh,
                 "pauses": [{"top_z": l.top_z, "type": l.type, "extra": l.extra, "embedder": l.embedder}
                            for l in pkg.layers if l.plate == job.plate]}
 
@@ -498,7 +508,8 @@ class Session:
         with self.lock:
             if self.job is job:
                 self.previews[_preview_key(args)] = revision
-        return {**_describe_pocket(p), "revision": revision}
+        copies = job.copies(job.entries[args["object"]].obj.id)
+        return {**_describe_pocket(p), "revision": revision, "copies": copies, **self._pause(job, p, copies)}
 
     def plan(self, args):
         job = self._current(args.get("job"))
@@ -507,7 +518,10 @@ class Session:
             entry, p, point = self._plan_at(job, args, cfg)
         except pocket.Blocked as e:
             return {"blocked": {"code": e.code, "detail": e.detail}, "preview": None, "mode": args.get("mode")}
-        warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], self._user_layers(job))[1]]
+        preview = self._preview(job, args, p)
+        warnings = list(p.warnings)
+        if preview["suppressed"]:
+            warnings.append(preview["suppressed"])
         others = args.get("others") or []
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
@@ -518,7 +532,7 @@ class Session:
         if args.get("fridge") is True:
             marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
-        return {**self._preview(job, args, p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
+        return {**preview, "point": [round(v, 6) for v in point],
                 "warnings": warnings, "blocked": {"code": block, "detail": ""} if block else None}
 
     @staticmethod
@@ -662,15 +676,16 @@ class Session:
 
         all_pockets = [p for _, p, _ in planned_entries]
         prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
-        user_layers = self._user_layers(job)
-        copies = job.copies(entry.obj.id)
         hold = self._fridge_warnings(job, [(a, p) for a, p, _ in planned_entries], cfg)
         staged_out = []
         for idx_i, (p_args, p, point) in enumerate(planned_entries):
-            warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], user_layers)[1]]
+            preview = self._preview(job, p_args, p)
+            warnings = list(p.warnings)
+            if preview["suppressed"]:
+                warnings.append(preview["suppressed"])
             warnings += [w[0] for w in prox if idx_i in w[1:]]
             warnings += hold[idx_i]
-            plan_res = {**self._preview(job, p_args, p), "point": [round(v, 6) for v in point], "copies": copies,
+            plan_res = {**preview, "point": [round(v, 6) for v in point],
                         "warnings": warnings, "blocked": None}
             staged_out.append({"args": p_args, "plan": plan_res})
         return staged_out
@@ -743,11 +758,28 @@ class Session:
         """Heights on the job's plate that carry someone else's custom G-code."""
         return [l.top_z for l in job.pkg.layers if l.plate == job.plate and not l.embedder]
 
-    def _kept_pauses(self, job, removed):
-        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity.
+    def _pause(self, job, p, copies):
+        """Only announce a stop the copy can make. Keep the target for diagnostics and future grid changes."""
+        target, reason = _round(p.pause_z), None
+        if target is not None:
+            if not copies:
+                reason = "not_printing"
+            elif pocket.pause_taken(target, self._user_layers(job)):
+                reason = "existing_gcode_at_layer"
+            elif set(self._global_blocks(job)).intersection(IGNORED_PAUSE):
+                reason = "pause_will_not_run"
+        return {"target_z": target, "pause_z": None if reason else target, "suppressed": reason}
+
+    @staticmethod
+    def _changed(job, schedule):
+        saved = sorted((round(l.top_z, 6), l.extra) for l in job.pkg.layers if l.plate == job.plate and l.embedder)
+        return saved != sorted(schedule)
+
+    def _kept_pauses(self, job, removed, skip_blocked=False):
+        """Embedded parts that stay, by (object, part). The pause is the first layer that closes the cavity.
         Their object has to pass what a new embedded pocket there would (raft, layer height, instances...): otherwise the
         pause written for them would land in the wrong place, or not at all, so Apply refuses until they are removed."""
-        out = []
+        out = {}
         for e in job.entries:
             if e.instance:
                 continue
@@ -756,7 +788,7 @@ class Session:
                 m = threemf.PART_NAME_RE.match(part.name)
                 if part.subtype == "negative_part" and m and m.group(3) == "embedded" and (e.obj.id, part.id) not in removed \
                         and pos:
-                    kept.append((m, pos))
+                    kept.append((part.id, m, pos))
             if not kept:
                 continue
             grid = self._grid(job, e)
@@ -764,12 +796,15 @@ class Session:
             # to stop an Apply that only adds open pockets or removes others. The rest would move or lose it.
             block = self._kept_block(job, e, grid)
             if block:
+                if skip_blocked:
+                    continue
                 raise SessionError("kept_blocked", "%s: %s" % (e.obj.name, block))
-            for m, pos in kept:
+            for part_id, m, pos in kept:
                 pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
                 label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
-                out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
-                                          pause_z=pause_z, polarity=m.group(2)), job.copies(e.obj.id)))
+                p = pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
+                                  pause_z=pause_z, polarity=m.group(2))
+                out[e.obj.id, part_id] = p, job.copies(e.obj.id)
         return out
 
     def _kept_block(self, job, e, grid):
@@ -854,21 +889,24 @@ class Session:
             earlier.append((a, p))
         pockets = [p for _, p in planned]
         kept = self._kept_pauses(job, set(remove))   # first: a kept pocket that blocks is the reason to give
-        if not many and not remove:
-            raise SessionError("bad_request", "nothing to apply")
-        pausing = pockets + [k for k, _ in kept]
-        copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept]
+        pausing = pockets + [k for k, _ in kept.values()]
+        copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept.values()]
         pauses, pause_warnings = pocket.pauses(pausing, self._user_layers(job), copies)
+        if not many and not remove and not (kept and self._changed(job, pauses)):
+            raise SessionError("bad_request", "nothing to apply")
         items = pocket.pause_items(pausing, copies)
         adds = [threemf.Addition(e.obj.id, e.item.index, _part_name(p), *p.mesh(), p.transform) for e, p in planned]
         marked = [(a, p) for a, (_, p) in zip(many, planned) if isinstance(a, dict) and a.get("fridge") is True]
         hold = {w for ws in self._fridge_warnings(job, marked, cfg) for w in ws}   # before the write: a bad override must leave no copy
         # Compute everything that can fail before publishing the copy.
-        idle = {"pause_will_not_run"} if kept and set(self._global_blocks(job)) & set(IGNORED_PAUSE) else set()
-        warnings = ({w for p in pockets for w in p.warnings} | hold | idle | {w[0] for w in pause_warnings}
+        schedule = [self._pause(job, p, n) for p, n in zip(pausing, copies)]
+        suppressed = sorted({(r["target_z"], r["suppressed"]) for r in schedule if r["suppressed"]})
+        effective = {r["pause_z"] for r in schedule if r["pause_z"] is not None}
+        warnings = ({w for p in pockets for w in p.warnings} | hold | {reason for _, reason in suppressed} | {w[0] for w in pause_warnings}
                     | {w[0] for w in pocket.proximity_warnings(pockets)})
         result = {"pockets": len(pockets), "removed": len(remove), "pruned": 0,
-                  "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses]}
+                  "suppressed": [{"target_z": z, "reason": reason} for z, reason in suppressed],
+                  "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses if z in effective]}
         out = self._write(job, adds, remove, pauses)
         result.update(path=out, name=os.path.basename(out))
         with self.lock:
@@ -1126,6 +1164,6 @@ def _describe_pocket(p):
     return {"mode": p.mode, "face": p.face, "shape": p.shape, "size": [round(v, 6) for v in p.size],
             "outer": [round(v, 6) for v in p.outer()], "depth": _round(p.depth),
             "transform": [round(v, 9) for v in p.transform], "floor": _round(p.floor), "top": _round(p.top),
-            "pause_z": _round(p.pause_z), "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind,
+            "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind,
             **({"polarity": p.polarity} if p.polarity else {}),
             "preview": {"positions": [round(c, 4) for v in verts for c in v], "indices": [i for t in tris for i in t]}}

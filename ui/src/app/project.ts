@@ -478,7 +478,7 @@ export async function apply(): Promise<void> {
   const project = s.project;
   if (!project || s.loading || s.loadUnknown || tracker.isBusy('apply')) return;
   if (!writing) {
-    if ((!s.staged.length && !s.remove.length) || !settled() || blockedKept(project.existing, s.remove).length) return;
+    if ((!s.staged.length && !s.remove.length && !project.refresh_pauses) || !settled() || blockedKept(project.existing, s.remove).length) return;
     const pockets = s.staged.map(x => x.plan.revision ? { ...x.args, revision: x.plan.revision } : x.args);
     writing = { project, args: { job: project.job, pockets, remove: s.remove }, attempt: 0 };
   }

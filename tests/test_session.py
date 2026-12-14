@@ -822,7 +822,8 @@ class Apply(Base):
         self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"), "a reason that moves the pause wins")
         r = self.reload_applied(first["path"], {"print_sequence": "by object"})
         out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # the pause never runs: not moved
-        self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
+        self.assertEqual(out["pauses"], [])
+        self.assertEqual([l.top_z for l in threemf.read(out["path"]).layers if l.embedder], [19.2])
 
     def test_a_raft_set_on_the_object_alone_blocks_embedded_pockets(self):
         """OrcaSlicer keeps a per-object raft (Objects > Support > Raft layers) in model_settings.config: it lifts that

@@ -70,12 +70,13 @@ export interface Project {
   blocks: string[];
   objects: ObjectInfo[];
   existing: Existing[];
+  refresh_pauses?: boolean;
   pauses: { top_z: number; type: string; extra: string; embedder: boolean }[];
 }
 
 /** An Embedder pocket an earlier Apply left in the project. `block`: why an embedded one can no longer get its pause
  *  (a block.<code>); Apply refuses until it is marked for removal. */
-export interface Existing { id: string; object_id: string; name: string; label: string; mode: Mode; block: string | null }
+export interface Existing extends Schedule { id: string; object_id: string; name: string; label: string; mode: Mode; block: string | null }
 
 export interface Custom { kind: Kind; shape: Shape; d: number; l: number; w: number; t: number }
 
@@ -98,9 +99,20 @@ export interface PlanArgs {
   fridge_surface?: FridgeSurface;
 }
 
-export interface Plan {
-  revision?: string;
+export interface Schedule {
   mode: Mode;
+  target_z?: number | null;
+  suppressed?: string | null;
+  pause_z?: number | null;
+  copies?: number;
+  label?: string;
+  kind?: Kind;
+  polarity?: Polarity;
+  warnings?: string[];
+}
+
+export interface Plan extends Schedule {
+  revision?: string;
   face?: string;
   shape?: string;           // circle | hexagon | square | rectangle | slot
   size?: number[];          // the fit: what holds the insert
@@ -109,15 +121,9 @@ export interface Plan {
   transform?: number[];
   floor?: number | null;
   top?: number | null;
-  pause_z?: number | null;
   cover?: number | null;
-  label?: string;
-  kind?: Kind;
-  polarity?: Polarity;
   preview: { positions: number[]; indices: number[] } | null;
-  warnings?: string[];
   point?: [number, number, number];   // where it was planned: the face's middle under center
-  copies?: number;          // instances of the object on the plate: each gets the insert
   blocked: { code: string; detail: string } | null;
 }
 

@@ -19,6 +19,7 @@ const name = computed(() => (props.previous ? null : s.project?.name) || result.
 const said = computed(() => {
   const r = result.value;
   if (!r) return '';
+  if (!r.pockets && !r.removed) return t('result.refreshed', { name: name.value });
   if (!r.pockets && r.removed) return tn('result.removedOnly', r.removed, { name: name.value });
   return [tn('result.added', r.pockets, { name: name.value }), r.removed ? tn('result.alsoRemoved', r.removed) : ''].filter(Boolean).join(' ');
 });
@@ -38,7 +39,7 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.val
     <OuiBanner tone="success" :title="t('result.title')" data-test="result-banner" dismissible :dismiss-key="'result:' + time + ':' + result.path"><span>{{ said }}</span></OuiBanner>
 
     <!-- What to do at the printer is the main line: where the print stops and what goes in. -->
-    <div v-if="result.pauses.length" class="oui-hero em-result-pauses" data-test="result-pauses">
+    <div v-if="result.pauses.length && !result.warnings.includes('pause_will_not_run')" class="oui-hero em-result-pauses" data-test="result-pauses">
       <OuiReadout v-for="p in result.pauses" :key="p.top_z" :icon="pause" :label="t('plan.pause')" :value="'Z ' + fmt.number(p.top_z, 2)" :unit="t('unit.mm')" size="lg" :sub="p.items.map(itemText).join(', ')" />
     </div>
     <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="result-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>

@@ -59,6 +59,14 @@ test('pauses group embedded pockets by height, lowest first', () => {
   assert.deepEqual(pauseSummary([]), []);
 });
 
+test('a suppressed or stale plan never contributes a promised stop', () => {
+  const other = staged(1, 19.2, 'magnet');
+  const gone = staged(2, 3.8, 'magnet');
+  other.plan.warnings = ['existing_gcode_at_layer'];
+  gone.stale = true;
+  assert.deepEqual(pauseSummary([other, gone]), []);
+});
+
 test('a pocket on an object with copies counts once per copy', () => {
   const two: Staged = { key: 1, args: {} as Staged['args'], plan: { mode: 'embedded', pause_z: 5.4, label: '6x3 magnet', copies: 2, blocked: null, preview: null } };
   assert.deepEqual(pauseSummary([two, staged(2, 5.4, '6x3 magnet')]), [{ z: 5.4, items: [{ label: '6x3 magnet', n: 3 }] }]);

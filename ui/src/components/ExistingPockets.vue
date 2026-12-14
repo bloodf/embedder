@@ -24,6 +24,7 @@ const blockText = (x: Existing) => (x.block && !s.remove.includes(x.id)
           <span class="oui-strong em-existing-name">{{ insertLabel(x.label) }}</span>
           <span class="oui-meta" role="status">{{ s.remove.includes(x.id) ? t('list.willRemove') : t(`mode.${x.mode}`) }}</span>
           <span v-if="blockText(x)" class="oui-meta em-warn em-note" data-test="existing-block"><OuiIcon :icon="warning" :size="13" />{{ blockText(x) }}</span>
+          <span v-else-if="x.suppressed && !s.remove.includes(x.id)" class="oui-meta em-warn">{{ tMaybe('warn.' + x.suppressed, x.suppressed) }}</span>
         </span>
         <template #actions>
           <!-- One button that changes its face, so the focus stays on it through a press. -->

@@ -1,5 +1,5 @@
 // Pure rules of the Embed panel (no Vue, no bridge), unit-tested in tests/unit/logic.test.ts.
-import type { Custom, Existing, Kind, Mode, ObjectInfo, Plan, PlanArgs, PocketShape, Polarity, Preset, Shape, Staged } from './types.ts';
+import type { Custom, Existing, Kind, Mode, ObjectInfo, Plan, PlanArgs, PocketShape, Polarity, Preset, Schedule, Shape, Staged } from './types.ts';
 import type { Hit } from '../core/pick.ts';
 
 export interface InsertChoice { preset: string | null; custom: Custom | null }
@@ -47,12 +47,21 @@ export interface PauseGroup { z: number; items: { label: string; polarity?: Pola
 
 /** Staged embedded pockets grouped by pause height, lowest first: "Pauses at Z 5.40 mm: insert 2 x 6x3 magnet (N up)".
  *  An object that does not print (copies 0) gets no pause, as Apply writes none for it. */
-export function pauseSummary(staged: readonly Staged[]): PauseGroup[] {
+export function hasPause(p: Schedule): boolean {
+  return p.mode === 'embedded' && p.pause_z != null && (p.copies ?? 1) > 0 && !p.suppressed
+    && !p.warnings?.some(w => w === 'existing_gcode_at_layer' || w === 'pause_will_not_run');
+}
+
+function scheduled(staged: readonly Staged[], kept: readonly Existing[]): Schedule[] {
+  return [...staged.filter(x => !x.stale).map(x => x.plan), ...kept.filter(x => !x.block && x.copies != null)];
+}
+
+export function pauseSummary(staged: readonly Staged[], kept: readonly Existing[] = []): PauseGroup[] {
   const groups = new Map<number, Map<string, PauseGroup['items'][number]>>();
-  for (const s of staged) {
-    const z = s.plan.pause_z, n = s.plan.copies ?? 1;
-    if (z == null || s.plan.mode !== 'embedded' || n <= 0) continue;
-    const key = Math.round(z * 1e6) / 1e6, label = s.plan.label ?? '?', polarity = s.plan.polarity;
+  for (const p of scheduled(staged, kept)) {
+    const z = p.pause_z, n = p.copies ?? 1;
+    if (z == null || !hasPause(p)) continue;
+    const key = Math.round(z * 1e6) / 1e6, label = p.label ?? '?', polarity = p.polarity;
     const items = groups.get(key) ?? new Map<string, PauseGroup['items'][number]>();
     const id = `${label}\u0000${polarity ?? ''}`;
     items.set(id, { label, ...(polarity ? { polarity } : {}), n: (items.get(id)?.n ?? 0) + n });
@@ -66,10 +75,10 @@ export interface InsertCount { label: string; kind: Kind; n: number }
 const KIND_ORDER: Record<Kind, number> = { magnet: 0, nfc: 1, nut: 2 };
 
 /** Every insert the staged pockets need (open ones too, once per printed copy of the object): magnets, NFC, nuts. */
-export function insertsNeeded(staged: readonly Staged[]): InsertCount[] {
+export function insertsNeeded(staged: readonly Staged[], kept: readonly Existing[] = []): InsertCount[] {
   const counts = new Map<string, InsertCount>();
-  for (const s of staged) {
-    const label = s.plan.label ?? '?', kind = s.plan.kind ?? 'magnet', key = `${kind}\u0000${label}`, n = s.plan.copies ?? 1;
+  for (const p of scheduled(staged, kept)) {
+    const label = p.label ?? '?', kind = p.kind ?? 'magnet', key = `${kind}\u0000${label}`, n = p.copies ?? 1;
     if (n <= 0) continue;
     counts.set(key, { label, kind, n: (counts.get(key)?.n ?? 0) + n });
   }

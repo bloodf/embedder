@@ -7,18 +7,20 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, applying as isApplying, replanStaged, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { blockedKept, customComplete, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { blockedKept, customComplete, hasPause, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
-const pauses = computed(() => pauseSummary(s.staged.filter(x => !x.stale)).map(g => splitLead(t('pause.line', {
+const retained = computed(() => s.project?.existing.filter(x => !s.remove.includes(x.id)) ?? []);
+const refresh = computed(() => !s.staged.length && !s.remove.length && !!s.project?.refresh_pauses);
+const pauses = computed(() => pauseSummary(s.staged, retained.value).map(g => splitLead(t('pause.line', {
   z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
-const inserts = computed(() => insertsNeeded(s.staged.filter(x => !x.stale)));
+const inserts = computed(() => insertsNeeded(s.staged, retained.value));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
 const applying = computed(isApplying);   // the list stays as it was sent (EmbedView)
 const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
-const canApply = computed(() => s.applyUnknown ? !tracker.isBusy('apply') : !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
+const canApply = computed(() => s.applyUnknown ? !tracker.isBusy('apply') : !!(s.staged.length || s.remove.length || refresh.value) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
 // Fridge magnets are magnets: with an NFC tag or a nut in the form the buttons wait, and say why.
 const notMagnet = computed(() => insertKindOf(s.insert, [...s.builtin, ...s.user]) !== 'magnet');
@@ -34,7 +36,7 @@ const objectName = (k: number) => {
 function where(p: Staged): string {
   return [s.project?.objects[p.args.object]?.name ?? '', p.plan.face ? lower(tMaybe(`face.${p.plan.face}`, p.plan.face)) : '', lower(t(`mode.${p.plan.mode}`)),
     p.plan.polarity ? t(`polarity.${p.plan.polarity}`) : '',
-    p.plan.pause_z != null ? t('list.pauseAt', { z: fmt.number(p.plan.pause_z, 2) }) : ''].filter(Boolean).join(' · ');
+    hasPause(p.plan) && p.plan.pause_z != null ? t('list.pauseAt', { z: fmt.number(p.plan.pause_z, 2) }) : ''].filter(Boolean).join(' · ');
 }
 // The hold advisories of auto fridge are about all the magnets of an object together: each is said once above the
 // rows (naming the objects when the plate has several), and the rows it covers only carry a mark.
@@ -49,6 +51,7 @@ const heldTitle = (p: Staged) => held(p).map(w => tMaybe(`warn.${w}`, w)).join('
 /** "2 pockets to add and 1 pocket to remove. Apply writes a new copy."; nothing while there is nothing to apply. */
 const summary = computed(() => {
   if (keptBlocked.value) return t('list.keptHold');
+  if (refresh.value) return t('list.scheduleChanged');
   const parts = [s.staged.length ? tn('list.toAdd', s.staged.length) : '', s.remove.length ? tn('list.toRemove', s.remove.length) : ''].filter(Boolean);
   return parts.length ? t('list.summary', { what: listOf(parts) }) : '';
 });
@@ -129,7 +132,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>
       <span v-if="s.applyUnknown" role="status" class="oui-meta" data-test="apply-unknown">{{ t('apply.unknown') }}</span>
-      <Button :label="t(s.applyUnknown ? 'common.retry' : 'list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
+      <Button :label="t(s.applyUnknown ? 'common.retry' : refresh ? 'list.refresh' : 'list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
         <template #icon><OuiIcon :icon="check" :size="14" /></template></Button>
     </template>
   </OuiPanel>

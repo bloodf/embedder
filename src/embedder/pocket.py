@@ -305,6 +305,10 @@ def pause_items(pockets, copies=None):
             for z, counts in groups.items()}
 
 
+def pause_taken(z, existing):
+    return any(abs(round(z, 6) - round(e, 6)) < 1e-3 for e in existing)
+
+
 def pauses(pockets, existing, copies=None):
     """((top_z, extra), ...) sorted by height, one per height shared by embedded pockets, plus warnings for
     heights that already carry someone else's custom G-code (left alone, no Embedder pause added there).
@@ -315,10 +319,9 @@ def pauses(pockets, existing, copies=None):
         if p.pause_z is not None and n:
             label = "%s (%s up)" % (p.insert.label, p.polarity) if p.polarity else p.insert.label
             groups.setdefault(round(p.pause_z, 6), []).extend([label] * n)
-    taken = [round(z, 6) for z in existing]
     out, warnings = [], []
     for z in sorted(groups):
-        if any(abs(z - e) < 1e-3 for e in taken):
+        if pause_taken(z, existing):
             warnings.append(("existing_gcode_at_layer", z))
         else:
             out.append((z, pause_text(groups[z])))
