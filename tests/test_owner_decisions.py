@@ -41,7 +41,7 @@ class SavedOverCopies(test_session.Base):
         t = time.time() + 5
         os.utime(first["path"], (t, t))   # OrcaSlicer's Save wrote over it
         self.assertEqual(fresh.copies_status()["count"], 0)
-        fresh.clear_copies()
+        self.assertNotIn("confirmation", fresh.copies_status())
         self.assertTrue(os.path.exists(first["path"]))
 
     def test_the_owner_note_records_the_written_time(self):

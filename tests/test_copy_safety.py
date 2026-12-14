@@ -1,0 +1,79 @@
+"""Cleanup only touches the verified, unchanged copies seen in the confirmation."""
+import os
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+import test_session
+import session
+
+
+class CopySafety(test_session.Base):
+    def copy(self, n, days=40):
+        p = Path(self.storage, "My Part-embedder-20250101-0000%02d-abcdef.3mf" % n)
+        p.write_bytes(b"test")
+        stamp = time.time() - days * 86400 + n
+        os.utime(p, (stamp, stamp))
+        Path(str(p) + ".owner").write_text("%d %d" % (os.getppid(), p.stat().st_mtime_ns))
+        return p
+
+    def test_clear_and_prune_leave_unverified_edits_for_manual_review(self):
+        self.copy(12)
+        older = []
+        for n, note in enumerate((None, b"4242", b"0 12", b"\xff", b"bad", b"9" * 5000)):
+            p = self.copy(n)
+            older.append(p)
+            record = Path(str(p) + ".owner")
+            if note is None:
+                record.unlink()
+            else:
+                record.write_bytes(note)
+        with patch.object(session, "pid_alive", return_value=False):
+            self.assertEqual(self.s._prune(), 0)
+            status = self.s.copies_status()
+            self.assertEqual(status["count"], 0)
+            self.assertCountEqual(status["review"], [p.name for p in older])
+            self.assertTrue(all(p.exists() for p in older))
+
+    def test_new_sibling_is_not_in_the_confirmation(self):
+        a, b = self.copy(1), self.copy(2)
+        status = self.s.copies_status()
+        self.assertEqual(status["count"], 1)
+        self.copy(3)
+        token = status["confirmation"]
+        self.assertEqual(self.s.clear_copies(token)["removed"], 1)
+        self.assertFalse(a.exists())
+        self.assertTrue(b.exists())
+        for wrong in (None, token):
+            self.assertEqual(self.error(self.s.clear_copies, wrong), "bad_request")
+            self.assertTrue(b.exists())
+
+    def test_new_version_with_the_same_size_and_timestamp_is_skipped(self):
+        a, _ = self.copy(1), self.copy(2)
+        status = self.s.copies_status()
+        stamp = a.stat().st_mtime_ns
+        replacement = a.with_suffix(".new")
+        replacement.write_bytes(b"edit")
+        os.utime(replacement, ns=(stamp, stamp))
+        replacement.replace(a)
+        self.assertEqual(self.s.clear_copies(status["confirmation"])["removed"], 0)
+        self.assertEqual(a.read_bytes(), b"edit")
+
+    def test_recheck_after_listing_for_clear_and_prune(self):
+        real_delete = self.s._delete
+        for n, prune in enumerate((False, True)):
+            with self.subTest(prune=prune):
+                edited, leased, _ = (self.copy(i + 3 * n) for i in (1, 2, 3))
+                token = self.s.copies_status()["confirmation"]
+
+                def race(copies):
+                    edited.write_bytes(b"user saved a project")
+                    Path(session._lease(str(leased))).touch()
+                    return real_delete(copies)
+
+                with patch.object(self.s, "_delete", race):
+                    if prune:
+                        self.s._prune()
+                    else:
+                        self.s.clear_copies(token)
+                self.assertTrue(edited.exists() and leased.exists())

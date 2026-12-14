@@ -393,7 +393,7 @@ COMMANDS = {
     "presets.list": _cmd_presets_list,
     "project.open": _cmd_project_open,
     "copies.status": lambda page, args: get_session(page).copies_status(),
-    "copies.clear": lambda page, args: get_session(page).clear_copies(),
+    "copies.clear": lambda page, args: get_session(page).clear_copies(args.get("confirmation")),
 }
 # Mesh chunks and plans scan whole meshes: off the UI thread, so a big model and a drag never freeze OrcaSlicer.
 ASYNC_COMMANDS = {"project.load": _cmd_project_load, "project.apply": _cmd_project_apply,

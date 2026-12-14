@@ -256,7 +256,7 @@ class SessionEdges(Tmp):
         self.assertFalse(self.s.job.applied)
 
     def test_deleting_copies_that_are_already_gone_or_cannot_be_listed(self):
-        self.assertEqual(session.Session._delete([(self.path("gone.3mf"), 0, 10)]), (0, 0, 0))
+        self.assertEqual(self.s._delete([session.Copy(self.path("gone.3mf"), 1, 2, 3, 4, 10, 1234)]), (0, 0, 0))
         with mock.patch.object(session.Session, "_old_copies", side_effect=OSError("gone")):
             self.assertEqual(self.s._prune(), 0)
 

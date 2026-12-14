@@ -667,8 +667,9 @@ class Plan(Base):
         self.assertTrue(ticks)
         r_no_lh = self.load(fixtures.build, settings={k: v for k, v in fixtures.SETTINGS.items() if k != "layer_height"})
         self.assertEqual(self.plan(r_no_lh["job"])["blocked"]["code"], "no_layer_height")
+        old = Apply.copy(self, "Old-embedder-20250101-000000-ffffff.3mf", days_old=40)
         with mock.patch("os.remove", side_effect=OSError("locked")):
-            self.assertEqual(self.s._delete([(os.path.join(self.storage, "x.3mf"), 0, 100)]), (0, 0, 1))
+            self.assertEqual(self.s._delete([session.Copy.verified(old, os.lstat(old))]), (0, 0, 1))
         # Two instances of one object share its pockets: "all" plans that object once, not once per instance
         r3 = self.load(fixtures.two_instances)
         one = self.s.auto_fridge({"job": r3["job"], "object": 0, "count": 2})
@@ -884,6 +885,8 @@ class Apply(Base):
             f.write(b"x" * size)
         t = time.time() - days_old * 86400
         os.utime(path, (t, t))
+        with open(path + session.OWNER_SUFFIX, "w", encoding="ascii") as f:
+            f.write("%d %d" % (os.getppid(), os.stat(path).st_mtime_ns))
         return path
 
     def names(self):
@@ -919,22 +922,21 @@ class Apply(Base):
         first = self.apply(r["job"], [self.pocket()])
         r = self.load()
         second = self.apply(r["job"], [self.pocket()])
-        older = self.copy("My Part-embedder-20250101-000000-eeeeee.3mf", size=1000)
+        older = self.copy("My Part-embedder-20250101-000000-eeeeee.3mf", days_old=40, size=1000)
         other = self.copy("Other-embedder-20250101-000000-ffffff.3mf", size=7)
-        os.utime(older, (1, 1))
         status = self.s.copies_status()
         self.assertEqual((status["count"], status["bytes"]), (1, 1000))
         self.assertEqual(status["kept"], 3)
-        cleared = self.s.clear_copies()
+        cleared = self.s.clear_copies(status["confirmation"])
         self.assertEqual((cleared["removed"], cleared["freed"], cleared["failed"], cleared["count"]), (1, 1000, 0, 0))
         self.assertEqual(self.names(), sorted([first["name"], second["name"], os.path.basename(other)]))
         # a new OrcaSlicer session: the process that wrote the copies has ended, so they may go at once
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write(str(self.ended_pid()))
+                f.write("%d %d" % (self.ended_pid(), os.stat(c["path"]).st_mtime_ns))
         fresh = session.Session(self.storage, self.store.effective)
         self.assertEqual(fresh.copies_status()["count"], 1)
-        fresh.clear_copies()
+        fresh.clear_copies(fresh.copies_status()["confirmation"])
         self.assertEqual(self.names(), sorted([second["name"], os.path.basename(other)]))
 
     def test_a_copy_another_window_loaded_is_kept(self):
@@ -944,18 +946,18 @@ class Apply(Base):
         second = self.apply(self.load()["job"], [self.pocket()])
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write(str(self.ended_pid()))
+                f.write("%d %d" % (self.ended_pid(), os.stat(c["path"]).st_mtime_ns))
         b = session.Session(self.storage, self.store.effective)
         job_id, source = b.new_job()
         shutil.copyfile(first["path"], source)
         b.load(job_id, first["path"], 1, {})
         c = session.Session(self.storage, self.store.effective)
-        self.assertEqual(c.clear_copies()["removed"], 0)
+        self.assertEqual(c.copies_status()["count"], 0)
         self.assertTrue(os.path.exists(first["path"]))
         job_id, source = b.new_job()
         fixtures.cube(source)
         b.load(job_id, "/projects/Other.3mf", 1, {})
-        self.assertEqual(c.clear_copies()["removed"], 1)
+        self.assertEqual(c.clear_copies(c.copies_status()["confirmation"])["removed"], 1)
         self.assertEqual(self.names(), [second["name"]])
         self.assertEqual(sorted(os.listdir(self.storage)), sorted([second["name"], second["name"] + session.OWNER_SUFFIX, "jobs"]))
 
@@ -964,16 +966,16 @@ class Apply(Base):
         self.apply(self.load()["job"], [self.pocket()])
         ended = self.ended_pid()
         with open(first["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-            f.write(str(ended))
+            f.write("%d %d" % (ended, os.stat(first["path"]).st_mtime_ns))
         live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(lambda: (live.kill(), live.wait()))
         lease = first["path"] + session.READER_SUFFIX + str(live.pid)
         open(lease, "w").close()
         fresh = session.Session(self.storage, self.store.effective)
-        self.assertEqual(fresh.clear_copies()["removed"], 0)          # a running window still reads it
+        self.assertEqual(fresh.copies_status()["count"], 0)          # a running window still reads it
         live.kill()
         live.wait()
-        self.assertEqual(fresh.clear_copies()["removed"], 1)          # that window ended: the lease lapsed
+        self.assertEqual(fresh.clear_copies(fresh.copies_status()["confirmation"])["removed"], 1)          # that window ended: the lease lapsed
         self.assertFalse(os.path.exists(lease))
 
     def test_reapply_keeps_magnet_polarity(self):

@@ -57,6 +57,24 @@ class Entry:
 
 
 @dataclass(frozen=True)
+class Copy:
+    path: str
+    device: int
+    inode: int
+    changed: int
+    written: int
+    size: int
+    owner: int
+
+    @classmethod
+    def verified(cls, path, st):
+        pid, written = _note(path)
+        if pid and written == st.st_mtime_ns and stat.S_ISREG(st.st_mode):
+            return cls(path, st.st_dev, st.st_ino, st.st_ctime_ns, written, st.st_size, pid)
+        return None
+
+
+@dataclass(frozen=True)
 class Job:
     id: str
     dir: str
@@ -139,6 +157,7 @@ class Session:
         self.written = set()     # copies applied in this OrcaSlicer session: any of them may be open
         self.mine = set()        # job folders this window made; another window's are its own to clean
         self.reading = None      # the applied copy the loaded project is (any window's): its lease keeps it
+        self.confirmation = None  # only the exact copies last offered to this page can be cleared
 
     # -------------------------------------------------------------- lifecycle
 
@@ -744,15 +763,13 @@ class Session:
     # -------------------------------------------------------------- applied copies
 
     def _old_copies(self):
-        """The applied copies that may be deleted, newest first: (path, mtime, size). Kept, since an OrcaSlicer may have
-        them open: the newest copy of each project, every copy this process wrote, and for STALE_JOB_DAYS a copy of
-        another window that is still running (or whose writer is unknown). A copy of an ended session goes at once."""
+        """Verified candidates, newest first. Files without a trustworthy write time are for manual review only."""
         found, names = [], set(os.listdir(self.storage))
         for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
             base, sep, pid = name.rpartition(READER_SUFFIX)   # a project may be called "nfc.reader-case": not a lease
-            if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names \
-                    or sep and base.endswith(".3mf") and pid.isdigit() and base not in names:
+            if name.endswith(OWNER_SUFFIX) and COPY_RE.fullmatch(name[:-len(OWNER_SUFFIX)]) and name[:-len(OWNER_SUFFIX)] not in names \
+                    or sep and COPY_RE.fullmatch(base) and pid.isdigit() and base not in names:
                 _forget(path)   # its copy was deleted by hand
             if m:
                 try:
@@ -760,64 +777,84 @@ class Session:
                 except OSError:
                     continue
                 if stat.S_ISREG(st.st_mode):   # a file, not a folder or a link
-                    found.append((path, m.group(1), st.st_mtime, st.st_size))
-        found.sort(key=lambda c: c[2], reverse=True)
+                    found.append((path, m.group(1), st))
+        found.sort(key=lambda c: (c[2].st_mtime_ns, c[0]), reverse=True)
         with self.lock:
             written, reading = set(self.written), self.reading
         if reading:
             _renew(reading)
-        seen, old = set(), []
-        for path, project, mtime, size in found:
+        seen, old, review = set(), [], []
+        for path, project, st in found:
+            copy = Copy.verified(path, st)
+            if not copy:
+                review.append(os.path.basename(path))
             if project not in seen:
                 seen.add(project)
-            elif path not in written and path != reading and not _read(path, names) and not _saved_over(path) \
-                    and _free(path, mtime):
-                old.append((path, mtime, size))
-        return old, len(found) - len(old)
+            elif copy and path not in written and path != reading and not _read(path, names) and _free(copy):
+                old.append(copy)
+        return old, len(found) - len(old), review
 
-    @staticmethod
-    def _delete(copies):
+    def _delete(self, copies):
         """(removed, bytes freed, failed) for deleting these copies."""
         removed = freed = failed = 0
-        for path, _, size in copies:
+        for copy in copies:
+            path = copy.path
             try:
-                os.remove(path)
+                # A save, replacement or reader can arrive even after the final listing.
+                if _read(path, os.listdir(self.storage)) or not _free(copy):
+                    continue
+                with self.lock:
+                    if path in self.written or path == self.reading or Copy.verified(path, os.lstat(path)) != copy:
+                        continue
+                    os.remove(path)
             except FileNotFoundError:
-                _forget(path + OWNER_SUFFIX)
                 continue
             except OSError:
                 failed += 1
                 continue
             _forget(path + OWNER_SUFFIX)
-            removed, freed = removed + 1, freed + size
+            removed, freed = removed + 1, freed + copy.size
         return removed, freed, failed
 
     def _prune(self):
         """After an apply: drop old copies past KEEP_COPIES or KEEP_DAYS. Best effort: a copy that can't be deleted
         now is tried again after the next apply. Returns how many went."""
         try:
-            old, _ = self._old_copies()
+            old, _, _ = self._old_copies()
         except OSError:
             return 0
         cutoff = time.time() - KEEP_DAYS * 86400
-        return self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c[1] < cutoff])[0]
+        return self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c.written < cutoff * 1e9])[0]
 
     def copies_status(self):
-        old, kept = self._old_copies()
-        return {"count": len(old), "bytes": sum(c[2] for c in old), "kept": kept}
+        old, kept, review = self._old_copies()
+        status = {"count": len(old), "bytes": sum(c.size for c in old), "kept": kept}
+        if review:
+            status["review"] = review
+        with self.lock:
+            self.confirmation = None
+            if old:
+                status["confirmation"] = uuid.uuid4().hex
+                self.confirmation = (status["confirmation"], set(old))
+        return status
 
-    def clear_copies(self):
-        """Delete every copy that may go; {removed, freed, failed} plus the status afterwards."""
-        removed, freed, failed = self._delete(self._old_copies()[0])
+    def clear_copies(self, confirmation):
+        """Clear only the confirmed snapshot, once. Re-list to protect a newly promoted newest sibling."""
+        with self.lock:
+            if not self.confirmation or confirmation != self.confirmation[0]:
+                raise SessionError("bad_request", "check the list of copies again")
+            _, confirmed = self.confirmation
+            self.confirmation = None
+        removed, freed, failed = self._delete([c for c in self._old_copies()[0] if c in confirmed])
         return {"removed": removed, "freed": freed, "failed": failed, **self.copies_status()}
 
 
 def _note_owner(copy):
-    """Best effort: a copy without a note is treated as a live other window's. The write time tells a copy the user
+    """Best effort: a copy without a note is always kept. The write time tells a copy the user
     saved over in place (OrcaSlicer's Save) from Embedder's own, which the clean-up may delete."""
     try:
         written = os.stat(copy).st_mtime_ns
-        with open(copy + OWNER_SUFFIX, "w", encoding="utf-8") as f:
+        with open(copy + OWNER_SUFFIX, "x", encoding="utf-8") as f:
             f.write("%d %d" % (os.getpid(), written))
     except OSError:
         pass
@@ -826,21 +863,15 @@ def _note_owner(copy):
 def _note(copy):
     """(pid, written mtime_ns) from the copy's note; either None when missing (a note before 0.14 has the pid only)."""
     try:
-        with open(copy + OWNER_SUFFIX, encoding="utf-8") as f:
-            words = f.read().split()
-    except OSError:
+        if not stat.S_ISREG(os.lstat(copy + OWNER_SUFFIX).st_mode):
+            return None, None
+        with open(copy + OWNER_SUFFIX, encoding="ascii") as f:
+            match = re.fullmatch(r"([1-9][0-9]{0,9})(?: ([0-9]{1,20}))?\s?", f.read(64))
+    except (OSError, UnicodeError):
         return None, None
-    nums = [int(w) if w.isdigit() else None for w in words[:2]] + [None, None]
-    return nums[0], nums[1]
-
-
-def _saved_over(copy):
-    """The user saved into this copy after Embedder wrote it: it is their work now, never cleaned up."""
-    written = _note(copy)[1]
-    try:
-        return written is not None and os.stat(copy).st_mtime_ns != written
-    except OSError:
-        return False
+    if not match or int(match[1]) > 2**31 - 1:
+        return None, None
+    return int(match[1]), int(match[2]) if match[2] else None
 
 
 def _part_name(p):
@@ -876,7 +907,7 @@ def _read(copy, names):
         except ValueError:
             continue
         note = os.path.join(os.path.dirname(copy), name)
-        if pid == os.getpid() or pid > 0 and pid_alive(pid) and not _stale(note):
+        if pid == os.getpid() or pid > 2**31 - 1 or pid > 0 and pid_alive(pid) and not _stale(note):
             return True
         _forget(note)
     return False
@@ -940,14 +971,14 @@ def pid_alive(pid):
     return True
 
 
-def _free(copy, mtime):
+def _free(copy):
     """A copy that is not this process's may go: its writer ended, or a week passed."""
-    owner = _owner(copy)
+    owner = copy.owner
     if owner == os.getpid():
         return False
     if owner is not None and not pid_alive(owner):
         return True
-    return time.time() - mtime > STALE_JOB_DAYS * 86400
+    return time.time() - copy.written / 1e9 > STALE_JOB_DAYS * 86400
 
 
 def _stale(folder):

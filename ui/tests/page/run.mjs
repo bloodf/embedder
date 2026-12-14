@@ -963,7 +963,7 @@ test('a toast sits bottom-right with a Close button, and goes when closed', `
   await ready();
   await tab('settings');
   await until(() => last('cmd', 'copies.status'), 'status asked');
-  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2});
+  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']});
   await click(byTest('copies-clear'));
   await yes();
   await until(() => last('cmd', 'copies.clear'), 'clear sent');
@@ -1468,7 +1468,8 @@ test('settings show the old copies and clear them after asking', `
   await ready();
   await tab('settings');
   await until(() => last('cmd', 'copies.status'), 'status asked');
-  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2});
+  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']});
+  assert(text(byTest('copies-review')).includes('old.3mf'), 'unverified copy is separate');
   eq(text(byTest('copies-status')), '3 old copies can be deleted (3.0 MB).', 'status');
   await click(byTest('copies-clear'));
   await no();
@@ -1476,7 +1477,8 @@ test('settings show the old copies and clear them after asking', `
   await click(byTest('copies-clear'));
   await yes();
   await until(() => last('cmd', 'copies.clear'), 'clear sent');
-  await reply(last('cmd', 'copies.clear'), {removed: 2, freed: 2 * 1024 * 1024, failed: 1, count: 1, bytes: 1024 * 1024, kept: 2});
+  eq(last('cmd', 'copies.clear').args, {confirmation: 'seen'}, 'confirm exactly the displayed set');
+  await reply(last('cmd', 'copies.clear'), {removed: 2, freed: 2 * 1024 * 1024, failed: 1, count: 1, bytes: 1024 * 1024, kept: 2, confirmation: 'next'});
   assert(alerts().includes('could not be deleted'), 'failure said: ' + alerts());
   assert(text(document.body).includes('Deleted 2 old copies, 2.0 MB freed.'), 'freed shown');
   eq(text(byTest('copies-status')), '1 old copy can be deleted (1.0 MB).', 'status after');
@@ -1767,7 +1769,7 @@ const VIEWS = {
   'planned': `await loaded(${MANY}); await place(${WARNED}); await settle();`,
   'settings': `await ready(); await tab('settings');`,
   'dialog': `await ready(); await tab('settings'); await until(() => last('cmd', 'copies.status'), 'status asked');
-    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2}); await click(byTest('copies-clear')); await until(() => q('.p-dialog'), 'the question');`,
+    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']}); await click(byTest('copies-clear')); await until(() => q('.p-dialog'), 'the question');`,
 };
 for (const [view, steps] of Object.entries(VIEWS)) for (const [width, height] of [[1280, 720], [1900, 1000], [420, 800], [380, 700], [960, 520]])
   test(`one scroll owner: ${view} at ${width}x${height}`, `

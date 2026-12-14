@@ -261,7 +261,7 @@ def dead_pid():
 
 def owned_by(path, pid):
     with open(path + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-        f.write(str(pid))
+        f.write("%d %d" % (pid, os.stat(path).st_mtime_ns))
 
 
 class SharedCopies(Tmp):
@@ -289,24 +289,25 @@ class SharedCopies(Tmp):
         self.apply(self.b)
         owned_by(a1, dead_pid())
         self.assertEqual(self.b.copies_status()["count"], 1)
-        self.assertEqual(self.b.clear_copies()["removed"], 1)
+        self.assertEqual(self.b.clear_copies(self.b.copies_status()["confirmation"])["removed"], 1)
         self.assertFalse(os.path.exists(a1) or os.path.exists(a1 + session.OWNER_SUFFIX), "the copy and its owner note")
 
     def test_a_copy_of_a_live_other_window_waits_a_week(self):
         a1, _ = self.apply(self.a), self.apply(self.a)
         self.apply(self.b)
         owned_by(a1, os.getppid())   # a process that is running and is not this one
-        self.assertEqual(self.b.clear_copies()["removed"], 0)
+        self.assertEqual(self.b.copies_status()["count"], 0)
         past = time.time() - session.STALE_JOB_DAYS * 86400 - 60
         os.utime(a1, (past, past))
-        self.assertEqual(self.b.clear_copies()["removed"], 1)
+        owned_by(a1, os.getppid())
+        self.assertEqual(self.b.clear_copies(self.b.copies_status()["confirmation"])["removed"], 1)
 
     def test_this_processes_copies_stay_as_it_may_have_them_open(self):
         a1, _ = self.apply(self.a), self.apply(self.a)
         self.apply(self.b)   # another Session in this same OrcaSlicer process: a1 says os.getpid()
-        self.assertEqual(self.b.clear_copies()["removed"], 0)
+        self.assertEqual(self.b.copies_status()["count"], 0)
 
-    def test_a_copy_without_a_readable_owner_waits_a_week(self):
+    def test_a_copy_without_a_readable_owner_is_kept(self):
         a1, _ = self.apply(self.a), self.apply(self.a)
         self.apply(self.b)
         for note in (None, "", "x", "0", "-5"):
@@ -318,7 +319,7 @@ class SharedCopies(Tmp):
             self.assertEqual(self.b.copies_status()["count"], 0, repr(note))
         past = time.time() - session.STALE_JOB_DAYS * 86400 - 60
         os.utime(a1, (past, past))
-        self.assertEqual(self.b.copies_status()["count"], 1)
+        self.assertEqual(self.b.copies_status()["count"], 0)
 
     def test_an_owner_note_that_cannot_be_written_does_not_fail_the_apply(self):
         stem = os.path.join(self.dir, "x")

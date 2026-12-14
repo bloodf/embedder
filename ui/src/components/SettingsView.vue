@@ -128,10 +128,10 @@ async function loadCopies() {
 }
 async function clearCopies() {
   const c = copies.value;
-  if (!c?.count) return;
+  if (!c?.count || !c.confirmation) return;
   if (!(await ask({ title: t('copies.clearTitle'), text: tn('copies.clearText', c.count, { size: size(c.bytes) }), yes: t('copies.clear'), danger: true }))) return;
-  const r = await tracker.run<CopiesCleared>({ key: 'copies-clear', label: t('act.copiesClear'), cmd: 'copies.clear' });
-  if (!r.ok) return;
+  const r = await tracker.run<CopiesCleared>({ key: 'copies-clear', label: t('act.copiesClear'), cmd: 'copies.clear', args: { confirmation: c.confirmation } });
+  if (!r.ok) { void loadCopies(); return; }
   copies.value = r.result;
   if (r.result.removed) tracker.notify('success', tn('copies.cleared', r.result.removed, { size: size(r.result.freed) }));
   if (r.result.failed) tracker.notify('error', tn('copies.failed', r.result.failed));
@@ -188,9 +188,13 @@ async function remove(p: Preset) {
       <OuiFormSection id="set-copies" :icon="files" tone="neutral" :title="t('copies.title')" :description="t('copies.help')" data-test="copies">
         <div class="em-copies">
           <span role="status" data-test="copies-status">{{ copies?.count ? tn('copies.status', copies.count, { size: size(copies.bytes) }) : copies ? t('copies.none') : '' }}</span>
-          <Button :label="t('copies.clear')" severity="danger" outlined :disabled="!copies?.count" :loading="tracker.isBusy('copies-clear')" data-test="copies-clear" @click="clearCopies">
+          <Button :label="t('copies.clear')" severity="danger" outlined :disabled="!copies?.confirmation" :loading="tracker.isBusy('copies-clear')" data-test="copies-clear" @click="clearCopies">
             <template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
         </div>
+        <details v-if="copies?.review?.length" class="em-review" data-test="copies-review">
+          <summary>{{ t('copies.review') }}</summary>
+          <ul><li v-for="name in copies.review" :key="name">{{ name }}</li></ul>
+        </details>
       </OuiFormSection>
 
       <OuiFormSection id="set-general" :icon="cog" tone="neutral" :title="t('settings.general')" data-test="general">
@@ -221,5 +225,6 @@ async function remove(p: Preset) {
 .em-saved:not(:has(*)) { width: 0; margin-inline-end: calc(-1 * var(--oui-s3)); overflow: hidden; }
 .em-setform > * + * { border-top: 1px solid var(--oui-border); }
 .em-copies { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--oui-s2) var(--oui-s4); padding: var(--oui-s3) var(--oui-s4); }
+.em-review { padding: var(--oui-s3) var(--oui-s4); overflow-wrap: anywhere; }
 .em-version { padding: var(--oui-s3) var(--oui-s4); }
 </style>

@@ -268,8 +268,13 @@ class RoundTrip(Base):
             with open(path, "wb") as f:
                 f.write(b"x" * 300)
             os.utime(path, (t, t))
-        self.assertEqual(self.call("copies.status"), {"count": 1, "bytes": 300, "kept": 1})
-        self.assertEqual(self.call("copies.clear"), {"removed": 1, "freed": 300, "failed": 0, "count": 0, "bytes": 0, "kept": 1})
+            with open(path + ".owner", "w", encoding="ascii") as f:
+                f.write("%d %d" % (os.getppid(), os.stat(path).st_mtime_ns))
+        status = self.call("copies.status")
+        token = status.pop("confirmation")
+        self.assertEqual(status, {"count": 1, "bytes": 300, "kept": 1})
+        self.assertEqual(self.error("copies.clear"), "bad_request")
+        self.assertEqual(self.call("copies.clear", confirmation=token), {"removed": 1, "freed": 300, "failed": 0, "count": 0, "bytes": 0, "kept": 1})
         self.assertFalse(os.path.exists(old))
         self.assertTrue(os.path.exists(new))
 
