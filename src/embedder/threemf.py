@@ -5,12 +5,12 @@ that are not edited are copied as they are. Nothing is extracted to disk. Free o
 import json
 import math
 import os
-import html
 import re
 import shutil
 import urllib.parse
 import uuid
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 import zipfile
 import zlib
 from array import array
@@ -248,8 +248,15 @@ def _walk(events, name, names):
     """Stream one model file: vertices and triangles go straight into arrays and their elements are cleared."""
     objects, items, order = {}, [], []
     cur = verts = tris = comps = None
+    parents = []
     for event, elem in events:
         tag = elem.tag
+        if event == "start":
+            if tag == CORE + "component" and parents[-2:] != [CORE + "object", CORE + "components"]:
+                raise ThreeMFError("xml_layout", "component outside object/components")
+            parents.append(tag)
+        else:
+            parents.pop()
         if event == "start":
             if tag == CORE + "model" and elem.get("unit", UNIT) != UNIT:
                 raise ThreeMFError("bad_unit", "unit %s is not supported; only millimetre files" % elem.get("unit"))
@@ -339,6 +346,10 @@ def _part(models, file, cid, transform, info):
     return Part(cid, p.get("name", ""), p.get("subtype", "normal_part"), transform, file, p.get("extruder", ""))
 
 
+def _our_pause(attrs):
+    return attrs.get("type") == "1" and not attrs.get("gcode") and attrs.get("extra", "").startswith(PAUSE_PREFIX)
+
+
 def _layers(text):
     if not text:
         return ()
@@ -351,7 +362,7 @@ def _layers(text):
                 continue
             extra = layer.get("extra", "")
             out.append(Layer(pid, float(layer.get("top_z")), layer.get("type", ""), extra, layer.get("gcode", ""),
-                             extra.startswith(PAUSE_PREFIX)))
+                             _our_pause(layer.attrib)))
     return tuple(out)
 
 
@@ -444,7 +455,7 @@ def _read(zf, path, fallback):
 def _plate_of(pkg, item):
     """Fallback when model_settings does not list the instance: the first plate whose area the item's bounding
     box touches (Orca: PartPlateList::reload_all_objects), from the parts' cached boxes."""
-    if pkg.plate_count == 1:
+    if pkg.plate_count == 1 and pkg.bed is None:
         return 1
     if pkg.bed is None:
         raise ThreeMFError("no_bed", "the printable area is unknown; plates cannot be told apart")
@@ -470,57 +481,93 @@ def _plate_of(pkg, item):
 
 # ---------------------------------------------------------------- writing
 
-def _prefix(text, uri):
-    """The first non-empty XML prefix bound to `uri` in text, or None."""
-    for m in re.finditer(r"""\sxmlns:([\w.-]+)\s*=\s*(["'])(.*?)\2""", text):
-        if m.group(3) == uri:
-            return m.group(1)
-    return None
+@dataclass
+class _Element:
+    tag: str
+    attrs: dict
+    start: int
+    close: int = None
+    end: int = None
+    children: list = field(default_factory=list)
+
+    def all(self, tag):
+        return [c for c in self.children if c.tag == tag]
+
+    def one(self, tag, **attrs):
+        found = [c for c in self.all(tag) if all(c.attrs.get(k) == v for k, v in attrs.items())]
+        if len(found) != 1:
+            raise ThreeMFError("xml_layout", "expected one %s under %s" % (tag, self.tag))
+        return found[0]
 
 
-def _is(name, value):
-    """Regex for the attribute `name` equal to `value`: either quote, spaces around '=', anywhere in the tag."""
-    v = re.escape(value)
-    return r"""\s%s\s*=\s*(?:"%s"|'%s')""" % (name, v, v)
+class _Xml:
+    """Expat gives byte offsets, including for paired elements and quoted '>'. Keep original bytes outside edits.
+    Only the shallow structure is needed. Never build a second tree of vertices and triangles."""
+    def __init__(self, data):
+        self.data, self.edits, self.max_id = data, [], 0
+        parser = expat.ParserCreate("UTF-8")
+        stack = [_Element("", {}, 0)]
 
+        def start(tag, attrs):
+            if tag in ("layer", "plate") and len(stack) > 1 and stack[1].tag == "custom_gcodes_per_layer":
+                if tag == "plate" and len(stack) != 2 or tag == "layer" and (len(stack) != 3 or stack[2].tag != "plate"):
+                    raise ThreeMFError("xml_layout", "expected layer under plate")
+            if len(stack) > 5:
+                stack.append(None)
+                return
+            for key in ("id", "objectid"):
+                value = attrs.get(key, "")
+                if value.isdecimal() and len(value) < 20:
+                    self.max_id = max(self.max_id, int(value))
+            node = _Element(tag, attrs, parser.CurrentByteIndex)
+            stack[-1].children.append(node)
+            stack.append(node)
 
-def _value(tag, name):
-    """The unescaped value of attribute `name` in a start tag, or None."""
-    m = re.search(r"""\s%s\s*=\s*(?:"([^"]*)"|'([^']*)')""" % name, tag)
-    return None if m is None else html.unescape(m.group(1) if m.group(1) is not None else m.group(2))
+        def end(tag):
+            node = stack.pop()
+            if node is None:
+                return
+            at = parser.CurrentByteIndex
+            if not node.children and data[at-2:at] == b"/>" and not data.startswith(b"</" + tag.encode() + b">", at):
+                node.end = at
+            else:
+                node.close = at
+                node.end = data.index(b">", at) + 1
 
+        def unsupported(*_):
+            raise ThreeMFError("xml_layout", "document types cannot be edited")
 
-def _object_span(text, oid):
-    """The <object> element with this id, whatever other attributes its start tag carries (Orca 2.5.1 adds
-    auto_drop="1" in model_settings.config)."""
-    m = re.search(r"<object\b[^>]*?%s[^>]*(?<!/)>.*?</object>" % _is("id", oid), text, re.S)
-    if not m:
-        raise ThreeMFError("xml_layout", "object %s not found where expected" % oid)
-    return m.span()
+        parser.StartDoctypeDeclHandler = unsupported
+        parser.StartElementHandler, parser.EndElementHandler = start, end
+        try:
+            parser.Parse(data, True)
+        except expat.ExpatError as exc:
+            raise ThreeMFError("xml_layout", str(exc)) from None
+        self.root = stack[0].children[0]
+        self.prod = next((k[6:] for k, v in self.root.attrs.items() if k.startswith("xmlns:") and v == PROD_URI), None)
 
+    def line_start(self, at):
+        line = self.data.rfind(b"\n", 0, at) + 1
+        return at if self.data[line:at].strip() else line
 
-def _insert_before(text, span, closing, block):
-    """Insert `block` (whole lines) at the start of the line holding the last `closing` tag inside span."""
-    a, b = span
-    at = text.rfind(closing, a, b)
-    if at < 0:
-        raise ThreeMFError("xml_layout", "%s not found where expected" % closing)
-    nl = text.rfind("\n", a, at)
-    line = nl + 1 if nl >= 0 else at   # one-line XML: right before the tag itself
-    return text[:line] + block + text[line:]
+    def before(self, at, block):
+        if at is None:
+            raise ThreeMFError("xml_layout", "expected a closing tag")
+        at = self.line_start(at)
+        self.edits.append((at, at, block.encode("utf-8")))
 
+    def remove(self, node):
+        end = node.end + int(self.data[node.end:node.end+1] == b"\n")
+        self.edits.append((self.line_start(node.start), end, b""))
 
-def _remove(text, span, pattern):
-    a, b = span
-    new, n = re.subn(pattern, "", text[a:b], count=1, flags=re.S)
-    if n != 1:
-        raise ThreeMFError("xml_layout", "entry not found for removal")
-    return text[:a] + new + text[b:]
-
-
-def _max_id(texts):
-    return max([int(v) for t in texts for v in re.findall(r"""(?<![\w:])(?:id|objectid)\s*=\s*["'](\d+)["']""", t)]
-               or [0])
+    def result(self):
+        parts, last = [], 0
+        for start, end, replacement in sorted(self.edits, key=lambda e: e[:2]):
+            if start < last:
+                raise ThreeMFError("xml_layout", "overlapping XML edits")
+            parts.extend((self.data[last:start], replacement))
+            last = end
+        return b"".join([*parts, self.data[last:]])
 
 
 def _mesh_object(oid, verts, tris, prod):
@@ -546,46 +593,36 @@ def _component_matrix(pkg, add):
     return geometry.mul(m, geometry.scale(-1, 1, 1)) if geometry.det(m) < 0 else m
 
 
-class _Edit:
-    """Texts being edited, read lazily from the source zip."""
-
-    def __init__(self, zf):
-        self.zf, self.texts = zf, {}
-
-    def get(self, name):
-        if name not in self.texts:
-            self.texts[name] = _text(self.zf, name)
-        return self.texts[name]
-
-    def set(self, name, text):
-        self.texts[name] = text
-
-
-def _remove_part(pkg, ed, oid, pid):
-    """Remove part `pid` of object `oid`: part ids are scoped per model file, so only the pair names one part."""
+def _remove_part(pkg, docs, oid, pid):
+    """Remove only the named object's component, matching mesh and settings part."""
     owner = pkg.objects.get(oid)
     if owner is None or (pid, oid) not in {(e.id, e.object_id) for e in pkg.embedder_parts()}:
         raise ThreeMFError("not_embedder_part", "part %s of object %s is not an Embedder pocket" % (pid, oid))
     part = next(p for p in owner.parts if p.id == pid)
-    main = ed.get(pkg.main_name)
-    ed.set(pkg.main_name, _remove(main, _object_span(main, owner.id),
-                                  r'[ \t]*<component\b[^>]*?%s[^>]*/>[ \t]*\n?' % _is("objectid", pid)))
-    text = ed.get(part.file)
-    ed.set(part.file, _remove(text, (0, len(text)), r'[ \t]*<object\b[^>]*?%s[^>]*(?<!/)>.*?</object>[ \t]*\n?' % _is("id", pid)))
-    cfg = ed.get(SETTINGS)
-    ed.set(SETTINGS, _remove(cfg, _object_span(cfg, owner.id), r'[ \t]*<part\b[^>]*?%s[^>]*(?<!/)>.*?</part>[ \t]*\n?' % _is("id", pid)))
+    main, mesh, cfg = docs[pkg.main_name], docs[part.file], docs[SETTINGS]
+    components = main.root.one("resources").one("object", id=oid).one("components")
+    main.remove(components.one("component", objectid=pid))
+    mesh.remove(mesh.root.one("resources").one("object", id=pid))
+    cfg.remove(cfg.root.one("object", id=oid).one("part", id=pid))
 
 
-def _component_tag(main_obj_text, first_part, new_id, matrix, prod):
-    """The new <component>: its p:path names the file the new mesh went into, the file of the first part."""
-    first = re.search(r'<[\w.:-]*component\b[^>]*?%s[^>]*>' % _is("objectid", first_part), main_obj_text)
-    path = re.search(r"""\s([\w.-]+:path\s*=\s*(?:"[^"]*"|'[^']*'))""", first.group(0)) if first else None
-    attrs = " " + path.group(1) if path else ""   # copied as written
+def _component_tag(main, first, external, new_id, matrix):
+    """Copy the path attribute as written, from a surviving sibling."""
+    attrs = ""
+    if external:
+        raw = main.data[first.start:first.end].decode("utf-8")
+        key = "%s:path" % main.prod
+        attributes = re.finditer(r"""\s+(([\w.:-]+)\s*=\s*(?:"[^"]*"|'[^']*'))""", raw)
+        path = next((m[1] for m in attributes if m[2] == key), None)
+        if not path or not first.attrs.get(key):
+            raise ThreeMFError("xml_layout", "component path is not in the production namespace")
+        attrs = " " + path
+    prod = main.prod
     uid = ' %s:UUID="%s"' % (prod, uuid.uuid4()) if prod else ""
     return '    <component%s objectid="%s"%s transform="%s"/>\n' % (attrs, new_id, uid, geometry.to_3mf(matrix))
 
 
-def _add_part(pkg, ed, add, new_id, removed=()):
+def _add_part(pkg, docs, add, new_id, removed=()):
     obj = pkg.objects.get(add.object_id)
     if obj is None or obj.plain:
         raise ThreeMFError("unsupported_object", obj.name if obj else str(add.object_id))   # the detail is the name
@@ -595,44 +632,21 @@ def _add_part(pkg, ed, add, new_id, removed=()):
     # the part whose file and p:path the new one copies: one that stays (a removed one has no <component> left)
     ref = next((p for p in obj.parts if p.id not in removed and p.subtype == "normal_part"),
                next((p for p in obj.parts if p.id not in removed), obj.parts[0]))
-    target = ref.file
-    text = ed.get(target)
-    mesh = _mesh_object(new_id, add.verts, add.tris, _prefix(text, PROD_URI))
-    if target == pkg.main_name:   # inline meshes: define the new one before the object that references it
-        a = _object_span(text, obj.id)[0]
-        nl = text.rfind("\n", 0, a)
-        at = nl + 1 if text[nl + 1:a].strip() == "" else a
-        ed.set(target, text[:at] + mesh + text[at:])
-    else:
-        ed.set(target, _insert_before(text, (0, len(text)), "</resources>", mesh))
-    main = ed.get(pkg.main_name)
-    span = _object_span(main, obj.id)
-    tag = _component_tag(main[span[0]:span[1]], ref.id, new_id, matrix, _prefix(main, PROD_URI))
-    ed.set(pkg.main_name, _insert_before(main, span, "</components>", tag))
-    cfg = ed.get(SETTINGS)
-    ed.set(SETTINGS, _insert_before(cfg, _object_span(cfg, obj.id), "</object>",
-                                    _part_xml(new_id, add.name, matrix, obj.extruder, len(add.tris))))
+    main, target, cfg = docs[pkg.main_name], docs[ref.file], docs[SETTINGS]
+    parent = main.root.one("resources").one("object", id=obj.id)
+    components = parent.one("components")
+    first = components.one("component", objectid=ref.id)
+    tag = _component_tag(main, first, target is not main, new_id, matrix)
+    mesh = _mesh_object(new_id, add.verts, add.tris, target.prod)
+    # Inline meshes must be defined before the object that references them.
+    target.before(parent.start if target is main else target.root.one("resources").close, mesh)
+    main.before(components.close, tag)
+    cfg.before(cfg.root.one("object", id=obj.id).close,
+               _part_xml(new_id, add.name, matrix, obj.extruder, len(add.tris)))
 
 
 def _layer_tag(z, extra):
     return '<layer top_z="%s" type="1" extruder="1" color="" extra=%s gcode=""/>' % (geometry.fmt(z), quoteattr(extra))
-
-
-def _top_z(tag):
-    z = _value(tag, "top_z")
-    try:
-        return float(z) if z is not None else -math.inf
-    except ValueError:
-        return -math.inf
-
-
-def _plate_block(plate, kept, pauses, mode):
-    """The <plate> block, or "" when nothing is left in it. Entries without a height are kept, first."""
-    tags = [(_top_z(t), t) for t in kept] + [(z, _layer_tag(z, extra)) for z, extra in pauses]
-    if not tags:
-        return ""
-    body = "".join(t + "\n" for _, t in sorted(tags, key=lambda x: x[0]))
-    return '<plate>\n<plate_info id="%d"/>\n%s%s\n</plate>' % (plate, body, mode)
 
 
 def mode_tag(filaments):
@@ -641,27 +655,63 @@ def mode_tag(filaments):
 
 
 def gcode_xml(text, plate, pauses, new_mode='<mode value="MultiExtruder"/>'):
-    """custom_gcode_per_layer.xml with every Embedder entry of `plate` replaced by `pauses`; all else kept.
-    A plate block left empty is dropped; None when there is no file and nothing to write."""
+    """Replace only our pauses. Preserve original layer bytes, plate metadata and unrelated children."""
     if not text:
         if not pauses:
             return None
         text = '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n</custom_gcodes_per_layer>\n'
-    for m in re.finditer(r"<plate>(.*?)</plate>\s*", text, re.S):
-        info = re.search(r"<plate_info\b[^>]*>", m.group(1))
-        pid = (_value(info.group(0), "id") or "").strip() if info else "1"   # as _layers reads it
-        if pid.isdigit() and int(pid) == plate:
-            layers = re.findall(r"<layer\b[^>]*/>", m.group(1))
-            kept = [t for t in layers if not (_value(t, "extra") or "").startswith(PAUSE_PREFIX)]
-            mode = re.search(r"<mode\b[^>]*/>", m.group(1))
-            block = _plate_block(plate, kept, pauses, mode.group(0) if mode else new_mode)
-            return text[:m.start()] + (block + "\n" if block else "") + text[m.end():]
-    if not pauses:
-        return text
-    end = text.rfind("</custom_gcodes_per_layer>")
-    if end < 0:
+    doc = _Xml(text.encode("utf-8"))
+    root = doc.root
+    if root.tag != "custom_gcodes_per_layer":
         raise ThreeMFError("xml_layout", "custom_gcode_per_layer.xml has no root")
-    return text[:end] + _plate_block(plate, [], pauses, new_mode) + "\n" + text[end:]
+    blocks = {}
+    for block in root.all("plate"):
+        info = block.all("plate_info")
+        pid = info[0].attrs.get("id", "").strip() if info else "1"
+        if len(info) > 1 or not pid.isdecimal() or len(pid) > 10 or int(pid) in blocks:
+            raise ThreeMFError("xml_layout", "ambiguous custom G-code plate")
+        blocks[int(pid)] = block
+    block = blocks.get(plate)
+    pending = [(z, _layer_tag(z, extra).encode("utf-8")) for z, extra in pauses]
+    if block is None or block.close is None:
+        if not pending:
+            return text
+        body = "".join(t.decode("utf-8") + "\n" for _, t in sorted(pending))
+        addition = '<plate>\n<plate_info id="%d"/>\n%s%s\n</plate>\n' % (plate, body, new_mode)
+        if block is not None:
+            if block.attrs:
+                raise ThreeMFError("xml_layout", "unsupported empty plate")
+            doc.edits.append((block.start, block.end, addition.encode("utf-8")))
+        elif root.close is None:
+            doc.edits.append((root.end - 2, root.end, (">\n" + addition + "</custom_gcodes_per_layer>").encode("utf-8")))
+        else:
+            doc.before(root.close, addition)
+        return doc.result().decode("utf-8")
+    layers = block.all("layer")
+    if not pauses and not any(_our_pause(layer.attrs) for layer in layers):
+        return text
+    for layer in layers:
+        if not _our_pause(layer.attrs):
+            try:
+                height = float(layer.attrs.get("top_z", "-inf"))
+            except ValueError:
+                height = -math.inf
+            pending.append((height, doc.data[layer.start:layer.end]))
+    if not pending and not block.attrs and all(c.tag in ("plate_info", "mode", "layer") and not c.children
+                                              for c in block.children) and not re.search(rb"<[!?]", doc.data[block.start:block.end]):
+        doc.remove(block)
+    else:
+        # Reuse the layer slots in height order. Comments and unknown siblings stay in place.
+        tags = [tag for _, tag in sorted(pending, key=lambda item: item[0])]
+        for i, layer in enumerate(layers):
+            doc.edits.append((layer.start, layer.end, tags[i] if i < len(tags) else b""))
+        mode = block.all("mode")
+        if len(tags) > len(layers):
+            extra = b"\n".join(tags[len(layers):]).decode("utf-8") + "\n"
+            doc.before(mode[0].start if mode and (not layers or layers[-1].end <= mode[0].start) else block.close, extra)
+        if tags and not mode:
+            doc.before(block.close, new_mode + "\n")
+    return doc.result().decode("utf-8")
 
 
 def _filaments(pkg):
@@ -708,28 +758,29 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
     tmp = tmp_name(out)
     try:
         with zipfile.ZipFile(pkg.path) as zin:
-            ed = _Edit(zin)
-            for oid, pid in removals:   # (object id, part id)
-                _remove_part(pkg, ed, oid, pid)
-            if additions and not pkg.has_settings:
-                raise ThreeMFError("no_model_settings", "the project has no model_settings.config to mark a part negative")
-            if additions:
+            names, edits = zin.namelist(), {}
+            if additions or removals:
+                if not pkg.has_settings:
+                    raise ThreeMFError("no_model_settings", "the project has no model_settings.config to mark a part negative")
                 models = {pkg.main_name, SETTINGS, *(p.file for o in pkg.objects.values() for p in o.parts)}
-                next_id = _max_id([ed.get(n) for n in sorted(models) if n in zin.namelist()]) + 1
+                docs = {name: _Xml(zin.read(name)) for name in models}
+                for oid, pid in removals:
+                    _remove_part(pkg, docs, oid, pid)
+                next_id = max(doc.max_id for doc in docs.values()) + 1
                 for k, add in enumerate(additions):
-                    _add_part(pkg, ed, add, str(next_id + k), {pid for oid, pid in removals if oid == add.object_id})
-            names = zin.namelist()
-            gcodes = gcode_xml(ed.get(GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
+                    _add_part(pkg, docs, add, str(next_id + k), {pid for oid, pid in removals if oid == add.object_id})
+                edits = {name: doc.result() for name, doc in docs.items() if doc.edits}
+            gcodes = gcode_xml(_text(zin, GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
             if gcodes is not None:
-                ed.set(GCODES, gcodes)
+                edits[GCODES] = gcodes.encode("utf-8")
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
                 for info in zin.infolist():
-                    data = ed.texts[info.filename].encode("utf-8") if info.filename in ed.texts else zin.read(info)
+                    data = edits[info.filename] if info.filename in edits else zin.read(info)
                     zout.writestr(info, data)
-                if GCODES not in names and GCODES in ed.texts:
+                if GCODES not in names and GCODES in edits:
                     new = zipfile.ZipInfo(GCODES, date_time=zin.getinfo(pkg.main_name).date_time)
                     new.compress_type = zipfile.ZIP_DEFLATED
-                    zout.writestr(new, ed.texts[GCODES].encode("utf-8"))
+                    zout.writestr(new, edits[GCODES])
         _publish(tmp, out)
     finally:
         if os.path.exists(tmp):

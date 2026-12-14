@@ -6,7 +6,7 @@ OrcaSlicer v2.5.0 (the pause and raft rules rechecked against v2.5.3, including 
 `src/libslic3r/GCode/ToolOrdering.cpp`, plus a real project file and the spike described at the end.
 The code is `src/embedder/threemf.py` (reading and writing) and `src/embedder/geometry.py` (transforms).
 
-Embedder edits XML as text and copies every zip entry it does not edit byte for byte. Nothing is
+Embedder uses XML parser offsets to edit individual elements and copies untouched entries byte for byte. Nothing is
 extracted to disk. A copy is written through a temporary file next to the output, and an existing file
 is never overwritten.
 
@@ -36,7 +36,7 @@ Checked against a real Orca 3MF. A negative part has three pieces, all with the 
 1. A mesh `<object id="N" type="other">` in the model file that holds the parent's parts (the file of the
    parent's first part), with vertices and triangles in the pocket's local frame. When the file declares the
    production namespace, the object gets a fresh `p:UUID`.
-2. A `<component objectid="N" transform="...">` under the parent object in `3D/3dmodel.model`. It
+2. A `<component objectid="N" transform="...">` inside the parent object's `<components>` in `3D/3dmodel.model`. It
    copies the `p:path` of the object's other components and gets a fresh UUID. The `transform` is 12
    numbers (3MF order: the first three columns of the matrix, then the translation) and holds the part's
    matrix.
@@ -114,8 +114,9 @@ of the object's first part, which names the file the new mesh went into.
   keeps its mode. A plate block left with no entries is dropped, and no file is written when there is
   nothing to pause. `<layer>` entries without a `top_z` are kept as they are and ignored when reading.
 
-On apply, Embedder replaces every entry on the plate whose `extra` starts with `Embedder:` and keeps all
-the others (color changes and hand-made pauses stay). Entries are sorted by `top_z`. If a non-Embedder
+On Apply, Embedder replaces its own pauses (type 1, empty G-code and an `extra` starting with `Embedder:`).
+It keeps custom commands, color changes, other pauses and unrelated XML. It refuses ambiguous plate or
+component layouts before saving a copy. Entries are sorted by `top_z`. If a non-Embedder
 entry already sits within 0.001 mm of a pause height, Embedder keeps it and adds no pause there (the
 `existing_gcode_at_layer` warning).
 

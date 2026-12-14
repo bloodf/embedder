@@ -453,6 +453,72 @@ class Write(Base):
         self.assertEqual(out.count("<plate_info"), 1)
         self.assertEqual(threemf.gcode_xml(fixtures.ODD_GCODE, 2, []), fixtures.ODD_GCODE)
 
+    def test_user_layer_xml_survives_open_and_embedded_exports(self):
+        for n, command in enumerate(("M117 A > B", "M117 A &gt; B")):
+            for paired in (False, True):
+                xml = fixtures.user_pause_xml(19.2, gcode=command)
+                if paired:
+                    xml = xml.replace('"/>\n<mode', '"></layer>\n<mode')
+                if n:
+                    xml = xml.replace("<plate>", '<plate label="α > β">')
+                xml = xml.replace("<mode", '<!-- keep > --><unknown data=">"/><mode')
+                src = self.make(fixtures.build, gcode_xml=xml)
+                for mode in ("open", "embedded"):
+                    out = self.apply(src, out=f"{n}-{paired}-{mode}.3mf",
+                                     add=[self.addition(src, name=f"Embedder 6x3 magnet ({mode})")],
+                                     pauses=[] if mode == "open" else [(5, "Embedder: new")])
+                    with zipfile.ZipFile(out) as z:
+                        raw = z.read(threemf.GCODES).decode()
+                    layers = ElementTree.fromstring(raw).findall("./plate/layer")
+                    self.assertEqual([l.get("gcode") for l in layers if l.get("type") == "2"], ["M117 A > B"])
+                    self.assertIn('<!-- keep > --><unknown data=">"/>', raw)
+                    self.assertIn(next(line for line in xml.splitlines() if line.startswith("<layer")), raw)
+                    self.assertEqual(len(layers), 1 if mode == "open" else 2)
+
+    def test_user_command_with_embedder_text_is_not_a_plugin_pause(self):
+        xml = fixtures.user_pause_xml(19.2, extra="Embedder: my note", gcode="M117 A > B")
+        self.assertFalse(threemf._layers(xml)[0].embedder)
+        self.assertEqual(threemf.gcode_xml(xml, 1, []), xml)
+
+    def test_components_stay_under_their_parent_in_compact_xml(self):
+        main = "3D/3dmodel.model"
+        for n, sub in enumerate((None, "3D/Objects/object_1.model")):
+            src = self.make(fixtures.build, submodel=sub)
+            fixtures._rewrite(src, {main: lambda t: re.sub(
+                r"<components>.*?</components>", lambda m: m[0].replace("\n", ""), t, flags=re.S)})
+            out = self.apply(src, out=f"compact{n}.3mf", add=[self.addition(src)])
+            with zipfile.ZipFile(out) as z:
+                root = ElementTree.fromstring(z.read(main))
+            obj = root.find(".//{*}object[@id='2']")
+            self.assertEqual([c.get("objectid") for c in obj.findall("{*}components/{*}component")], ["1", "3"])
+            self.assertEqual(obj.findall("{*}component"), [])
+
+    def test_ambiguous_plate_layout_is_refused_before_publication(self):
+        xml = fixtures.user_pause_xml(5).replace("</plate>", '</plate><plate><plate_info id="1"/></plate>')
+        src = self.make(fixtures.build, gcode_xml=xml)
+        with self.assertRaises(threemf.ThreeMFError) as refused:
+            self.apply(src, pauses=[(3, "Embedder: new")])
+        self.assertEqual(refused.exception.code, "xml_layout")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "out.3mf")))
+
+    def test_preserve_unrelated_xml_when_the_last_owned_pause_goes(self):
+        xml = fixtures.ODD_GCODE.replace("<mode", "<!--保留--><mode")
+        changed = threemf.gcode_xml(xml, 1, [])
+        self.assertIn("<!--保留-->", changed)
+        self.assertNotIn("Embedder: old", changed)
+        for base in ("<custom_gcodes_per_layer/>", "<custom_gcodes_per_layer><plate/></custom_gcodes_per_layer>"):
+            xml = threemf.gcode_xml(base, 1, [(1, "Embedder: new")])
+            self.assertEqual(ElementTree.fromstring(xml).find("plate/layer").get("extra"), "Embedder: new")
+
+    def test_reject_non_sibling_layers_and_components(self):
+        xml = fixtures.user_pause_xml(5).replace("<layer", "<group><layer").replace("<mode", "</group><mode")
+        with self.assertRaisesRegex(threemf.ThreeMFError, "layer"):
+            threemf.gcode_xml(xml, 1, [(5, "Embedder: new")])
+        src = self.make(fixtures.cube)
+        fixtures._rewrite(src, {"3D/3dmodel.model": lambda t: t.replace("<components>", "").replace("</components>", "")})
+        with self.assertRaisesRegex(threemf.ThreeMFError, "component"):
+            threemf.read(src)
+
     def test_remove_refuses_other_parts(self):
         src = self.make(fixtures.multipart_with_negative)
         with self.assertRaises(threemf.ThreeMFError) as cm:
