@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
 ### Please test
 - Pick an NFC tag or a nut, then look at Fridge magnets on the bottom: the buttons wait and say to choose a magnet.
 - Stage a pocket and press Load project again in the top bar: it asks first, and Keep my pockets keeps them.
@@ -25,6 +27,7 @@ All notable changes to this project are documented here. The format follows
 - README and SECURITY.md explain OrcaSlicer's prompt to start a program (Open in OrcaSlicer) and what the Orca Cloud security summary flags and why (EMB-010, EMB-011).
 - Docs: the module table lists `mesh.py`, the language lists name all eight choices, the release workflow uses Node 26.
 - A test keeps every Python file of the wheel under the 150 kB Orca Cloud review limit.
+- Shared Orca UI foundation 5.27.0 (vendored mesh.py keeps serving other plugins' requests when one of them fails, and ignores malformed registry entries).
 
 ### Fixed
 - A No to OrcaSlicer's prompt to start a program now says so and shows where the copy is, instead of a generic failure (EMB-010).
