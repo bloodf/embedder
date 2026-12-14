@@ -5,6 +5,7 @@ import math
 
 SEGMENTS = 64               # sides of a round prism
 VENT_SEGMENTS = 16          # sides of a full corner vent
+WALL_EPS = 1e-5             # mm of rounding in float32 plate coordinates
 TILT_LIMIT_DEG = 5.0        # a face within this of horizontal/vertical counts as flat/side
 IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 
@@ -235,9 +236,14 @@ def separated(a, b, wall):
                 continue
             left = [v[0] * nx + v[1] * ny for v in a]
             right = [v[0] * nx + v[1] * ny for v in b]
-            if max(min(left) - max(right), min(right) - max(left)) >= (wall - 1e-5) * length:
+            if max(min(left) - max(right), min(right) - max(left)) >= (wall - WALL_EPS) * length:
                 return True
     return False
+
+
+def _ray_left(cross, ax, ay, bx, by):
+    """A ray on a shared edge belongs to just one of its two directions, even at a vertex."""
+    return cross > 0 if cross else (ax, ay) < (bx, by)
 
 
 def prism_relation(transform, outline, low, high, pos, idx, wall):
@@ -248,7 +254,6 @@ def prism_relation(transform, outline, low, high, pos, idx, wall):
     lo = [min(p[i] for p in bounds) - wall for i in range(3)]
     hi = [max(p[i] for p in bounds) + wall for i in range(3)]
     x, y, z = apply(transform, (0, 0, (low + high) / 2))
-    x, y = x + 0.00017, y - 0.00011   # keep the ray off shared edges
     above = below = 0
     for k in range(0, len(idx), 3):
         a, b, c = 3 * idx[k], 3 * idx[k+1], 3 * idx[k+2]
@@ -261,10 +266,12 @@ def prism_relation(transform, outline, low, high, pos, idx, wall):
         az, bz, cz = pos[a+2], pos[b+2], pos[c+2]
         d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
         if abs(d) > 1e-12:
-            u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / d
-            v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / d
-            if u >= 0 and v >= 0 and u + v <= 1:
-                height = u * az + v * bz + (1 - u - v) * cz
+            # Evaluate each edge from its own endpoints so adjacent triangles agree on exact hits.
+            u = (bx - x) * (cy - y) - (cx - x) * (by - y)
+            v = (cx - x) * (ay - y) - (ax - x) * (cy - y)
+            w = (ax - x) * (by - y) - (bx - x) * (ay - y)
+            if _ray_left(u, bx, by, cx, cy) == _ray_left(v, cx, cy, ax, ay) == _ray_left(w, ax, ay, bx, by):
+                height = (u * az + v * bz + w * cz) / d
                 above += height > z
                 below += height < z
         if max(az, bz, cz) < lo[2] or min(az, bz, cz) > hi[2]:

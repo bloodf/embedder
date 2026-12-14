@@ -616,6 +616,8 @@ def _remove_part(pkg, docs, references, oid, pid):
     owner = pkg.objects.get(oid)
     if owner is None or (pid, oid) not in {(e.id, e.object_id) for e in pkg.embedder_parts()}:
         raise ThreeMFError("not_embedder_part", "part %s of object %s is not an Embedder pocket" % (pid, oid))
+    if pkg.has_cut_connectors(oid):
+        raise ThreeMFError("cut_object", owner.name)
     part = next(p for p in owner.parts if p.id == pid)
     main, mesh, cfg = docs[pkg.main_name], docs[part.file], docs[SETTINGS]
     components = main.root.one("resources").one("object", id=oid).one("components")

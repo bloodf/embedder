@@ -59,6 +59,21 @@ class CopySafety(test_session.Base):
         self.assertEqual(self.s.clear_copies(status["confirmation"])["removed"], 0)
         self.assertEqual(a.read_bytes(), b"edit")
 
+    def test_restored_timestamp_before_the_first_listing_does_not_authorize_cleanup(self):
+        if os.name != "posix":
+            self.skipTest("POSIX ctime records changes to the file")
+        edited, untouched, newest = (self.copy(n) for n in (1, 2, 3))
+        stamp = edited.stat().st_mtime_ns
+        # Date the writer's note to the original save so even a coarse clock distinguishes today's edit.
+        os.utime(str(edited) + session.OWNER_SUFFIX, ns=(stamp, stamp))
+        edited.write_bytes(b"edit")
+        os.utime(edited, ns=(stamp, stamp))
+        self.assertEqual(self.s._prune(), 1)
+        self.assertEqual(edited.read_bytes(), b"edit")
+        self.assertEqual(self.s.copies_status()["review"], [edited.name])
+        self.assertFalse(untouched.exists())
+        self.assertTrue(newest.exists())
+
     def test_recheck_after_listing_for_clear_and_prune(self):
         real_delete = self.s._delete
         for n, prune in enumerate((False, True)):

@@ -485,11 +485,13 @@ def fridge_targets(down_tris, insert, xy_clearance, span, raw_count="auto", spre
     pocket_r = 0.5 * max(insert.l, insert.w) + xy_clearance
     width, height = span
     margin_x, margin_y = width / 2 + FRIDGE_WALL, height / 2 + FRIDGE_WALL
-    if span_x < 2 * margin_x - EPS or span_y < 2 * margin_y - EPS:
+    # Use the final wall check's tolerance when counting candidates on a translated mesh.
+    room_x, room_y = span_x - 2 * margin_x + geometry.WALL_EPS, span_y - 2 * margin_y + geometry.WALL_EPS
+    if room_x < 0 or room_y < 0:
         return []
     min_sep = max(12.0, 4.4 * pocket_r)
-    max_cols = 1 + max(0, int((span_x - 2 * margin_x) // max(min_sep, width + FRIDGE_WALL)))
-    max_rows = 1 + max(0, int((span_y - 2 * margin_y) // max(min_sep, height + FRIDGE_WALL)))
+    max_cols = 1 + int(room_x // max(min_sep, width + FRIDGE_WALL))
+    max_rows = 1 + int(room_y // max(min_sep, height + FRIDGE_WALL))
     max_fit = max_cols * max_rows
 
     if raw_count == "auto" or raw_count is None:
@@ -515,8 +517,8 @@ def fridge_targets(down_tris, insert, xy_clearance, span, raw_count="auto", spre
     else:
         # a fixed count is capped at what fits a pocket width plus a wall apart, then laid out symmetrically: a count
         # that does not fit never leaves the first points of a bigger grid off-centre
-        cols_fit = 1 + max(0, int((span_x - 2 * margin_x + EPS) // (width + FRIDGE_WALL)))
-        rows_fit = 1 + max(0, int((span_y - 2 * margin_y + EPS) // (height + FRIDGE_WALL)))
+        cols_fit = 1 + int(room_x // (width + FRIDGE_WALL))
+        rows_fit = 1 + int(room_y // (height + FRIDGE_WALL))
         target_count, dims = min(int(raw_count), cols_fit * rows_fit), None
         while target_count > 1 and not (target_count == 3 and cols_fit >= 2 and rows_fit >= 2):   # 3: a triangle
             dims = _grid_dims(target_count, cols_fit, rows_fit, span_x, span_y)

@@ -576,6 +576,17 @@ class Write(Base):
         self.assertEqual(cm.exception.code, "cut_object")
         self.assertEqual(cm.exception.detail, next(iter(threemf.read(src, FALLBACK).objects.values())).name)   # the bare name, for the page
 
+    def test_cut_connectors_also_protect_a_preexisting_pocket_from_removal(self):
+        src = self.make(fixtures.cube)
+        first = self.apply(src, out="first.3mf", add=[self.addition(src)])
+        with zipfile.ZipFile(first, "a") as z:
+            z.writestr(threemf.CUT, '<objects><object id="1"><cut_id id="5" check_sum="1" connectors_cnt="1"/></object></objects>')
+        (part,) = threemf.read(first).embedder_parts()
+        with self.assertRaises(threemf.ThreeMFError) as cm:
+            self.apply(first, remove=[(part.object_id, part.id)])
+        self.assertEqual((cm.exception.code, cm.exception.detail), ("cut_object", "cube"))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "out.3mf")))
+
     def test_ids_stay_unique_over_several_additions(self):
         src = self.make(fixtures.two_instances)
         out = self.apply(src, add=[self.addition(src, item=0, x=60), self.addition(src, item=1, x=160)])

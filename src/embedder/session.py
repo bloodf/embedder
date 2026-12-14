@@ -84,7 +84,7 @@ class Copy:
 
     @classmethod
     def verified(cls, path, st):
-        pid, written = _note(path)
+        pid, written = _note(path, st.st_ctime_ns)
         if pid and written == st.st_mtime_ns and stat.S_ISREG(st.st_mode):
             return cls(path, st.st_dev, st.st_ino, st.st_ctime_ns, written, st.st_size, pid)
         return None
@@ -1093,10 +1093,14 @@ def _note_owner(copy):
         return False
 
 
-def _note(copy):
+def _note(copy, changed_ns=None):
     """(pid, written mtime_ns) from the copy's note; either None when missing (a note before 0.14 has the pid only)."""
     try:
-        if not stat.S_ISREG(os.lstat(copy + OWNER_SUFFIX).st_mode):
+        note = os.lstat(copy + OWNER_SUFFIX)
+        if not stat.S_ISREG(note.st_mode):
+            return None, None
+        # A save or replacement can preserve mtime. POSIX ctime after our note still proves a change.
+        if os.name == "posix" and changed_ns is not None and changed_ns > note.st_mtime_ns:
             return None, None
         with open(copy + OWNER_SUFFIX, encoding="ascii") as f:
             match = re.fullmatch(r"([1-9][0-9]{0,9})(?: ([0-9]{1,20}))?\s?", f.read(64))
