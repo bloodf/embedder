@@ -43,7 +43,13 @@ export function embeddedBlock(obj: ObjectInfo | null, plan: Plan | null, plate: 
   return plan?.blocked && plan.mode === 'embedded' ? plan.blocked.code : null;
 }
 
-export interface PauseGroup { z: number; items: { label: string; polarity?: Polarity; n: number }[] }
+export interface PauseGroup { z: number; items: { label: string; insert?: Schedule['insert']; polarity?: Polarity; n: number }[] }
+
+/** A label is display text. Custom sizes can share an id and different presets can share a name. */
+export function insertKey(p: Pick<Schedule, 'insert' | 'kind' | 'label'>): string {
+  const v = p.insert;
+  return v && v.kind !== 'unknown' ? JSON.stringify([v.id, v.kind, v.shape, v.d, v.l, v.w, v.t, v.name]) : JSON.stringify([p.kind, p.label]);
+}
 
 /** Staged embedded pockets grouped by pause height, lowest first: "Pauses at Z 5.40 mm: insert 2 x 6x3 magnet (N up)".
  *  An object that does not print (copies 0) gets no pause, as Apply writes none for it. */
@@ -63,24 +69,24 @@ export function pauseSummary(staged: readonly Staged[], kept: readonly Existing[
     if (z == null || !hasPause(p)) continue;
     const key = Math.round(z * 1e6) / 1e6, label = p.label ?? '?', polarity = p.polarity;
     const items = groups.get(key) ?? new Map<string, PauseGroup['items'][number]>();
-    const id = `${label}\u0000${polarity ?? ''}`;
-    items.set(id, { label, ...(polarity ? { polarity } : {}), n: (items.get(id)?.n ?? 0) + n });
+    const id = insertKey(p) + (polarity ?? '');
+    items.set(id, { label, ...(p.insert ? { insert: p.insert } : {}), ...(polarity ? { polarity } : {}), n: (items.get(id)?.n ?? 0) + n });
     groups.set(key, items);
   }
   return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([z, items]) => ({ z, items: [...items.values()] }));
 }
 
-export interface InsertCount { label: string; kind: Kind; n: number }
+export interface InsertCount { label: string; kind: Kind | 'unknown'; insert?: Schedule['insert']; n: number }
 
-const KIND_ORDER: Record<Kind, number> = { magnet: 0, nfc: 1, nut: 2 };
+const KIND_ORDER = { magnet: 0, nfc: 1, nut: 2, unknown: 3 };
 
 /** Every insert the staged pockets need (open ones too, once per printed copy of the object): magnets, NFC, nuts. */
 export function insertsNeeded(staged: readonly Staged[], kept: readonly Existing[] = []): InsertCount[] {
   const counts = new Map<string, InsertCount>();
   for (const p of scheduled(staged, kept)) {
-    const label = p.label ?? '?', kind = p.kind ?? 'magnet', key = `${kind}\u0000${label}`, n = p.copies ?? 1;
+    const label = p.label ?? '?', kind = p.insert?.kind ?? p.kind ?? 'magnet', key = insertKey(p), n = p.copies ?? 1;
     if (n <= 0) continue;
-    counts.set(key, { label, kind, n: (counts.get(key)?.n ?? 0) + n });
+    counts.set(key, { label, kind, ...(p.insert ? { insert: p.insert } : {}), n: (counts.get(key)?.n ?? 0) + n });
   }
   return [...counts.values()].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.label.localeCompare(b.label));
 }
@@ -110,14 +116,31 @@ export function ownWarnings(plan: Plan): string[] {
   return (plan.warnings ?? []).filter(w => !HOLD_WARNINGS.includes(w));
 }
 
-export type KindPreview = NonNullable<Plan['preview']> & { kind: Kind; key: number; base: Hit; n: number };
+export type KindPreview = NonNullable<Plan['preview']> & { kind: Kind; key: number; base: Hit; n: number; shared?: boolean };
+
+function transformed(points: number[], matrix: number[]): number[] {
+  const out = [];
+  for (let i = 0; i < points.length; i += 3) {
+    for (let a = 0; a < 12; a += 4) {
+      out.push(matrix[a] * points[i] + matrix[a + 1] * points[i + 1] + matrix[a + 2] * points[i + 2] + matrix[a + 3]);
+    }
+  }
+  return out;
+}
 
 /** Previews of the staged pockets on one object (the viewer shows one object at a time), each with the insert kind
  *  that colours it, its key in the list, its number there (1, 2, …: the row and the pocket in the view carry the same)
  *  and the face it was planned on. `except`: the pocket in hand, drawn apart. */
 export function previewsFor(staged: readonly Staged[], object: number | null, except: number | null = null): KindPreview[] {
-  return staged.flatMap((x, i) => (x.args.object === object && x.key !== except && x.plan.preview
-    ? [{ ...x.plan.preview, kind: x.plan.kind ?? 'magnet', key: x.key, base: hitOf(x.args), n: i + 1 }] : []));
+  return staged.flatMap<KindPreview>((x, i) => {
+    if (x.key === except || !x.plan.preview || x.stale) return [];
+    const preview = { ...x.plan.preview, kind: x.plan.kind ?? 'magnet', key: x.key, base: hitOf(x.args), n: i + 1 };
+    if (x.args.object === object) return [preview];
+    const m = x.plan.instances?.find(v => v.object === object)?.matrix;
+    if (!m) return [];
+    return [{ ...preview, shared: true, positions: transformed(preview.positions, m),
+      base: { ...preview.base, point: transformed(preview.base.point, m) as Hit['point'] } }];
+  });
 }
 
 // ---- a pocket of the list taken in hand: the form shows it, and a change plans it again in its place

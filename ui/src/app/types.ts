@@ -17,6 +17,7 @@ export interface Preset {
   t: number;
   builtin: boolean;
 }
+export type StoredInsert = Preset | { id: 'legacy'; name: string; kind: 'unknown'; builtin: false };
 
 export type MagnetGrade = 'N35' | 'N42' | 'N52' | 'ferrite';
 export type FridgeSurface = 'steel' | 'stainless' | 'board';
@@ -76,7 +77,16 @@ export interface Project {
 
 /** An Embedder pocket an earlier Apply left in the project. `block`: why an embedded one can no longer get its pause
  *  (a block.<code>); Apply refuses until it is marked for removal. */
-export interface Existing extends Schedule { id: string; object_id: string; name: string; label: string; mode: Mode; block: string | null }
+export interface Placement extends Schedule {
+  id: string;
+  object_id: string;
+  object?: number;
+  object_name?: string;
+  instance?: number;
+  point?: [number, number, number];
+  label: string;
+}
+export interface Existing extends Placement { name: string; block: string | null }
 
 export interface Custom { kind: Kind; shape: Shape; d: number; l: number; w: number; t: number }
 
@@ -101,18 +111,21 @@ export interface PlanArgs {
 
 export interface Schedule {
   mode: Mode;
+  insert?: StoredInsert;
   target_z?: number | null;
   suppressed?: string | null;
   pause_z?: number | null;
   copies?: number;
   label?: string;
-  kind?: Kind;
+  kind?: Kind | 'unknown';
   polarity?: Polarity;
   warnings?: string[];
 }
 
 export interface Plan extends Schedule {
   revision?: string;
+  kind?: Kind;
+  instances?: { object: number; matrix: number[] }[];
   face?: string;
   shape?: string;           // circle | hexagon | square | rectangle | slot
   size?: number[];          // the fit: what holds the insert
@@ -135,7 +148,8 @@ export interface ApplyResult {
   pockets: number;
   removed: number;
   /** `extra` is the comment written into the G-code (English); `items` is the same as data, for the page to word. */
-  pauses: { top_z: number; extra: string; items: { label: string; polarity: Polarity | null; n: number }[] }[];
+  placements?: Placement[];
+  pauses: { top_z: number; extra: string; items: { label: string; insert?: StoredInsert; polarity: Polarity | null; n: number }[] }[];
   warnings: string[];
   pruned: number;            // older copies deleted from the plugin folder after this apply
 }

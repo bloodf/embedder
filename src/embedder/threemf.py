@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from xml.sax.saxutils import quoteattr
 
 import geometry
+import presets
 
 CORE_URI = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 PROD_URI = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
@@ -100,6 +101,8 @@ class EmbedderPart:
     name: str
     label: str
     mode: str
+    insert: object
+    polarity: str = None
 
 
 @dataclass(frozen=True)
@@ -182,7 +185,8 @@ class Package:
             for p in obj.parts:
                 m = PART_NAME_RE.match(p.name)
                 if p.subtype == "negative_part" and m:
-                    out.append(EmbedderPart(p.id, obj.id, p.name, m.group(1), m.group(3)))
+                    insert = presets.from_part_label(m.group(1))
+                    out.append(EmbedderPart(p.id, obj.id, p.name, insert.label, m.group(3), insert, m.group(2)))
         return tuple(out)
 
     def instances_rigid(self, object_id):
@@ -751,8 +755,9 @@ def tmp_name(out):
 
 
 def write(pkg, out, plate, additions=(), removals=(), pauses=()):
-    """Write a copy of pkg to `out` (never overwritten) through a temporary file next to it."""
+    """Write a copy of pkg to `out` (never overwritten) and return added part IDs in request order."""
     out = str(out)
+    added = []
     if os.path.exists(out):
         raise ThreeMFError("exists", out)
     tmp = tmp_name(out)
@@ -768,7 +773,9 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                     _remove_part(pkg, docs, oid, pid)
                 next_id = max(doc.max_id for doc in docs.values()) + 1
                 for k, add in enumerate(additions):
-                    _add_part(pkg, docs, add, str(next_id + k), {pid for oid, pid in removals if oid == add.object_id})
+                    pid = str(next_id + k)
+                    _add_part(pkg, docs, add, pid, {part for oid, part in removals if oid == add.object_id})
+                    added.append("%s:%s" % (add.object_id, pid))
                 edits = {name: doc.result() for name, doc in docs.items() if doc.edits}
             gcodes = gcode_xml(_text(zin, GCODES) if GCODES in names else "", plate, pauses, mode_tag(_filaments(pkg)))
             if gcodes is not None:
@@ -782,6 +789,7 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                     new.compress_type = zipfile.ZIP_DEFLATED
                     zout.writestr(new, edits[GCODES])
         _publish(tmp, out)
+        return added
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)

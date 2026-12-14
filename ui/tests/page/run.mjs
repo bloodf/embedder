@@ -1280,6 +1280,54 @@ test('a kept embedded pocket that can no longer pause says why on its row and ho
   assert(!byTest('existing-block') && !byTest('apply').disabled, 'marked for removal: Apply works');
 `);
 
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('insert identity and nut flats in ' + lang, `
+  const nut = {id: 'user-nut', name: 'Hex 7', kind: 'nut', shape: 'disc', d: 7, t: 3, builtin: false};
+  const magnet = {id: 'user-card', name: 'NFC card', kind: 'magnet', shape: 'disc', d: 7, t: 3, builtin: false};
+  await until(() => last('cmd', 'hello'), 'hello');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [nut, magnet]});
+  await tab('settings');
+  const description = text(q('[data-test=user-presets] li'));
+  assert(description.includes('7') && description.includes('3') && !description.includes('Ø'), 'across flats, no diameter: ' + description);
+  await tab('embed');
+  await click(byTest('load'));
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  const correct = el => text(el).includes('NFC card') && text(el).includes('7') && !/85[,.]6/.test(text(el));
+  await place({...PLAN, label: 'NFC card', insert: magnet});
+  assert(correct(byTest('plan-label')), 'saved disc name and size in the plan: ' + text(byTest('plan-label')));
+  await click(byTest('add'));
+  assert(['staged', 'inserts', 'pauses'].every(key => correct(byTest(key))), 'same name and size throughout the list');
+  await click(byTest('apply'));
+  await reply(last('cmd', 'project.apply'), {...SAVED, pauses: [{top_z: 19.2, items: [{label: 'NFC card', insert: magnet, n: 1}]}]});
+  assert(correct(byTest('result-pauses')), 'result uses insert data too');
+`, { lang });
+
+test('insert identity distinguishes retained polarity, removal and open result with no pause', `
+  const row = (id, x, polarity) => ({...PROJECT.existing[0], id, object: 0, object_name: 'Tile', point: [x,110,18.4], polarity, mode: 'open', copies: 1, insert: PRESETS.builtin[0]});
+  const south = row('2:4', 115, 'S'), north = row('2:3', 105, 'N');
+  await loaded({...PROJECT, existing: [north, south]});
+  const control = x => document.getElementById('rm-' + x.id);
+  const name = x => control(x).getAttribute('aria-label');
+  for (const item of [north, south]) {
+    for (const textPart of [item.polarity + ' up', 'Tile', String(item.point[0])]) {
+      assert(name(item).includes(textPart) && text(control(item).closest('li')).includes(textPart), 'visible and accessible ' + textPart + ': ' + name(item));
+    }
+  }
+  assert(name(north) !== name(south), 'distinct controls');
+  await click(control(north));
+  assert(name(north).includes('Keep') && name(north).includes('N up') && name(south).includes('Remove'), 'undo the right pocket');
+  await click(control(north));
+  await click(control(north));
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.remove, ['2:3'], 'the N pocket alone goes');
+  await reply(last('cmd', 'project.apply'), {...SAVED, pockets: 0, removed: 1, placements: [south]});
+  const result = text(byTest('placements'));
+  assert(result.includes('S up') && result.includes('Tile') && result.includes('115') && !result.includes('N up'), 'open polarity independent of pauses: ' + result);
+  assert(!byTest('result-pauses'), 'no invented pause');
+`);
+
 test('effective pauses exclude a user command and a nonprinting object throughout the page', `
   await loaded();
   for (const [reason, copies] of [['existing_gcode_at_layer', 1], ['not_printing', 0]]) {

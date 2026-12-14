@@ -106,7 +106,7 @@ export const es: Record<MessageKey, string> = {
   'preset.card': 'Tarjeta {l} × {w} × {t} mm',
   'preset.hexNut': 'Tuerca hexagonal M{size}',
   'preset.squareNut': 'Tuerca cuadrada M{size}',
-  'preset.nut': 'Tuerca {d} × {t} mm',
+  'preset.nut': '{d} mm entre caras × {t} mm de grosor',
   'preset.saveAs': 'Guardar como perfil',
   'preset.saveTitle': 'Guardar como perfil',
   'preset.saveText': 'Dé un nombre a este tamaño. Aparecerá en Míos.',

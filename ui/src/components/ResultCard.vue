@@ -5,7 +5,7 @@ import { OuiBanner, OuiIcon, OuiReadout, OuiSavedCopy } from '@orca-plugins/ui-f
 import { pause, refresh } from '@orca-plugins/ui-foundation/src/icons';
 import { s, tracker } from '../app/store';
 import { loadProject, openResult } from '../app/project';
-import { t, tn, tMaybe, fmt, insertLabel } from '../core/i18n';
+import { t, tn, tMaybe, fmt, insertLabel, placementText } from '../core/i18n';
 import { splitLead } from '../app/logic';
 
 // The copy is named after the project it was made from: its file name (a time stamp and an id) and the folder it is
@@ -26,7 +26,7 @@ const said = computed(() => {
 const warnings = computed(() => (result.value?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
 type PauseItem = NonNullable<typeof s.result>['pauses'][number]['items'][number];
 /** "2 pcs Ø6 × 3 mm disc (N up)": what goes in at a pause, in the page's words (the G-code comment is English). */
-const itemText = (i: PauseItem) => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') });
+const itemText = (i: PauseItem) => tn('pause.item', i.n, { label: insertLabel(i.label, i.insert) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') });
 // Once OrcaSlicer was asked to open the copy, Open is the second try, not the step still to do (`asked`).
 const asked = computed(() => opened.value === 'asked');
 const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.value ? 'result.openAgain' : 'result.open'), copyPath: t('result.copyPath'), copied: t('common.copied'), path: t('result.pathLabel') }));
@@ -43,6 +43,12 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.val
       <OuiReadout v-for="p in result.pauses" :key="p.top_z" :icon="pause" :label="t('plan.pause')" :value="'Z ' + fmt.number(p.top_z, 2)" :unit="t('unit.mm')" size="lg" :sub="p.items.map(itemText).join(', ')" />
     </div>
     <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="result-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
+    <ul v-if="result.placements?.length" class="oui-list" :aria-label="t('list.inserts')" data-test="placements">
+      <li v-for="p in result.placements" :key="p.id + '/' + p.object" class="em-placement">
+        <span class="oui-strong">{{ insertLabel(p.label, p.insert) }} · {{ t(`mode.${p.mode}`) }}</span>
+        <span class="oui-meta oui-num">{{ placementText(p) }}</span>
+      </li>
+    </ul>
 
     <OuiSavedCopy :title="name" :meta="t('result.meta', { time: fmt.time(time / 1000) })" :file="result.name" :path="result.path" :labels="labels"
                   :failed="opened === 'none'" :status="opened ? t(asked ? 'result.asked' : 'result.none') : undefined"
@@ -60,4 +66,5 @@ const labels = computed(() => ({ heading: t('result.heading'), open: t(asked.val
 <style>
 .em-result { display: grid; gap: var(--oui-s3); width: min(100%, 880px); margin-top: var(--oui-s4); }
 .em-result-pauses { display: flex; flex-wrap: wrap; gap: var(--oui-s4) var(--oui-s8); }
+.em-placement { display: grid; gap: var(--oui-s1); padding: var(--oui-s2) 0; overflow-wrap: anywhere; }
 </style>

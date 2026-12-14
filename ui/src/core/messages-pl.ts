@@ -112,7 +112,7 @@ export const pl: Record<MessageKey | `${PluralBase}_few`, string> = {
   'preset.card': 'Karta {l} × {w} × {t} mm',
   'preset.hexNut': 'Nakrętka sześciokątna M{size}',
   'preset.squareNut': 'Nakrętka kwadratowa M{size}',
-  'preset.nut': 'Nakrętka {d} × {t} mm',
+  'preset.nut': '{d} mm między płaskimi ściankami × {t} mm grubości',
   'preset.saveAs': 'Zapisz jako profil',
   'preset.saveTitle': 'Zapisz jako profil',
   'preset.saveText': 'Nadaj nazwę temu rozmiarowi. Pojawi się w grupie Moje.',

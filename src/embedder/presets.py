@@ -1,7 +1,9 @@
 """Insert presets: the built-in magnet and NFC table plus validation of the user's own presets. Free of `orca`."""
 
 import math
+import re
 import unicodedata
+import urllib.parse
 import uuid
 from dataclasses import dataclass
 
@@ -39,6 +41,16 @@ class Preset:
     def as_dict(self):
         dims = {"d": self.l, "t": self.t} if self.shape == "disc" else {"l": self.l, "w": self.w, "t": self.t}
         return {"id": self.id, "name": self.label, "kind": self.kind, "shape": self.shape, **dims, "builtin": self.builtin}
+
+    def dimensions(self):
+        values = (self.d, self.t) if self.shape == "disc" else (self.l, self.w, self.t)
+        return "%s %s mm" % (self.kind, "x".join(str(v).removesuffix(".0") for v in values))
+
+    def part_label(self):
+        """Orca keeps part names on save. A saved or custom insert needs its own dimensions after the preset goes."""
+        if self.builtin or self.id == "legacy":
+            return self.label
+        return "%s [%s #%s]" % (self.label, self.dimensions(), urllib.parse.quote(self.id, safe=""))
 
 
 def _g(v):
@@ -78,6 +90,27 @@ _BY_ID = {p.id: p for p in BUILTIN}
 
 def find(pid):
     return _BY_ID.get(pid)
+
+
+def legacy(label):
+    return Preset("legacy", label, "unknown", "disc", 0, 0, 0, False)
+
+
+def from_part_label(label):
+    """Read tagged names, canonical built-ins and untyped older labels without guessing a legacy preset's size."""
+    match = re.fullmatch(r"(.+) \[(magnet|nfc|nut) ([0-9.ex+\-]+) mm #([\w.%~\-]+)\]", label)
+    if match:
+        name, kind, dims, pid = match.groups()
+        try:
+            values = [float(v) for v in dims.split("x")]
+            shape, keys = ("disc", ("d", "t")) if len(values) == 2 else ("block", ("l", "w", "t"))
+            raw = dict(zip(keys, values, strict=True), name=name, kind=kind, shape=shape, id=urllib.parse.unquote(pid))
+            if raw["id"] == "custom":
+                return resolve({"custom": raw}, [])
+            return parse_user(raw)
+        except ValueError:
+            pass
+    return next((p for p in BUILTIN if p.label == label), legacy(label))
 
 
 def _dim(raw, key):

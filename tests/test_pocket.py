@@ -386,7 +386,7 @@ class Pauses(unittest.TestCase):
         b = pocket.plan(req(point=(15, 5, 20))._replace(polarity="N"), CTX)
         o = pocket.plan(req(mode="open"), CTX)
         self.assertEqual(pocket.pause_items([a, b, o], copies=[2, 1, 1]), {round(a.pause_z, 6): [
-            {"label": "6x3 magnet", "polarity": None, "n": 2}, {"label": "6x3 magnet", "polarity": "N", "n": 1}]})
+            {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 2}, {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": "N", "n": 1}]})
 
     def test_existing_custom_gcode_at_the_same_layer_is_kept(self):
         a = pocket.plan(req(), CTX)

@@ -52,7 +52,7 @@ const at = computed(() => {
       <template v-else-if="s.plan">
         <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="plan-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
         <dl class="em-facts oui-num">
-          <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label) }}</span>{{ how }}</dd>
+          <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label, s.plan.insert) }}</span>{{ how }}<template v-if="s.plan.polarity"> · {{ t(`polarity.${s.plan.polarity}`) }}</template></dd>
           <template v-if="s.plan.mode === 'embedded'">
             <template v-if="hasPause(s.plan)">
               <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>

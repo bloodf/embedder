@@ -112,7 +112,7 @@ export const ru: Record<MessageKey | `${PluralBase}_few`, string> = {
   'preset.card': 'Карта {l} × {w} × {t} мм',
   'preset.hexNut': 'Шестигранная гайка M{size}',
   'preset.squareNut': 'Квадратная гайка M{size}',
-  'preset.nut': 'Гайка {d} × {t} мм',
+  'preset.nut': 'Под ключ {d} мм × толщина {t} мм',
   'preset.saveAs': 'Сохранить как профиль',
   'preset.saveTitle': 'Сохранить как профиль',
   'preset.saveText': 'Дайте этому размеру имя. Он появится в группе «Мои».',

@@ -91,6 +91,27 @@ class Copy:
 
 
 @dataclass(frozen=True)
+class Placement:
+    """One physical insert on the plate. Its key is shared by all printable copies of the same cut."""
+    obj: int
+    insert: presets.Preset
+    mode: str
+    polarity: str
+    point: tuple
+    radius: float
+    key: tuple = None
+    top: float = None
+    row: int = None
+
+    def describe(self, job):
+        e = job.entries[self.obj]
+        return {"id": "%s:%s" % self.key if self.key else None, "object": self.obj, "object_id": e.obj.id,
+                "object_name": e.obj.name, "instance": e.instance, "point": [_round(c) for c in self.point] if self.point else None,
+                "label": self.insert.label, "kind": self.insert.kind, "insert": self.insert.as_dict(),
+                "mode": self.mode, "polarity": self.polarity}
+
+
+@dataclass(frozen=True)
 class Job:
     id: str
     dir: str
@@ -103,6 +124,33 @@ class Job:
     def copies(self, object_id):
         """How many instances of the object print on this plate (a negative part cuts each of them)."""
         return sum(1 for e in self.entries if e.obj.id == object_id and e.item.printable)
+
+    @cached_property
+    def retained(self):
+        """Measure retained parts once in each instance, including open pockets with no pause."""
+        known = {(p.object_id, p.id): p for p in self.pkg.embedder_parts()}
+        out = []
+        for i, e in enumerate(self.entries):
+            for part, (pos, _) in zip(e.obj.parts, e.meshes):
+                key = e.obj.id, part.id
+                p = known.get(key)
+                if not p:
+                    continue
+                if not pos:
+                    out.append(Placement(i, p.insert, p.mode, p.polarity, (), 0, key))
+                    continue
+                box = self.pkg.meshes[part.file, part.id].bbox
+                local = [(box[a] + box[a + 3]) / 2 for a in range(3)]
+                if p.mode == "open":
+                    local[2] -= pocket.OVERSHOOT / 2
+                point = geometry.apply(geometry.mul(self.pkg.to_plate(e.item), part.matrix), local)
+                radius = max(math.hypot(x - point[0], y - point[1]) for x, y in zip(pos[::3], pos[1::3]))
+                insert = p.insert
+                # Pre-tag projects have ambiguous labels. Never infer a built-in larger than the entire cut.
+                if insert.builtin and max(insert.l, insert.w, insert.t) > math.hypot(2 * radius, max(pos[2::3]) - min(pos[2::3])) + READ_SLACK:
+                    insert = presets.legacy(p.label)
+                out.append(Placement(i, insert, p.mode, p.polarity, point, radius, key, max(pos[2::3])))
+        return tuple(out)
 
 
 def _digest(value):
@@ -341,20 +389,20 @@ class Session:
             objects.append({"object": k, "id": e.obj.id, "name": e.obj.name, "item": e.item.index, "instance": e.instance,
                             "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e),
                             "parts": parts})
-        on_plate = {e.obj.id for e in job.entries}
         first = {}
         for e in job.entries:
             first.setdefault(e.obj.id, e)
         kept_block = {oid: self._kept_block(job, e, self._grid(job, e)) for oid, e in first.items()}
         kept = self._kept_pauses(job, set(), skip_blocked=True)
         existing = []
-        for x in pkg.embedder_parts():
-            if x.object_id not in on_plate:
+        for x in job.retained:
+            e = job.entries[x.obj]
+            if e.instance:
                 continue
-            block = kept_block[x.object_id] if x.mode == "embedded" else None
-            pair = kept.get((x.object_id, x.id))
-            existing.append({"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name,
-                             "label": x.label, "mode": x.mode, "block": block, "copies": job.copies(x.object_id),
+            block = kept_block[e.obj.id] if x.mode == "embedded" else None
+            pair = kept.get(x.key)
+            existing.append({**x.describe(job), "name": next(part.name for part in e.obj.parts if part.id == x.key[1]),
+                             "block": block, "copies": job.copies(e.obj.id),
                              **(self._pause(job, *pair) if pair else {})})
         schedule = pocket.pauses([p for p, _ in kept.values()], self._user_layers(job), [n for _, n in kept.values()])[0]
         refresh = bool(kept) and not any(x["block"] for x in existing) and self._changed(job, schedule)
@@ -473,11 +521,30 @@ class Session:
         return entry, p, req.point
 
     @staticmethod
-    def _on_instance(job, p, source, target):
+    def _relative(job, source, target):
+        return geometry.mul(job.pkg.to_plate(target.item), geometry.inverse(job.pkg.to_plate(source.item)))
+
+    def _on_instance(self, job, p, source, target):
         if source is target:
             return p
-        relative = geometry.mul(job.pkg.to_plate(target.item), geometry.inverse(job.pkg.to_plate(source.item)))
+        relative = self._relative(job, source, target)
         return replace(p, transform=geometry.mul(relative, p.transform))
+
+    def _placements(self, job, rows, removed):
+        out = []
+        for row, (args, p) in enumerate(rows):
+            source = job.entries[args["object"]]
+            for i, target in enumerate(job.entries):
+                if source.obj.id == target.obj.id and target.item.printable:
+                    centre, radius = pocket.reach(self._on_instance(job, p, source, target))
+                    out.append(Placement(i, p.insert, p.mode, p.polarity, centre, radius, row=row))
+        out.extend(x for x in job.retained if x.point and x.key not in removed and job.entries[x.obj].item.printable)
+        return out
+
+    @staticmethod
+    def _near(placements):
+        pairs = pocket.near_pairs([(x.insert.kind, x.point, x.radius) for x in placements])
+        return {placements[i].row for pair in pairs for i in pair}
 
     def _cut_block(self, job, entry, p, args, others, removed):
         fridge = args.get("fridge") is True
@@ -508,8 +575,12 @@ class Session:
         with self.lock:
             if self.job is job:
                 self.previews[_preview_key(args)] = revision
-        copies = job.copies(job.entries[args["object"]].obj.id)
-        return {**_describe_pocket(p), "revision": revision, "copies": copies, **self._pause(job, p, copies)}
+        source = job.entries[args["object"]]
+        copies = job.copies(source.obj.id)
+        instances = [{"object": i, "matrix": self._relative(job, source, e)} for i, e in enumerate(job.entries)
+                     if e is not source and e.obj.id == source.obj.id and e.item.printable]
+        return {**_describe_pocket(p), "revision": revision, "copies": copies, **self._pause(job, p, copies),
+                "instances": instances}
 
     def plan(self, args):
         job = self._current(args.get("job"))
@@ -526,9 +597,10 @@ class Session:
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
         planned = self._plan_quiet(job, others, cfg)   # (args, Pocket): each neighbour once, without the mesh scan
-        block = self._cut_block(job, entry, p, args, planned, self._removals(args))
-        if planned:
-            warnings += [w[0] for w in pocket.proximity_warnings([p] + [q for _, q in planned]) if 0 in w[1:]]
+        removed = self._removals(args)
+        block = self._cut_block(job, entry, p, args, planned, removed)
+        if 0 in self._near(self._placements(job, [(args, p)] + planned, removed)):
+            warnings.append("nfc_near_magnet")
         if args.get("fridge") is True:
             marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
@@ -674,8 +746,7 @@ class Session:
                 occupied.append((p_args, p))
                 break
 
-        all_pockets = [p for _, p, _ in planned_entries]
-        prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
+        near = self._near(self._placements(job, [(a, p) for a, p, _ in planned_entries] + others, removed))
         hold = self._fridge_warnings(job, [(a, p) for a, p, _ in planned_entries], cfg)
         staged_out = []
         for idx_i, (p_args, p, point) in enumerate(planned_entries):
@@ -683,7 +754,8 @@ class Session:
             warnings = list(p.warnings)
             if preview["suppressed"]:
                 warnings.append(preview["suppressed"])
-            warnings += [w[0] for w in prox if idx_i in w[1:]]
+            if idx_i in near:
+                warnings.append("nfc_near_magnet")
             warnings += hold[idx_i]
             plan_res = {**preview, "point": [round(v, 6) for v in point],
                         "warnings": warnings, "blocked": None}
@@ -776,35 +848,21 @@ class Session:
         return saved != sorted(schedule)
 
     def _kept_pauses(self, job, removed, skip_blocked=False):
-        """Embedded parts that stay, by (object, part). The pause is the first layer that closes the cavity.
-        Their object has to pass what a new embedded pocket there would (raft, layer height, instances...): otherwise the
-        pause written for them would land in the wrong place, or not at all, so Apply refuses until they are removed."""
+        """One pause per retained part. The other instances count towards the inserts at that pause."""
         out = {}
-        for e in job.entries:
-            if e.instance:
-                continue
-            kept = []
-            for part, (pos, _) in zip(e.obj.parts, e.meshes):
-                m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype == "negative_part" and m and m.group(3) == "embedded" and (e.obj.id, part.id) not in removed \
-                        and pos:
-                    kept.append((part.id, m, pos))
-            if not kept:
+        for x in job.retained:
+            e = job.entries[x.obj]
+            if e.instance or x.mode != "embedded" or x.top is None or x.key in removed:
                 continue
             grid = self._grid(job, e)
-            # By object or no pause G-code: the pause is written as before and simply never runs, so it is no reason
-            # to stop an Apply that only adds open pockets or removes others. The rest would move or lose it.
             block = self._kept_block(job, e, grid)
             if block:
                 if skip_blocked:
                     continue
                 raise SessionError("kept_blocked", "%s: %s" % (e.obj.name, block))
-            for part_id, m, pos in kept:
-                pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
-                label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
-                p = pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
-                                  pause_z=pause_z, polarity=m.group(2))
-                out[e.obj.id, part_id] = p, job.copies(e.obj.id)
+            p = pocket.Pocket(x.insert, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
+                              pause_z=grid.closing(x.top - READ_SLACK), polarity=x.polarity)
+            out[x.key] = p, job.copies(e.obj.id)
         return out
 
     def _kept_block(self, job, e, grid):
@@ -824,8 +882,8 @@ class Session:
         for n in range(1, 100):
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
-                threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
-                return out
+                ids = threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
+                return out, ids
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
                     raise SessionError(e.code, e.detail) from None
@@ -902,12 +960,18 @@ class Session:
         schedule = [self._pause(job, p, n) for p, n in zip(pausing, copies)]
         suppressed = sorted({(r["target_z"], r["suppressed"]) for r in schedule if r["suppressed"]})
         effective = {r["pause_z"] for r in schedule if r["pause_z"] is not None}
-        warnings = ({w for p in pockets for w in p.warnings} | hold | {reason for _, reason in suppressed} | {w[0] for w in pause_warnings}
-                    | {w[0] for w in pocket.proximity_warnings(pockets)})
+        placements = self._placements(job, earlier, remove)
+        warnings = {w for p in pockets for w in p.warnings} | hold | {reason for _, reason in suppressed} | {w[0] for w in pause_warnings}
+        if self._near(placements):
+            warnings.add("nfc_near_magnet")
         result = {"pockets": len(pockets), "removed": len(remove), "pruned": 0,
+                  "placements": [x.describe(job) for x in placements],
                   "suppressed": [{"target_z": z, "reason": reason} for z, reason in suppressed],
                   "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses if z in effective]}
-        out = self._write(job, adds, remove, pauses)
+        out, ids = self._write(job, adds, remove, pauses)
+        for x, data in zip(placements, result["placements"]):
+            if x.row is not None:
+                data["id"] = ids[x.row]
         result.update(path=out, name=os.path.basename(out))
         with self.lock:
             self.written.add(out)
@@ -1043,7 +1107,7 @@ def _note(copy):
 
 def _part_name(p):
     """Embedder <label>[ (N up)] (<mode>): read back by threemf.PART_NAME_RE when the copy is applied again."""
-    return "Embedder %s%s (%s)" % (p.insert.label, " (%s up)" % p.polarity if p.polarity else "", p.mode)
+    return "Embedder %s%s (%s)" % (p.insert.part_label(), " (%s up)" % p.polarity if p.polarity else "", p.mode)
 
 
 def _lease(copy):
@@ -1164,6 +1228,6 @@ def _describe_pocket(p):
     return {"mode": p.mode, "face": p.face, "shape": p.shape, "size": [round(v, 6) for v in p.size],
             "outer": [round(v, 6) for v in p.outer()], "depth": _round(p.depth),
             "transform": [round(v, 9) for v in p.transform], "floor": _round(p.floor), "top": _round(p.top),
-            "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind,
+            "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind, "insert": p.insert.as_dict(),
             **({"polarity": p.polarity} if p.polarity else {}),
             "preview": {"positions": [round(c, 4) for v in verts for c in v], "indices": [i for t in tris for i in t]}}

@@ -328,7 +328,7 @@ export async function replanStaged(): Promise<void> {
           kept.push(plan.blocked ? { ...x, plan: { ...x.plan, blocked: plan.blocked }, stale: true } : { ...x, plan, stale: false });
         } catch (e) {
           if (!going()) return;
-          if (e instanceof bridge.ReplyError && e.code === 'unknown_preset') dropped.push(insertLabel(x.plan.label));
+          if (e instanceof bridge.ReplyError && e.code === 'unknown_preset') dropped.push(insertLabel(x.plan.label, x.plan.insert));
           else {
             kept.push({ ...x, stale: true });
             notifyFailed(t('act.plan'), e);
@@ -439,7 +439,10 @@ export function removeStaged(key: number): void {
   if (key === s.selected) letGo();
   if (gone?.args.fridge) void refreshFridge(gone.args.object, null);
 }
-export function markRemove(id: string, on: boolean): void { s.remove = toggle(s.remove, id, on); }
+export function markRemove(id: string, on: boolean): void {
+  s.remove = toggle(s.remove, id, on);
+  if (s.project?.existing.some(x => x.id === id && x.insert)) void replanStaged();
+}
 
 /** Apply writes the rows as they stand: not while a change to one of them is still on its way into its row (a plan
  *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come, auto pockets on their way). */

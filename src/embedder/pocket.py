@@ -288,21 +288,32 @@ def plan(req, ctx):
                      "warnings": ("thin_cover",) if thin else ()})
 
 
-def pause_text(labels):
-    counts = Counter(labels)
-    return PAUSE_PREFIX + " insert " + ", ".join("%d x %s" % (n, label) for label, n in counts.items())
+def _pause_groups(pockets, copies):
+    groups = {}
+    for i, p in enumerate(pockets):
+        n = copies[i] if copies is not None else 1
+        if p.pause_z is not None and n:
+            counts = groups.setdefault(round(p.pause_z, 6), Counter())
+            counts[p.insert, p.polarity or None] += n
+    return groups
 
 
 def pause_items(pockets, copies=None):
-    """{pause height: [{"label", "polarity", "n"}, ...]}: what goes in at each pause, as data. The page writes its own
-    sentence from it, in its language; pause_text() is the comment in the G-code. Arguments as pauses()."""
-    groups = {}
-    for i, p in enumerate(pockets):
-        if p.pause_z is not None and (copies is None or copies[i]):   # no instance prints: nothing goes in
-            counts = groups.setdefault(round(p.pause_z, 6), Counter())
-            counts[(p.insert.label, p.polarity or None)] += copies[i] if copies else 1
-    return {z: [{"label": label, "polarity": polarity, "n": n} for (label, polarity), n in counts.items()]
-            for z, counts in groups.items()}
+    """Use insert identity and size as well as polarity, even if two saved names are identical."""
+    return {z: [{"label": ins.label, "insert": ins.as_dict(), "polarity": polarity, "n": n}
+                for (ins, polarity), n in counts.items()] for z, counts in _pause_groups(pockets, copies).items()}
+
+
+def pause_text(counts):
+    labels = []
+    for (ins, polarity), n in counts.items():
+        name = ins.label
+        if ins.id.startswith("user-"):
+            name += " (%s)" % ins.dimensions()
+        if polarity:
+            name += " (%s up)" % polarity
+        labels.append("%d x %s" % (n, name))
+    return PAUSE_PREFIX + " insert " + ", ".join(labels)
 
 
 def pause_taken(z, existing):
@@ -313,12 +324,7 @@ def pauses(pockets, existing, copies=None):
     """((top_z, extra), ...) sorted by height, one per height shared by embedded pockets, plus warnings for
     heights that already carry someone else's custom G-code (left alone, no Embedder pause added there).
     copies[i]: how many instances of pocket i's object print (a negative part cuts every instance)."""
-    groups = {}
-    for i, p in enumerate(pockets):
-        n = copies[i] if copies else 1
-        if p.pause_z is not None and n:
-            label = "%s (%s up)" % (p.insert.label, p.polarity) if p.polarity else p.insert.label
-            groups.setdefault(round(p.pause_z, 6), []).extend([label] * n)
+    groups = _pause_groups(pockets, copies)
     out, warnings = [], []
     for z in sorted(groups):
         if pause_taken(z, existing):
@@ -328,25 +334,25 @@ def pauses(pockets, existing, copies=None):
     return tuple(out), tuple(warnings)
 
 
-def _reach(p):
-    """How far the pocket reaches from its centre: a circle's radius, else half the diagonal of its footprint (a
-    hexagon's corners, a box's vents), so a warning about nearness never comes short."""
-    centre = geometry.apply(p.transform, (0, 0, 0))
+def reach(p):
+    """Position of the recess centre and a conservative radius that includes corners and vents."""
+    centre = geometry.apply(p.transform, (0, 0, p.depth / 2))
     return centre, p.size[0] / 2 if p.shape == "circle" else math.hypot(*p.outer()) / 2
 
 
+def near_pairs(positions):
+    """Indices of NFC/magnet pairs, with every position in the same plate frame."""
+    magnets = [(i, c, r) for i, (kind, c, r) in enumerate(positions) if kind == "magnet"]
+    for i, (kind, centre, radius) in enumerate(positions):
+        if kind == "nfc":
+            for j, other, reach_mm in magnets:
+                if math.dist(centre, other) - radius - reach_mm < NEAR_MM:
+                    yield min(i, j), max(i, j)
+
+
 def proximity_warnings(pockets):
-    """(("nfc_near_magnet", i, j), ...) for every NFC pocket within NEAR_MM of a magnet pocket."""
-    out = []
-    for i, a in enumerate(pockets):
-        for j in range(i + 1, len(pockets)):
-            b = pockets[j]
-            if {a.insert.kind, b.insert.kind} != {"magnet", "nfc"}:
-                continue
-            (ca, ra), (cb, rb) = _reach(a), _reach(b)
-            if math.dist(ca, cb) - ra - rb < NEAR_MM:
-                out.append(("nfc_near_magnet", i, j))
-    return tuple(out)
+    pairs = near_pairs([(p.insert.kind, *reach(p)) for p in pockets])
+    return tuple(("nfc_near_magnet", i, j) for i, j in sorted(pairs))
 
 
 # ---------------------------------------------------------------- containment

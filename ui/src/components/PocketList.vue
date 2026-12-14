@@ -7,14 +7,14 @@ import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundatio
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
 import { apply, applying as isApplying, replanStaged, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { blockedKept, customComplete, hasPause, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { blockedKept, customComplete, hasPause, HOLD_WARNINGS, insertKey, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
 const retained = computed(() => s.project?.existing.filter(x => !s.remove.includes(x.id)) ?? []);
 const refresh = computed(() => !s.staged.length && !s.remove.length && !!s.project?.refresh_pauses);
 const pauses = computed(() => pauseSummary(s.staged, retained.value).map(g => splitLead(t('pause.line', {
-  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
+  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label, i.insert) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
 const inserts = computed(() => insertsNeeded(s.staged, retained.value));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
@@ -82,7 +82,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
           <!-- Its number, in the colour of its kind: the pocket in the 3D view carries the same one. -->
           <span class="em-kind em-kind-lg oui-num" :data-kind="p.plan.kind ?? 'magnet'" data-test="row-n">{{ i + 1 }}</span>
           <span class="em-row-id">
-            <span class="oui-strong">{{ insertLabel(p.plan.label) }}</span>
+            <span class="oui-strong">{{ insertLabel(p.plan.label, p.plan.insert) }}</span>
             <span v-if="p.stale" class="oui-meta em-warn">{{ p.plan.blocked ? tMaybe('block.' + p.plan.blocked.code, t('list.stale')) : t('list.stale') }}</span>
             <span v-else class="oui-meta">{{ where(p) }}</span>
             <span v-for="w in ownWarnings(p.plan)" :key="w" class="oui-meta em-warn em-note" data-test="row-warning"><OuiIcon :icon="warning" :size="13" />{{ tMaybe(`warn.${w}`, w) }}</span>
@@ -90,7 +90,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
           <!-- The hold advice said once above the rows covers this pocket: a mark to see, the sentence to hear. -->
           <span v-if="held(p).length" class="em-row-flag em-warn" :title="heldTitle(p)" data-test="row-hold"><OuiIcon :icon="warning" :size="13" /><span class="oui-sr">{{ heldTitle(p) }}</span></span>
           <template #actions>
-            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label) })" @click="removeStaged(p.key)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label, p.plan.insert) })" @click="removeStaged(p.key)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
           </template>
         </OuiListRow>
       </ul>
@@ -116,7 +116,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
       <template v-if="inserts.length">
         <p id="em-inserts-l" class="oui-label">{{ t('list.inserts') }}</p>
         <ul class="em-ready-list" aria-labelledby="em-inserts-l" data-test="inserts">
-          <li v-for="i in inserts" :key="i.kind + i.label" class="em-ready-line"><span class="em-kind" :data-kind="i.kind" /><span class="oui-chip oui-num">{{ i.n }}</span> {{ insertLabel(i.label) }}</li>
+          <li v-for="i in inserts" :key="insertKey(i)" class="em-ready-line"><span class="em-kind" :data-kind="i.kind" /><span class="oui-chip oui-num">{{ i.n }}</span> {{ insertLabel(i.label, i.insert) }}</li>
         </ul>
       </template>
       <template v-if="pauses.length">

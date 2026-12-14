@@ -106,7 +106,7 @@ export const de: Record<MessageKey, string> = {
   'preset.card': 'Karte {l} × {w} × {t} mm',
   'preset.hexNut': 'Sechskantmutter M{size}',
   'preset.squareNut': 'Vierkantmutter M{size}',
-  'preset.nut': 'Mutter {d} × {t} mm',
+  'preset.nut': '{d} mm Schlüsselweite × {t} mm Dicke',
   'preset.saveAs': 'Als Profil speichern',
   'preset.saveTitle': 'Als Profil speichern',
   'preset.saveText': 'Geben Sie dieser Größe einen Namen. Sie erscheint unter Eigene.',

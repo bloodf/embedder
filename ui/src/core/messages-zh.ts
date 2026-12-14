@@ -107,7 +107,7 @@ export const zhCN: Record<MessageKey, string> = {
   'preset.card': '卡片 {l} × {w} × {t} mm',
   'preset.hexNut': 'M{size} 六角螺母',
   'preset.squareNut': 'M{size} 方形螺母',
-  'preset.nut': '螺母 {d} × {t} mm',
+  'preset.nut': '对边宽 {d} mm × 厚 {t} mm',
   'preset.saveAs': '另存为预设',
   'preset.saveTitle': '另存为预设',
   'preset.saveText': '为此尺寸命名。它会出现在“我的”中。',

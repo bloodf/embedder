@@ -13,7 +13,7 @@ import { addStaged, canAdd as addable, currentObject, replan, selectObject, sele
 import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, insertKindOf, POCKET_SHAPES } from '../app/logic';
 import type { Custom, PocketShape } from '../app/types';
 import { prompt } from '../core/dialog';
-import { locale, t, tMaybe, fmt, presetLabel } from '../core/i18n';
+import { locale, t, tMaybe, fmt, insertLabel, presetLabel } from '../core/i18n';
 import { vDecimal } from '../core/decimal';
 
 const GROUP_ICON = { magnet, nfc: rfid, nut: insert, mine: user };
@@ -21,7 +21,7 @@ const GROUP_ICON = { magnet, nfc: rfid, nut: insert, mine: user };
 const CUSTOM = '\u0000custom';
 const groups = computed(() => {
   const made = groupPresets(s.builtin, s.user).map(g => ({
-    key: g.key, label: t(`group.${g.key}`), icon: GROUP_ICON[g.key], items: g.items.map(p => ({ id: p.id, label: presetLabel(p), kind: p.kind as string | undefined })) }));
+    key: g.key, label: t(`group.${g.key}`), icon: GROUP_ICON[g.key], items: g.items.map(p => ({ id: p.id, label: !p.builtin && s.user.some(v => v.id !== p.id && v.name === p.name) ? insertLabel(p.name, p) : presetLabel(p), kind: p.kind as string | undefined })) }));
   const own = { id: CUSTOM, label: t('form.custom'), kind: s.insert.custom?.kind as string | undefined };
   const mine = made.find(g => g.key === 'mine');
   return mine ? made.map(g => (g === mine ? { ...g, items: [...g.items, own] } : g)) : [...made, { key: 'mine' as const, label: t('group.mine'), icon: GROUP_ICON.mine, items: [own] }];
