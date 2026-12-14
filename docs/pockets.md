@@ -37,6 +37,7 @@ Choose a part if there are several, then choose the top, bottom or a side. **Pla
 part from that direction. If the centre is empty, Embedder tries a visible surface. For an exact point,
 open **Offsets** and enter distances from the centre of the part along the two labelled plate axes.
 An offset into empty space stays a miss. Select a row and use **Move here** to reposition it.
+Use **New pocket** to start another pocket at those coordinates and leave the selected row unchanged.
 These controls also work without WebGL.
 
 The insert list counts both new and retained pockets, including open ones, for every printable instance

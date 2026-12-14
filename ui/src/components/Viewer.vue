@@ -66,7 +66,7 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'Enter' && !s.dragging) {
     const picker = document.querySelector<HTMLDetailsElement>('#em-manual');
     if (picker) picker.open = true;
-    void nextTick(() => document.getElementById('em-place')?.focus());
+    void nextTick(() => document.querySelector<HTMLElement>('#em-move, #em-place')?.focus());
   } else if (!s.hit || s.dragging) {
     return;
   } else if (arrow) {

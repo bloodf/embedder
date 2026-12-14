@@ -118,9 +118,9 @@ async function loaded(project) {
   await serveChunks(5);
   await until(() => !byTest('fallback-place').disabled, 'meshes ready');
 }
-async function place(plan) {
+async function place(plan, button = 'fallback-place') {
   const before = cmds('pocket.plan').length;
-  await click(byTest('fallback-place'));
+  await click(byTest(button));
   await until(() => cmds('pocket.plan').length > before, 'plan sent');
   if (plan) await reply(last('cmd', 'pocket.plan'), plan);
   return last('cmd', 'pocket.plan');
@@ -2490,10 +2490,12 @@ test('keyboard placement chooses a normal part and offset and restores focus aft
   eq([m.args.part, m.args.point], [2, [103,98,20]], 'the selected part and point');
   await click(byTest('add'));
   await click(q('[data-test=staged] .oui-listrow-pick'));
-  eq(text(byTest('fallback-place')), 'Move here', 'the selected row can be moved without WebGL');
+  eq(text(byTest('fallback-move')), 'Move here', 'the selected row can be moved without WebGL');
+  eq(text(byTest('fallback-place')), 'New pocket', 'a new pocket can still be started without changing the selected one');
   await type(q('#offset-a'), '-3'); q('#offset-a').blur();
-  const moved = await place(PLAN);
+  const moved = await place(PLAN, 'fallback-move');
   eq([moved.args.part, moved.args.point], [2, [97,98,20]], 'move on the same chosen part');
+  eq(rows('staged').length, 1, 'Move updates the same row');
   await click(byTest('done'));
   await type(q('#offset-a'), '6'); q('#offset-a').blur();
   await place(PLAN);

@@ -20,20 +20,21 @@ const faces = computed(() => [
 ]);
 const offsets = ref(false);
 const values = ref<[number | null, number | null]>([0, 0]);
+const disabled = computed(() => s.mesh.state !== 'ready' || part.value == null || (offsets.value && values.value.includes(null)));
 watch([part, face], () => { values.value = [0, 0]; });
 
-function place() {
+function place(move: boolean) {
   const obj = currentObject();
-  if (!obj || s.mesh.state !== 'ready') return;
+  if (!obj || disabled.value || (move && s.selected == null)) return;
   const source = meshesOf(obj.object).find(m => m.part === part.value);
   const [a, b] = values.value;
-  if (!source || (offsets.value && (a == null || b == null))) return;
+  if (!source) return;
   const mesh = partMesh(source);
   try {
     const hit = centrePick([mesh], face.value, offsets.value && a != null && b != null ? [a, b] : undefined);
     if (hit && offsets.value) s.center = false;
-    if (s.selected == null) void placeAt(hit);
-    else moveTo(hit);
+    if (move) moveTo(hit);
+    else void placeAt(hit);
   } finally {
     mesh.geometry.dispose();
     (mesh.material as { dispose(): void }).dispose();
@@ -63,8 +64,10 @@ function place() {
                      :invalid="values[i] == null" :suffix="' ' + t('unit.mm')" fluid />
       </div>
     </div>
-    <Button id="em-place" :label="t(s.selected == null ? 'place.button' : 'place.move')" severity="secondary"
-            :disabled="s.mesh.state !== 'ready' || part == null || (offsets && values.includes(null))" data-test="fallback-place" @click="place">
+    <Button v-if="s.selected != null" id="em-move" :label="t('place.move')" severity="secondary"
+            :disabled="disabled" data-test="fallback-move" @click="place(true)" />
+    <Button id="em-place" :label="t(s.selected == null ? 'place.button' : 'form.title')" severity="secondary"
+            :disabled="disabled" data-test="fallback-place" @click="place(false)">
       <template #icon><OuiIcon :icon="target" :size="14" /></template></Button>
   </div>
 </template>
