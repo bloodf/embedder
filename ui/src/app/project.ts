@@ -129,7 +129,7 @@ function keepMove(): void {
   // Reloaded, let go again with a newer move, removed, changed again, or back in hand (what the hand shows wins).
   const current = () => s.project === project && kept.get(x.key) === gen;
   s.moves++;
-  bridge.command('pocket.plan', { job: project.job, ...args, ...(others.length ? { others } : {}) }).then((plan: Plan) => {
+  bridge.command('pocket.plan', { job: project.job, ...args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) }).then((plan: Plan) => {
     if (!current() || s.selected === x.key || !s.staged.includes(x)) return;
     if (plan.blocked) tracker.notify('info', t('edit.back', { reason: tMaybe(`block.${plan.blocked.code}`, plan.blocked.detail || plan.blocked.code) }));
     else {
@@ -236,7 +236,7 @@ export async function replan(force = false): Promise<void> {
   const others = othersOf(s.staged, s.selected), said = s.note;
   let plan: Plan | null = null, error: unknown = null;
   try {
-    plan = await bridge.command('pocket.plan', { job: project.job, ...args, ...(others.length ? { others } : {}) });
+    plan = await bridge.command('pocket.plan', { job: project.job, ...args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
   } catch (e) {
     error = e;
   }
@@ -295,7 +295,7 @@ export async function replanStaged(): Promise<void> {
         if (!going()) return;   // a newer round (newer settings) plans these rows: it writes them
         const others = before.filter(o => o !== x).map(o => o.args);
         try {
-          const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
+          const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
           if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
         } catch {
           dropped.push(insertLabel(x.plan.label));
@@ -332,7 +332,10 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const round = replanToken;   // settings saved or a preset deleted meanwhile: these pockets were worked out before
-  const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number; short: boolean }>({
+  const before = s.staged, remove = s.remove;
+  const retained = withoutAutoFridge(before, allObjects ? project.objects.map(o => o.object) : [obj], project.objects);
+  const r = await tracker.run<{ items: { args: PlanArgs; plan: Plan }[]; count: number; short: boolean;
+    skipped?: { object: number; name: string; code: string; detail?: string; placed?: number }[] }>({
     key: 'auto-fridge',
     label: t('act.autoFridge'),
     cmd: 'pocket.auto_fridge',
@@ -343,18 +346,32 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
       mode: s.mode,
       spread: 0.28,
       ...which,
+      ...(s.polarity ? { polarity: s.polarity } : {}),
+      ...(retained.length ? { others: retained.map(x => x.args) } : {}),
+      ...(remove.length ? { remove } : {}),
       ...(s.spin ? { spin: s.spin } : {}),
       ...(s.cover != null ? { cover: s.cover } : {}),
       ...(s.pocketShape ? { pocket_shape: s.pocketShape } : {}),
     },
   });
   if (!r.ok || s.project !== project || s.result || tracker.isBusy('apply')) return;   // another project loaded, or applied, meanwhile: its state stays
+  if (s.staged !== before || s.remove !== remove) {
+    tracker.notify('info', t('list.changed'));
+    return;
+  }
   // A new press replaces the earlier auto pockets of the objects it placed on; pockets placed by hand stay.
   let staged = withoutAutoFridge(s.staged, r.result.items.map(i => i.args.object), project.objects);
   for (const item of r.result.items) staged = stage(staged, item.args, item.plan);
   letGo();
   Object.assign(s, { staged, result: null });
-  if (r.result.short) tracker.notify('info', t('list.fridgeFewer'), 'auto-fridge');
+  if (r.result.short) {
+    const skipped = r.result.skipped?.map(item => {
+      const reason = item.placed ? t('list.fridgeFewer') : item.code === 'pocket_blocked' && item.detail
+        ? tMaybe(`block.${item.detail}`, t('err.pocket_blocked')) : tMaybe(`err.${item.code}`, t('err.no_fridge_spot'));
+      return t('list.forObjects', { names: item.name, text: reason });
+    });
+    tracker.notify('info', skipped?.join(' ') || t('list.fridgeFewer'), 'auto-fridge');
+  }
   if (replanToken !== round) void replanStaged();   // plan them with what changed (a pocket of a deleted preset goes)
 }
 
@@ -369,7 +386,7 @@ async function refreshFridge(object: number, except: number | null): Promise<voi
   for (const x of rows) {
     const others = before.filter(o => o !== x).map(o => o.args);
     try {
-      const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}) });
+      const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
       if (!plan.blocked) fresh.set(x.key, plan);
     } catch {   // never leave the old "enough" plan standing: say the hold is unknown
       fresh.set(x.key, { ...x.plan, warnings: [...new Set([...(x.plan.warnings ?? []), 'hold_uncertain'])] });

@@ -13,7 +13,7 @@ OVERSHOOT = 1.0          # mm an open pocket reaches outside the surface, so the
 NEAR_MM = 10.0           # an NFC tag closer than this to a magnet may not read
 THIN_COVER_LAYERS = 2
 THIN_SIDE_WALL = 0.8     # mm; a side wall thinner than about two perimeters may show the insert
-INSET = 0.05             # mm the containment probes sit inside the cavity's faces
+INSET = 0.05             # mm of material required beyond a cavity face
 VENT_DIAMETER = 1.0      # mm; the round vent on each corner of a box pocket, for trapped air and spare glue
 VENT_SHARE = 0.45        # ...and never more than this share of the box's shorter side, so two vents stay apart
 MODES = ("open", "embedded")
@@ -109,6 +109,18 @@ class Pocket:
         if self.shape == "hexagon":
             return geometry.hexagon_mesh(sx, sz, self.turned)
         return geometry.vented_box_mesh(sx, sy, sz, vent_radius(sx, sy), flush=self.shape == "slot")
+
+    @property
+    def depth(self):
+        """The recess ends at the surface. An open cutter extends beyond it."""
+        return self.size[2] - (OVERSHOOT if self.mode == "open" else 0)
+
+    def outline(self):
+        return geometry.hull((x, y) for x, y, _ in self.mesh()[0])
+
+    def span(self):
+        verts = self.world_mesh()[0]
+        return tuple(max(v[i] for v in verts) - min(v[i] for v in verts) for i in (0, 1))
 
     def outer(self):
         """(x, y) the footprint spans in its own frame, corners and vents included."""
@@ -336,91 +348,34 @@ def proximity_warnings(pockets):
 
 # ---------------------------------------------------------------- containment
 
-def _rim(p):
-    """Local (x, y) points INSET inside the cavity's outline, at its extremes: twelve around a circle; a hexagon's
-    corners and the middle of its flats; a box's edge middles and, on each corner, where the vent reaches furthest
-    along X, along Y and between."""
-    sx, sy, _ = p.size
-    if p.shape == "circle":
-        return [((sx / 2 - INSET) * math.cos(k * math.pi / 6), (sx / 2 - INSET) * math.sin(k * math.pi / 6)) for k in range(12)]
-    if p.shape == "hexagon":
-        radius = (geometry.hexagon_corners(sx) / 2 - INSET, sx / 2 - INSET)
-        r = (lambda k: radius[(k + 1) % 2]) if p.turned else (lambda k: radius[k % 2])   # turned: corners on Y
-        return [(r(k) * math.cos(k * math.pi / 6), r(k) * math.sin(k * math.pi / 6)) for k in range(12)]
-    hx, hy, r = sx / 2, sy / 2, vent_radius(sx, sy) - INSET
-    out = [(hx - INSET, 0.0), (INSET - hx, 0.0), (0.0, hy - INSET), (0.0, INSET - hy)]
-    for gx, gy in ((1, -1), (1, 1), (-1, 1), (-1, -1)):
-        if p.shape == "slot" and gy < 0:     # towards the wall the vent only reaches along X
-            reach = ((gx * r, INSET),)
-        else:
-            reach = ((gx * r, 0.0), (0.0, gy * r), (gx * r * math.sqrt(0.5), gy * r * math.sqrt(0.5)))
-        out += [(gx * hx + dx, gy * hy + dy) for dx, dy in reach]
-    return out
+def breaks_surface(p, pos, idx, wall=INSET):
+    """Check sides and floor in the cutter's frame. Only the opening may intersect the chosen face."""
+    high = p.depth - 1e-4 if p.mode == "open" else p.depth + INSET
+    return geometry.prism_relation(p.transform, p.outline(), -INSET, high, pos, idx, wall) != "inside"
 
 
-def _probes(p):
-    """Plate (x, y) columns through the cavity: its centre and its rim."""
-    return [geometry.apply(p.transform, (x, y, 0.0))[:2] for x, y in [(0.0, 0.0)] + _rim(p)]
+def intersects_cut(p, pos, idx, wall):
+    """A subtraction intersecting or enclosing the recess leaves no intact cavity."""
+    return geometry.prism_relation(p.transform, p.outline(), -INSET, p.depth + INSET, pos, idx, wall) != "outside"
 
 
-def _near_tris(p, pos, idx):
-    """Precomputed XY-bounded triangles whose XY box overlaps the cavity's (one pass),
-    so each probe only computes barycentric coordinates for triangles covering (x, y).
-    ponytail: linear scan per plan; add a per-part grid index if very large meshes make placing slow."""
-    corners = [geometry.apply(p.transform, (x, y, 0.0)) for x in (-p.size[0], p.size[0]) for y in (-p.size[1], p.size[1])]
-    x0, x1 = min(c[0] for c in corners), max(c[0] for c in corners)
-    y0, y1 = min(c[1] for c in corners), max(c[1] for c in corners)
-    out = []
-    for k in range(0, len(idx), 3):
-        a, b, c = idx[k] * 3, idx[k + 1] * 3, idx[k + 2] * 3
-        ax, bx, cx = pos[a], pos[b], pos[c]
-        if max(ax, bx, cx) < x0 or min(ax, bx, cx) > x1:
-            continue
-        ay, by, cy = pos[a + 1], pos[b + 1], pos[c + 1]
-        if max(ay, by, cy) < y0 or min(ay, by, cy) > y1:
-            continue
-        d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
-        if abs(d) < 1e-12:
-            continue
-        out.append((ax, ay, pos[a + 2], bx, by, pos[b + 2], cx, cy, pos[c + 2], d,
-                    min(ax, bx, cx), max(ax, bx, cx), min(ay, by, cy), max(ay, by, cy)))
-    return out
-
-
-def _crossings_near(x, y, tris):
-    """Heights where the vertical line through (x, y) crosses the prefiltered triangles."""
-    out = []
-    for ax, ay, az, bx, by, bz, cx, cy, cz, d, minx, maxx, miny, maxy in tris:
-        if x < minx or x > maxx or y < miny or y > maxy:
-            continue
-        u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / d
-        v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / d
-        if u >= 0 and v >= 0 and (1 - u - v) >= 0:
-            out.append(u * az + v * bz + (1 - u - v) * cz)
-    return sorted(out)
-
-
-def _inside(z, crossings):
-    return sum(1 for c in crossings if c > z) % 2 == 1
-
-
-def breaks_surface(p, pos, idx):
-    """True when an embedded cavity leaves the part (pos/idx: the part's plate-frame mesh). Open pockets are open
-    by design and are not checked. Probes sit slightly off-axis so a ray never runs along an edge."""
-    if p.mode != "embedded":
+def overlap(a, b, wall):
+    """Compare two planned cuts in the same frame, excluding disposable overshoot."""
+    ca = geometry.apply(a.transform, (0, 0, a.depth / 2))
+    cb = geometry.apply(b.transform, (0, 0, b.depth / 2))
+    if math.dist(ca, cb) > math.hypot(*a.size) + math.hypot(*b.size) + wall:
         return False
-    jitter = 1.7e-4
-    tris = _near_tris(p, pos, idx)
-    if p.face == "side":     # a slot only has to stay inside the part; a flat cavity also needs its floor and its cover
-        heights = (p.floor + INSET, p.top - INSET)
-    else:
-        heights = ((p.floor + p.top) / 2, p.top + INSET, p.floor - INSET)
-    for x, y in _probes(p):
-        cross = _crossings_near(x + jitter, y + jitter, tris)
-        if not all(_inside(z, cross) for z in heights):
-            return True
-    return False
+    vertices, tris = b.mesh()
+    pts = [geometry.apply(b.transform, (x, y, min(z, b.depth))) for x, y, z in vertices]
+    if abs(a.transform[10]) > 1 - EPS and abs(b.transform[10]) > 1 - EPS:
+        if abs(ca[2] - cb[2]) > (a.depth + b.depth) / 2 + INSET:
+            return False
+        return not geometry.separated(geometry.hull(v[:2] for v in a.world_mesh()[0]),
+                                      geometry.hull(v[:2] for v in pts), wall)
+    return intersects_cut(a, [c for v in pts for c in v], [i for t in tris for i in t], wall)
 
+
+# ---------------------------------------------------------------- fridge hold estimates
 
 MAGNET_GRADE_FACTORS = {"N35": 1.0, "N42": 1.18, "N52": 1.42, "ferrite": 0.16}
 FRIDGE_SURFACE_FACTORS = {"steel": 1.0, "stainless": 0.45, "board": 0.30}
@@ -506,29 +461,8 @@ def _grid_dims(count, max_cols, max_rows, span_x, span_y):
 FRIDGE_WALL = 1.2   # mm of plastic between two auto fridge pockets
 
 
-def fridge_gap(insert, xy_clearance):
-    """The least distance between two auto fridge pocket centres: a pocket's width plus a wall."""
-    return max(insert.l, insert.w) + 2 * xy_clearance + FRIDGE_WALL
-
-
-def spaced(points, gap, key=lambda p: p):
-    """The points (in order) that keep `gap` from every one kept before: a fixed count on a small base gives fewer
-    pockets, never two in one spot or overlapping."""
-    kept = []
-    for p in points:
-        x, y = key(p)[:2]
-        if all(math.hypot(x - kx, y - ky) >= gap for kx, ky in (key(k)[:2] for k in kept)):
-            kept.append(p)
-    return kept
-
-
-def fridge_targets(down_tris, insert, xy_clearance, raw_count="auto", spread=0.28, needed_count=1):
-    """Symmetric 2D target centres `[(tx, ty), ...]` across the bottom footprint `down_tris`, at least fridge_gap
-    apart."""
-    return spaced(_fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count), fridge_gap(insert, xy_clearance))
-
-
-def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_count):
+def fridge_targets(down_tris, insert, xy_clearance, span, raw_count="auto", spread=0.28, needed_count=1):
+    """Symmetric target centres using the actual spun cutter spans. Rechecked after snapping."""
     xs = [c[0] for _, _, cs, _ in down_tris for c in cs]
     ys = [c[1] for _, _, cs, _ in down_tris for c in cs]
     min_x, max_x = min(xs), max(xs)
@@ -540,10 +474,13 @@ def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_coun
     base_area = sum(a for _, _, _, a in down_tris)
 
     pocket_r = 0.5 * max(insert.l, insert.w) + xy_clearance
-    req_margin = pocket_r + 1.2
+    width, height = span
+    margin_x, margin_y = width / 2 + FRIDGE_WALL, height / 2 + FRIDGE_WALL
+    if span_x < 2 * margin_x - EPS or span_y < 2 * margin_y - EPS:
+        return []
     min_sep = max(12.0, 4.4 * pocket_r)
-    max_cols = 1 if span_x < min_sep + 2 * req_margin else 1 + int((span_x - 2 * req_margin) // min_sep)
-    max_rows = 1 if span_y < min_sep + 2 * req_margin else 1 + int((span_y - 2 * req_margin) // min_sep)
+    max_cols = 1 + max(0, int((span_x - 2 * margin_x) // max(min_sep, width + FRIDGE_WALL)))
+    max_rows = 1 + max(0, int((span_y - 2 * margin_y) // max(min_sep, height + FRIDGE_WALL)))
     max_fit = max_cols * max_rows
 
     if raw_count == "auto" or raw_count is None:
@@ -569,9 +506,8 @@ def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_coun
     else:
         # a fixed count is capped at what fits a pocket width plus a wall apart, then laid out symmetrically: a count
         # that does not fit never leaves the first points of a bigger grid off-centre
-        gap = fridge_gap(insert, xy_clearance)
-        cols_fit = 1 + max(0, int((span_x - 2 * req_margin) // gap))
-        rows_fit = 1 + max(0, int((span_y - 2 * req_margin) // gap))
+        cols_fit = 1 + max(0, int((span_x - 2 * margin_x + EPS) // (width + FRIDGE_WALL)))
+        rows_fit = 1 + max(0, int((span_y - 2 * margin_y + EPS) // (height + FRIDGE_WALL)))
         target_count, dims = min(int(raw_count), cols_fit * rows_fit), None
         while target_count > 1 and not (target_count == 3 and cols_fit >= 2 and rows_fit >= 2):   # 3: a triangle
             dims = _grid_dims(target_count, cols_fit, rows_fit, span_x, span_y)
@@ -579,8 +515,8 @@ def _fridge_grid(down_tris, insert, xy_clearance, raw_count, spread, needed_coun
                 break
             target_count -= 1
 
-    max_dx = max(0.0, 0.5 * span_x - req_margin)
-    max_dy = max(0.0, 0.5 * span_y - req_margin)
+    max_dx = max(0.0, 0.5 * span_x - margin_x)
+    max_dy = max(0.0, 0.5 * span_y - margin_y)
     if target_count == 3 and dims is None:
         off_x = min(max_dx, max(0.5 * min_sep if max_dx >= 0.5 * min_sep else max_dx, spread * span_x))
         off_y = min(max_dy, max(0.5 * min_sep if max_dy >= 0.5 * min_sep else max_dy, spread * span_y))

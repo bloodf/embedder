@@ -104,6 +104,7 @@ export interface Plan {
   shape?: string;           // circle | hexagon | square | rectangle | slot
   size?: number[];          // the fit: what holds the insert
   outer?: number[];         // (x, y) with the corners or vents
+  depth?: number;   // actual recess, excluding the open cutter's overshoot
   transform?: number[];
   floor?: number | null;
   top?: number | null;

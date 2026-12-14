@@ -222,11 +222,12 @@ class Load(Base):
         with mock.patch.object(session.time, "strftime", return_value="20261121-180757"):
             first = self.s.apply({"job": job_id, "pockets": [pocket]})
             paths = [first["path"]]
-            for _ in range(2):   # a copy of a copy: the project name stays, no suffix stacks up
+            for n in range(2):   # a copy of a copy: the project name stays, no suffix stacks up
                 job_id, source = self.s.new_job()
                 shutil.copyfile(paths[-1], source)
                 self.s.load(job_id, paths[-1], 1, {})
                 self.assertEqual(self.s.job.stem, first["name"].split("-embedder-")[0])
+                pocket = dict(pocket, point=[105 + 10 * n, 105, 20])
                 paths.append(self.s.apply({"job": job_id, "pockets": [pocket]})["path"])
             # the same second and job id again: the name is taken, so -2 is tried and fits
             self.s.job = replace_job(self.s.job, applied=False)
@@ -441,16 +442,17 @@ class Plan(Base):
         three_y = self.s.auto_fridge({"job": r_y["job"], "object": 0, "count": 3})
         self.assertEqual(three_y["count"], 3)
 
-        # Thin 40x40x2.0 plaque -> embedded 6x2 magnet (2.6mm total) would break surface, so it falls back to open mode
+        # A 2 mm plaque can hold neither a 2.6 mm embedded cut nor a 2.2 mm open recess.
         thin = {"name": "thin", "parts": [fixtures.part("thin", fixtures.box(40, 40, 2.0))]}
         r_thin = self.load(fixtures.build, objects=[thin])
-        thin_res = self.s.auto_fridge({"job": r_thin["job"], "object": 0, "count": 2, "preset": "magnet-disc-6x2"})
-        self.assertEqual(thin_res["count"], 2)
-        self.assertTrue(all(it["args"]["mode"] == "open" for it in thin_res["items"]))
+        for mode in ("embedded", "open"):
+            self.assertEqual(self.error(self.s.auto_fridge, {"job": r_thin["job"], "object": 0, "count": 2,
+                                                           "preset": "magnet-disc-6x2", "mode": mode}), "no_fridge_spot")
 
-        # Object-blocked project (print_sequence="by object") -> automatically switches to open mode
+        # Open mode remains available when explicitly selected.
         r_blk = self.load(fixtures.build, settings=dict(fixtures.SETTINGS, print_sequence="by object"))
-        blk_res = self.s.auto_fridge({"job": r_blk["job"], "object": 0, "count": 1})
+        self.assertEqual(self.error(self.s.auto_fridge, {"job": r_blk["job"], "object": 0, "count": 1}), "pocket_blocked")
+        blk_res = self.s.auto_fridge({"job": r_blk["job"], "object": 0, "count": 1, "mode": "open"})
         self.assertEqual(blk_res["count"], 1)
         self.assertEqual(blk_res["items"][0]["args"]["mode"], "open")
 
@@ -465,8 +467,13 @@ class Plan(Base):
         ]
         r_l = self.load(fixtures.build, objects=[{"name": "L", "parts": [fixtures.part("L", (l_verts, l_tris))]}])
         res_l = self.s.auto_fridge({"job": r_l["job"], "object": 0, "count": 4})
-        # the corner target off the L snaps to within a pocket of its neighbour: it is dropped, and the answer says so
-        self.assertEqual((res_l["count"], res_l["short"]), (3, True))
+        # The corner target is nudged onto an arm. Measure the final clearance, including the inside corner.
+        self.assertEqual((res_l["count"], res_l["short"]), (4, False))
+        for item in res_l["items"]:
+            points = item["plan"]["preview"]["positions"]
+            for x, y in zip(points[::3], points[1::3]):
+                self.assertGreaterEqual(min(x - 100, y - 100, 150 - x, 150 - y), pocket.FRIDGE_WALL - 1e-4)
+                self.assertTrue(x <= 120 - pocket.FRIDGE_WALL or y <= 120 - pocket.FRIDGE_WALL)
 
         # Beveled bottom where the lowest vertex is at z=0 but the flat-ish bottom facet sits at z=0.5..0.8 (exercising fallback)
         bev_verts = [(0, 0, 0), (40, 0, 0.5), (40, 40, 0.5), (0, 40, 0.5),
@@ -589,6 +596,8 @@ class Plan(Base):
         res2 = self.s.auto_fridge({"job": r2["job"], "object": "all", "count": "auto"})
         self.assertEqual(res2["count"], 1)
         self.assertEqual(res2["items"][0]["args"]["object"], 1)
+        self.assertTrue(res2["short"])
+        self.assertEqual([(s["object"], s["name"], s["code"]) for s in res2["skipped"]], [(0, "cut_obj", "cut_object")])
 
     def test_auto_fridge_cover_that_is_not_a_number_is_a_bad_request(self):
         """cover went straight into float(): a string was an internal error, not the page's bad_request."""
@@ -705,7 +714,7 @@ class Apply(Base):
         calls = []
         real = self.s.settings_fn
         self.s.settings_fn = lambda: calls.append(1) or real()
-        two = [self.pocket(fridge=True), self.pocket(point=[105, 105, 20], fridge=True)]
+        two = [self.pocket(point=[105, 110, 20], fridge=True), self.pocket(point=[115, 110, 20], fridge=True)]
         self.s.plan({"job": r["job"], **two[0], "others": two[1:]})
         self.assertEqual(len(calls), 1, "plan with its neighbours")
         self.s.auto_fridge({"job": r["job"], "object": 0, "count": 2})

@@ -163,7 +163,8 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
 
       <div class="em-two">
         <div class="oui-field"><label for="f-spin">{{ t('form.spin') }}</label>
-          <InputNumber :locale="locale" v-model="s.spin" input-id="f-spin" :min="-360" :max="360" suffix=" °" placeholder="0 °" fluid /></div>
+          <InputNumber :locale="locale" :model-value="inSlot ? null : s.spin" input-id="f-spin" :min="-360" :max="360" suffix=" °" :placeholder="inSlot ? '—' : '0 °'" fluid
+                       :disabled="inSlot" :aria-describedby="inSlot ? 'cut-help' : undefined" @update:model-value="s.spin = $event" /></div>
         <div class="oui-field"><label for="f-cover">{{ t('form.cover') }}</label>
           <InputNumber v-decimal :locale="locale" v-model="s.cover" input-id="f-cover" :min="0" :max="10" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid
                        :placeholder="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :title="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :disabled="s.mode !== 'embedded'" /></div>

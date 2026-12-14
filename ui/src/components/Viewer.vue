@@ -67,6 +67,7 @@ function onKey(e: KeyboardEvent) {
   } else if (arrow) {
     moveTo(scene?.nudge(inHandAt(s.hit), arrow[0], arrow[1], e.shiftKey ? BIG_STEP_MM : STEP_MM) ?? null);
   } else if (e.key === 'r' || e.key === 'R') {
+    if (s.mode === 'embedded' && s.plan?.face === 'side') return;
     s.spin = turn(s.spin, e.shiftKey ? -TURN_DEG : TURN_DEG);
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     removeInHand();

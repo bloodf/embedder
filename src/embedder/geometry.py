@@ -196,6 +196,86 @@ def vented_box_mesh(sx, sy, sz, r, flush=False, n=VENT_SEGMENTS):
     return tuple(verts), tuple(tris)
 
 
+def hull(points):
+    """Convex envelope of a projected cutter, including the tips of the corner vents."""
+    def half(ordered):
+        out = []
+        for x, y in ordered:
+            while len(out) >= 2:
+                (ax, ay), (bx, by) = out[-2:]
+                if (bx - ax) * (y - ay) > (by - ay) * (x - ax):
+                    break
+                out.pop()
+            out.append((x, y))
+        return out[:-1]
+    pts = sorted(set(points))
+    return half(pts) + half(reversed(pts))
+
+
+def _clip_z(vertices, z, keep_above):
+    """Clip a triangle or convex polygon to one side of a horizontal plane."""
+    clipped = []
+    for a, b in zip(vertices, vertices[1:] + vertices[:1]):
+        take_a, take_b = (a[2] >= z) == keep_above, (b[2] >= z) == keep_above
+        if take_a:
+            clipped.append(a)
+        if take_a != take_b:
+            f = (z - a[2]) / (b[2] - a[2])
+            clipped.append(tuple(u + (v - u) * f for u, v in zip(a, b)))
+    return clipped
+
+
+def separated(a, b, wall):
+    """A separating edge normal with at least wall mm between the two convex polygons."""
+    for polygon in (a, b):
+        for p, q in zip(polygon, polygon[1:] + polygon[:1]):
+            nx, ny = p[1] - q[1], q[0] - p[0]
+            length = math.hypot(nx, ny)
+            if length < 1e-10:
+                continue
+            left = [v[0] * nx + v[1] * ny for v in a]
+            right = [v[0] * nx + v[1] * ny for v in b]
+            if max(min(left) - max(right), min(right) - max(left)) >= (wall - 1e-5) * length:
+                return True
+    return False
+
+
+def prism_relation(transform, outline, low, high, pos, idx, wall):
+    """Clip nearby triangles to the recess depth, then compare their projections with its full outline.
+    When no face crosses it, a centre ray resolves containment."""
+    inv = inverse(transform)
+    bounds = [apply(transform, (x, y, z)) for x, y in outline for z in (low, high)]
+    lo = [min(p[i] for p in bounds) - wall for i in range(3)]
+    hi = [max(p[i] for p in bounds) + wall for i in range(3)]
+    x, y, z = apply(transform, (0, 0, (low + high) / 2))
+    x, y = x + 0.00017, y - 0.00011   # keep the ray off shared edges
+    above = below = 0
+    for k in range(0, len(idx), 3):
+        a, b, c = 3 * idx[k], 3 * idx[k+1], 3 * idx[k+2]
+        ax, bx, cx = pos[a], pos[b], pos[c]
+        if max(ax, bx, cx) < lo[0] or min(ax, bx, cx) > hi[0]:
+            continue
+        ay, by, cy = pos[a+1], pos[b+1], pos[c+1]
+        if max(ay, by, cy) < lo[1] or min(ay, by, cy) > hi[1]:
+            continue
+        az, bz, cz = pos[a+2], pos[b+2], pos[c+2]
+        d = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+        if abs(d) > 1e-12:
+            u = ((bx - x) * (cy - y) - (cx - x) * (by - y)) / d
+            v = ((cx - x) * (ay - y) - (ax - x) * (cy - y)) / d
+            if u >= 0 and v >= 0 and u + v <= 1:
+                height = u * az + v * bz + (1 - u - v) * cz
+                above += height > z
+                below += height < z
+        if max(az, bz, cz) < lo[2] or min(az, bz, cz) > hi[2]:
+            continue
+        tri = [apply(inv, corner) for corner in ((ax, ay, az), (bx, by, bz), (cx, cy, cz))]
+        section = _clip_z(_clip_z(tri, low, True), high, False)
+        if section and not separated(outline, section, wall):
+            return "crosses"
+    return "inside" if above % 2 and below % 2 else "outside"
+
+
 def triangle_normal(a, b, c):
     """Unit normal by the right-hand rule (counter-clockwise = outward in 3MF)."""
     e1 = tuple(q - p for p, q in zip(a, b))
@@ -292,6 +372,20 @@ def bottom_triangles(parts):
     min_z = min(min(pos[2::3]) for _, pos, _ in parts)
     return (_scan_bottom_tris(parts, min_z, 0.25, -0.92, True)
             or _scan_bottom_tris(parts, min_z, 1.5, -0.75, False))
+
+
+def bottom_edges(triangles):
+    """Exterior and hole edges by part. A mesh may have missing vertical walls."""
+    by_part = {}
+    for part, _, corners, _ in triangles:
+        edges = by_part.setdefault(part, set())
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            edge = tuple(sorted((a[:2], b[:2])))
+            if edge in edges:
+                edges.remove(edge)
+            else:
+                edges.add(edge)
+    return by_part
 
 
 def _pt_in_tri_2d(px, py, cs):

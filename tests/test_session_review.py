@@ -162,6 +162,10 @@ class FridgeSpacing(Review):
         for size in (8.8, 10, 12, 14, 20):
             r = self.load_with(objects=[fixtures.cube_object("a", size=size)])
             for count in (2, 4):
+                if size < 2 * pocket.FRIDGE_WALL + gap / math.cos(math.pi / 6):
+                    self.assertEqual(self.error(self.s.auto_fridge, {"job": r["job"], "object": 0, "count": count,
+                                                                    "preset": "magnet-disc-6x2"}), "no_fridge_spot")
+                    continue
                 res = self.s.auto_fridge({"job": r["job"], "object": 0, "count": count, "preset": "magnet-disc-6x2"})
                 pts = [it["plan"]["point"] for it in res["items"]]
                 for i in range(len(pts)):

@@ -11,12 +11,13 @@ const mm = (v: number | null | undefined) => (v == null ? '—' : fmt.number(v, 
 const outer = computed(() => (s.plan?.shape === 'circle' ? '' : (s.plan?.outer ?? []).map(v => fmt.number(v, 2)).join(' × ')));
 /** The fit in the shape's own terms: a circle's diameter, a hexagon across its flats, a square's side, x × y. */
 const fit = computed(() => {
-  const [x, y, h] = (s.plan?.size ?? []).map(v => fmt.number(v, 2));
-  if (h == null) return '';
+  const [x, y] = (s.plan?.size ?? []).map(v => fmt.number(v, 2));
+  const depth = s.plan?.depth ?? s.plan?.size?.[2];
+  if (depth == null) return '';
   const shape = s.plan?.shape;
   const across = shape === 'circle' ? t('fit.circle', { d: x }) : shape === 'hexagon' ? t('fit.hexagon', { d: x })
     : shape === 'square' ? t('fit.square', { d: x }) : t('fit.rectangle', { x, y });
-  return t('fit.deep', { fit: across, h });
+  return t('fit.deep', { fit: across, h: mm(depth) });
 });
 /** Warnings and the note as banners: the first sentence is the bold lead, the rest the text after it. */
 const warnings = computed(() => (s.plan?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
@@ -32,7 +33,8 @@ const how = computed(() => {
  *  a drag, which would have it read out on every step of the pointer. */
 const at = computed(() => {
   const [x, y, z] = (s.plan?.point ?? s.hit?.point ?? [0, 0, 0]).map(v => fmt.number(v, 1));
-  return t(s.spin ? 'plan.atTurned' : 'plan.atValue', { x, y, z, spin: fmt.number(s.spin ?? 0, 0) });
+  const spin = s.plan?.shape === 'slot' ? null : s.planArgs?.spin;
+  return t(spin ? 'plan.atTurned' : 'plan.atValue', { x, y, z, spin: fmt.number(spin ?? 0, 0) });
 });
 </script>
 

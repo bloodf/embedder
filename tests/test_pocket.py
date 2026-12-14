@@ -459,8 +459,11 @@ class Containment(unittest.TestCase):
         self.assertTrue(self.breaks(req(point=(120, 110, 19), normal=(1, 0, 0))))    # slot above the part
         self.assertTrue(self.breaks(req(point=(120, 101, 10), normal=(1, 0, 0))))     # slot past the corner
 
-    def test_open_pockets_are_not_checked(self):
-        self.assertFalse(self.breaks(req(mode="open", point=(101, 110, 20))))
+    def test_open_pockets_require_sides_and_a_floor_but_not_a_cover(self):
+        self.assertTrue(self.breaks(req(mode="open", point=(101, 110, 20))))
+        self.assertFalse(self.breaks(req(mode="open", point=(110, 110, 20))))
+        self.assertFalse(self.breaks(req(mode="open", point=(120, 110, 10), normal=(1, 0, 0))))
+        self.assertTrue(self.breaks(req(mode="open", point=(120, 110, 2), normal=(1, 0, 0))))
 
 
 def _close(a, b, eps=1e-6):

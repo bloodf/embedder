@@ -425,6 +425,8 @@ test('the plan names the pocket shape, its fit in the shape\'s own terms and how
   eq([text(byTest('plan-shape')), text(byTest('plan-size'))], ['Square · corner vents for air and glue', '6.40 mm sides · 3.20 mm deep'], 'a square by its side');
   await place({...PLAN, shape: 'circle', size: [6.4, 6.4, 3.2], outer: [6.41, 6.41]});
   eq([text(byTest('plan-shape')), text(byTest('plan-size'))], ['Circle · no vents', 'Ø6.40 mm · 3.20 mm deep'], 'a circle by its diameter');
+  await place({...PLAN, shape: 'circle', mode: 'open', size: [6.4, 6.4, 4.2], depth: 3.2});
+  eq(text(byTest('plan-size')), 'Ø6.40 mm · 3.20 mm deep', 'the opening ends at the part surface');
   assert(!byTest('plan-outer'), 'a circle has no vents to add');
   await place({...PLAN, face: 'side', shape: 'slot', size: [6.4, 3.4, 6.2], outer: [7.4, 3.9]});
   eq([text(byTest('plan-shape')), text(byTest('plan-outer'))], ['Slot · corner vents for air and glue', '7.40 × 3.90 mm'], 'an insert on edge too');
@@ -484,7 +486,8 @@ test('embedded on a side face the shape picker is off and says why; Open turns i
   await loaded();
   await place({...PLAN, face: 'side', shape: 'slot', size: [6.4, 3.4, 6.2], outer: [7.4, 3.9]});
   assert(qa('[data-test=pocket-shape] button').every(b => b.disabled), 'every shape off');
-  eq(text(byTest('pocket-shape-slot')), 'On a side face an embedded insert stands on edge in a slot. The shape applies to flat faces and open pockets.', 'why');
+  eq(text(byTest('pocket-shape-slot')), 'The slot follows the wall. Shape and rotation apply to flat faces and open pockets.', 'why');
+  assert(q('#f-spin').disabled, 'fixed slot orientation');
   assert(!byTest('pocket-shape-slot').closest('.oui-hint-bubble'), 'why the picker is off stays on screen');
   eq(q('[data-test=pocket-shape]').getAttribute('aria-describedby'), 'cut-help', 'the note describes the picker');
   const before = cmds('pocket.plan').length;
@@ -492,6 +495,7 @@ test('embedded on a side face the shape picker is off and says why; Open turns i
   await until(() => cmds('pocket.plan').length > before, 'Open is planned');
   await reply(last('cmd', 'pocket.plan'), {...PLAN, mode: 'open', face: 'side'});
   assert(qa('[data-test=pocket-shape] button').every(b => !b.disabled) && !byTest('pocket-shape-slot'), 'an open pocket takes any shape');
+  assert(!q('#f-spin').disabled, 'open rotation is back');
   eq(cmds('settings.save').length, 0, 'nothing stored');
 `);
 
@@ -1223,15 +1227,19 @@ test('auto fridge keeps pockets placed by hand on the bottom and replaces only i
   await loaded();
   await place({...PLAN, face: 'bottom'});
   await click(byTest('add'));
+  await click(qa('[data-test=polarity] button').at(-1));
   const auto = (x) => ({args: {object: 0, part: 0, tri: 0, point: [x, 110, 0], preset: 'magnet-disc-6x3', mode: 'embedded', fridge: true},
     plan: {...PLAN, face: 'bottom', pause_z: 3.8, point: [x, 110, 0]}});
   await click(byTest('auto-fridge-2'));
   await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  eq(last('cmd', 'pocket.auto_fridge').args.polarity, 'S', 'auto keeps the polarity');
+  eq(last('cmd', 'pocket.auto_fridge').args.others.length, 1, 'avoid the manual pocket');
   await reply(last('cmd', 'pocket.auto_fridge'), {count: 2, short: false, items: [auto(104), auto(116)]});
   await settle();
   eq(rows('staged').length, 3, 'the pocket placed by hand stays next to the two auto ones');
   await click(byTest('auto-fridge-1'));
   await until(() => cmds('pocket.auto_fridge').length === 2, 'second press sent');
+  eq(last('cmd', 'pocket.auto_fridge').args.others.length, 1, 'replace prior auto cuts, avoid the manual one');
   await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: false, items: [auto(110)]});
   await settle();
   eq(rows('staged').length, 2, 'a second press replaces the first auto set, not the hand-placed pocket');
@@ -1330,6 +1338,9 @@ test('fridge magnets for all objects: the tick sends every object with the count
   await click(byTest('auto-fridge-4'));
   await until(() => last('cmd', 'pocket.auto_fridge'), 'sent');
   eq([last('cmd', 'pocket.auto_fridge').args.object, last('cmd', 'pocket.auto_fridge').args.count], ['all', 4], 'all objects, four each');
+  const args = {object: 0, part: 0, tri: 0, point: [110, 110, 0], mode: 'embedded', preset: 'magnet-disc-6x3', fridge: true};
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: true, skipped: [{object: 1, name: 'Tile', code: 'cut_object'}], items: [{args, plan: PLAN}]});
+  await until(() => qa('.oui-toast').some(el => toastText(el).includes('Tile') && toastText(el).includes('connector')), 'names the omitted object and reason');
 `);
 
 for (const [width, cols] of [[1280, 'three columns'], [960, 'two columns']]) {

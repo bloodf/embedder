@@ -14,6 +14,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 if os.name == "nt":   # imported with the module: a first import inside the plugin's scope writes bytecode (audited)
     import ctypes
@@ -54,6 +55,19 @@ class Entry:
     obj: object                  # threemf.ModelObject
     instance: int                # n-th instance of the object
     meshes: tuple                # per part: (positions array('f'), indices array('I')) in the plate frame
+
+    @cached_property
+    def normal_parts(self):
+        return [(j, pos, idx) for j, (part, (pos, idx)) in enumerate(zip(self.obj.parts, self.meshes))
+                if part.subtype == "normal_part" and len(pos) >= 9]
+
+    @cached_property
+    def bottom(self):
+        return geometry.bottom_triangles(self.normal_parts)
+
+    @cached_property
+    def edges(self):
+        return geometry.bottom_edges(self.bottom)
 
 
 @dataclass(frozen=True)
@@ -405,9 +419,46 @@ class Session:
         if req.mode == "embedded" and grid is None:
             raise pocket.Blocked("no_layer_height", "the layer height is unknown")
         p = pocket.plan(req, ctx)
-        if scan and pocket.breaks_surface(p, *entry.meshes[j]):
-            p = replace(p, warnings=p.warnings + ("breaks_surface",))
+        wall = pocket.FRIDGE_WALL if args.get("fridge") is True else pocket.INSET
+        if scan:
+            breaks = pocket.breaks_surface(p, *entry.meshes[j], wall)
+            if not breaks and args.get("fridge") is True and p.face == "bottom":
+                outline = geometry.hull(v[:2] for v in p.world_mesh()[0])
+                breaks = any(not geometry.separated(outline, edge, wall) for edge in entry.edges.get(j, ()))
+            if breaks:
+                p = replace(p, warnings=p.warnings + ("breaks_surface",))
         return entry, p, req.point
+
+    @staticmethod
+    def _on_instance(job, p, source, target):
+        if source is target:
+            return p
+        relative = geometry.mul(job.pkg.to_plate(target.item), geometry.inverse(job.pkg.to_plate(source.item)))
+        return replace(p, transform=geometry.mul(relative, p.transform))
+
+    def _cut_block(self, job, entry, p, args, others, removed):
+        fridge = args.get("fridge") is True
+        if (fridge or p.mode == "open") and "breaks_surface" in p.warnings:
+            return "breaks_surface"
+        wall = pocket.FRIDGE_WALL if fridge else pocket.INSET
+        for part, (pos, idx) in zip(entry.obj.parts, entry.meshes):
+            if part.subtype == "negative_part" and (entry.obj.id, part.id) not in removed and pos \
+                    and pocket.intersects_cut(p, pos, idx, wall):
+                return "intersects_cut"
+        for a, other in others:
+            source = job.entries[a["object"]]
+            if source.obj.id == entry.obj.id:
+                q = self._on_instance(job, other, source, entry)
+                if pocket.overlap(p, q, pocket.FRIDGE_WALL if a.get("fridge") is True else wall):
+                    return "intersects_cut"
+        return None
+
+    @staticmethod
+    def _removals(args):
+        remove = args.get("remove", [])
+        if not isinstance(remove, list) or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
+            raise SessionError("bad_request", "remove names <object id>:<part id>")
+        return list(dict.fromkeys(tuple(r.split(":")) for r in remove))
 
     def plan(self, args):
         job = self._current(args.get("job"))
@@ -421,18 +472,14 @@ class Session:
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
         planned = self._plan_quiet(job, others, cfg)   # (args, Pocket): each neighbour once, without the mesh scan
+        block = self._cut_block(job, entry, p, args, planned, self._removals(args))
         if planned:
             warnings += [w[0] for w in pocket.proximity_warnings([p] + [q for _, q in planned]) if 0 in w[1:]]
         if args.get("fridge") is True:
             marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
         return {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
-                "warnings": warnings, "blocked": None}
-
-    @staticmethod
-    def _normal_parts(entry):
-        return [(j, entry.meshes[j][0], entry.meshes[j][1]) for j, p in enumerate(entry.obj.parts)
-                if p.subtype == "normal_part" and len(entry.meshes[j][0]) >= 9]
+                "warnings": warnings, "blocked": {"code": block, "detail": ""} if block else None}
 
     @staticmethod
     def _hold_choice(args, cfg):
@@ -470,8 +517,7 @@ class Session:
             if p.insert.kind == "magnet":   # an NFC tag or nut edited in has no pull to judge
                 groups.setdefault(a["object"], []).append(i)
         for obj, ids in groups.items():
-            parts = self._normal_parts(job.entries[obj])
-            down = geometry.bottom_triangles(parts)
+            parts, down = job.entries[obj].normal_parts, job.entries[obj].bottom
             if not down:   # no bottom face to size against: say so rather than stay silent
                 for i in ids:
                     out[i] = ["hold_uncertain"]
@@ -495,18 +541,23 @@ class Session:
                 out[i] = ws
         return out
 
-    def _auto_fridge_for_object(self, job, obj_idx, args, raw_count, spread, insert, cfg):
+    def _auto_fridge_for_object(self, job, obj_idx, args, raw_count, spread, insert, cfg, others, removed):
         _, entry = self._usable_entry(job, {"object": obj_idx})
-        normal_parts = self._normal_parts(entry)
+        normal_parts = entry.normal_parts
         if not normal_parts:
             raise SessionError("bad_part", "object has no normal model parts")
-        down_tris = geometry.bottom_triangles(normal_parts)
+        down_tris = entry.bottom
         if not down_tris:
             raise SessionError("bad_part", "no bottom face found on this object")
 
-        mode = args.get("mode") if args.get("mode") in ("embedded", "open") else "embedded"
-        if self._object_block(job, entry) and mode == "embedded":
-            mode = "open"
+        mode = args.get("mode", "embedded")
+        if mode not in pocket.MODES or args.get("pocket_shape") is not None and args["pocket_shape"] not in pocket.SHAPES:
+            raise SessionError("bad_request", "unknown mode or pocket shape")
+        context, grid = self._context(job, entry, cfg)
+        if not context.instances_rigid:
+            raise SessionError("pocket_blocked", "instances_differ")
+        if mode == "embedded" and (context.block or not grid):
+            raise SessionError("pocket_blocked", context.block or "no_layer_height")
         cover = args.get("cover")
         if cover is None:
             cover = min(cfg["cover_magnet"], 0.4)
@@ -518,8 +569,10 @@ class Session:
         cover_eff = 0.0 if mode == "open" else float(cover)
         needed_count, _, _ = pocket.required_fridge_magnets(vol_mm3, z_com_mm, span_mm, insert, cover_eff, infill_pct, grade, surface, density)
 
-        targets = pocket.fridge_targets(down_tris, insert, cfg["xy_clearance"], raw_count, spread, needed_count=needed_count)
-        pocket_r = 0.5 * max(insert.l, insert.w) + cfg["xy_clearance"]
+        reference = pocket.Request(insert, "open", (0, 0, 0), (0, 0, -1), _number(args, "spin", 0), cover, args.get("pocket_shape"))
+        span = pocket.plan(reference, context).span()
+        targets = pocket.fridge_targets(down_tris, insert, cfg["xy_clearance"], span, raw_count, spread, needed_count)
+        pocket_r = max(span) / 2
 
         def build_args(part_j, tri_t, pt, item_mode):
             out = {"object": obj_idx, "part": part_j, "tri": tri_t, "point": pt, "mode": item_mode}
@@ -529,6 +582,8 @@ class Session:
                 out["preset"] = insert.id
             if args.get("spin"):
                 out["spin"] = args["spin"]
+            if args.get("polarity") is not None:
+                out["polarity"] = args["polarity"]
             if item_mode == "embedded" and cover is not None:
                 out["cover"] = float(cover)
             if args.get("pocket_shape"):
@@ -540,49 +595,31 @@ class Session:
                 out["fridge_surface"] = args["fridge_surface"]
             return out
 
-        planned_entries = []
-        nudge_dirs = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))
-        for tx, ty in targets:
-            part_j, tri_t, pt = geometry.snap_to_bottom(tx, ty, down_tris, margin=pocket_r + 1.2)
-            p_args = build_args(part_j, tri_t, pt, mode)
-            p, point = None, None
-            try:
-                _, p, point = self._plan_at(job, p_args, cfg)
-            except pocket.Blocked:
-                pass
-            if p is not None and p_args["mode"] == "embedded" and "breaks_surface" in p.warnings:
-                bx, by = pt[0], pt[1]
-                for step in (pocket_r * 0.85, pocket_r * 1.5):
-                    found_clean = False
-                    for dx, dy in nudge_dirs:
-                        cj, ct, cpt = geometry.snap_to_bottom(bx + dx * step, by + dy * step, down_tris, margin=pocket_r + 1.2)
-                        c_args = build_args(cj, ct, cpt, mode)
-                        try:
-                            _, cp, cpoint = self._plan_at(job, c_args, cfg)
-                        except pocket.Blocked:
-                            continue
-                        if "breaks_surface" not in cp.warnings:
-                            p_args, p, point = c_args, cp, cpoint
-                            part_j, tri_t, pt = cj, ct, cpt
-                            found_clean = True
-                            break
-                    if found_clean:
-                        break
-            if p_args["mode"] == "embedded" and (
-                p is None or (args.get("cover") is None and "breaks_surface" in p.warnings)
-            ):
-                open_args = build_args(part_j, tri_t, pt, "open")
-                try:
-                    _, open_p, open_pt = self._plan_at(job, open_args, cfg)
-                    if p is None or "breaks_surface" not in open_p.warnings:
-                        p_args, p, point = open_args, open_p, open_pt
-                except pocket.Blocked:
-                    pass
-            if p is not None:
-                planned_entries.append((p_args, p, point))
+        planned_entries, occupied = [], list(others)
+        directions = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))
+        def candidates(tx, ty):
+            margin = pocket_r + pocket.FRIDGE_WALL
+            first = geometry.snap_to_bottom(tx, ty, down_tris, margin)
+            yield first
+            x, y, _ = first[2]
+            for step in (pocket_r * 0.85, pocket_r * 1.5):
+                for dx, dy in directions:
+                    yield geometry.snap_to_bottom(x + dx * step, y + dy * step, down_tris, margin)
 
-        # snapping and nudging may bring two together again: the last guard keeps them apart
-        planned_entries = pocket.spaced(planned_entries, pocket.fridge_gap(insert, cfg["xy_clearance"]), key=lambda e: e[2])
+        for tx, ty in targets:
+            for part_j, tri_t, pt in candidates(tx, ty):
+                p_args = build_args(part_j, tri_t, pt, mode)
+                try:
+                    _, p, point = self._plan_at(job, p_args, cfg)
+                except pocket.Blocked:
+                    continue
+                # Snapping and nudging can change both the orientation and the distance to neighbouring cuts.
+                if self._cut_block(job, entry, p, p_args, occupied, removed):
+                    continue
+                planned_entries.append((p_args, p, point))
+                occupied.append((p_args, p))
+                break
+
         all_pockets = [p for _, p, _ in planned_entries]
         prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
         user_layers = self._user_layers(job)
@@ -619,32 +656,36 @@ class Session:
             raise SessionError("not_magnet", insert.label)
 
         self._hold_choice(args, {})   # a named grade or surface that is not one of ours is refused, not replaced
-        if args.get("object") == "all":
-            if not job.entries:
-                raise SessionError("bad_request", "no objects in project")
-            staged_out, first_err, seen, short = [], None, set(), False
-            for obj_idx, e in enumerate(job.entries):
-                if e.obj.id in seen:   # another instance of an object already planned: its pockets cut every copy
-                    continue
-                seen.add(e.obj.id)
-                try:
-                    got = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg)
-                except SessionError as e:
-                    if first_err is None:
-                        first_err = e
-                    continue
-                staged_out.extend(got)
-                short = short or (got and isinstance(raw_count, int) and len(got) < raw_count)
-            if not staged_out and first_err is not None:
-                raise first_err
-        else:
-            staged_out = self._auto_fridge_for_object(job, _index(args, "object", len(job.entries)), args, raw_count,
-                                                      spread, insert, cfg)
-            short = isinstance(raw_count, int) and len(staged_out) < raw_count
-        if not staged_out:   # every spot blocked: said, never an Auto press that does nothing
-            raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
-        # short: a fixed count did not fit (on at least one object); the page says it placed fewer
-        return {"items": staged_out, "count": len(staged_out), "short": bool(short)}
+        others = args.get("others", [])
+        if not isinstance(others, list):
+            raise SessionError("bad_request", "others is a list")
+        planned, removed = self._plan_quiet(job, others, cfg), self._removals(args)
+        all_objects = args.get("object") == "all"
+        objects = range(len(job.entries)) if all_objects else [_index(args, "object", len(job.entries))]
+        if not objects:
+            raise SessionError("bad_request", "no objects in project")
+        staged_out, skipped, first_err, seen = [], [], None, set()
+        for obj_idx in objects:
+            entry = job.entries[obj_idx]
+            if entry.obj.id in seen:   # a pocket cuts every instance
+                continue
+            seen.add(entry.obj.id)
+            try:
+                got = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg, planned, removed)
+                if not got:
+                    raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
+            except SessionError as exc:
+                if not all_objects:
+                    raise
+                first_err = first_err or exc
+                skipped.append({"object": obj_idx, "name": entry.obj.name, "code": exc.code, "detail": exc.detail})
+                continue
+            staged_out.extend(got)
+            if isinstance(raw_count, int) and len(got) < raw_count:
+                skipped.append({"object": obj_idx, "name": entry.obj.name, "code": "no_fridge_spot", "placed": len(got)})
+        if not staged_out and first_err:
+            raise first_err
+        return {"items": staged_out, "count": len(staged_out), "short": bool(skipped), "skipped": skipped}
 
     def _plan_quiet(self, job, many, cfg=None):
         """(args, Pocket) for each pocket of `many` that plans; the rest are skipped. No mesh scan."""
@@ -722,16 +763,19 @@ class Session:
 
     def apply(self, args):
         job = self._current(args.get("job"))
-        many, remove = args.get("pockets", []), args.get("remove", [])
-        if not isinstance(many, list) or not isinstance(remove, list) \
-                or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
-            raise SessionError("bad_request", "pockets and remove are lists; remove names <object id>:<part id>")
-        remove = list(dict.fromkeys(tuple(r.split(":")) for r in remove))   # the pair names one part; once each
+        many, remove = args.get("pockets", []), self._removals(args)
+        if not isinstance(many, list):
+            raise SessionError("bad_request", "pockets must be a list")
         cfg = self.settings_fn()   # read once: a save from another window mid-Apply never mixes two settings in one copy
-        planned = []
+        planned, earlier = [], []
         for n, a in enumerate(many):
             try:
-                planned.append(self._plan_one(job, a, cfg))
+                entry, p = self._plan_one(job, a, cfg)
+                block = self._cut_block(job, entry, p, a, earlier, remove)
+                if block:
+                    raise pocket.Blocked(block)
+                planned.append((entry, p))
+                earlier.append((a, p))
             except pocket.Blocked as e:
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
         pockets = [p for _, p in planned]
@@ -995,7 +1039,7 @@ def _round(v):
 def _describe_pocket(p):
     verts, tris = p.world_mesh()
     return {"mode": p.mode, "face": p.face, "shape": p.shape, "size": [round(v, 6) for v in p.size],
-            "outer": [round(v, 6) for v in p.outer()],
+            "outer": [round(v, 6) for v in p.outer()], "depth": _round(p.depth),
             "transform": [round(v, 9) for v in p.transform], "floor": _round(p.floor), "top": _round(p.top),
             "pause_z": _round(p.pause_z), "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind,
             **({"polarity": p.polarity} if p.polarity else {}),
