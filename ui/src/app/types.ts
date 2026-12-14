@@ -99,6 +99,7 @@ export interface PlanArgs {
 }
 
 export interface Plan {
+  revision?: string;
   mode: Mode;
   face?: string;
   shape?: string;           // circle | hexagon | square | rectangle | slot
@@ -120,7 +121,7 @@ export interface Plan {
   blocked: { code: string; detail: string } | null;
 }
 
-export interface Staged { key: number; args: PlanArgs; plan: Plan }
+export interface Staged { key: number; args: PlanArgs; plan: Plan; stale?: boolean }
 
 export interface ApplyResult {
   path: string;

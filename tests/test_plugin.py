@@ -294,8 +294,38 @@ class RoundTrip(Base):
         self.assertEqual((r["config_source"], r["settings"]["layer_height"]), ("preset", 0.12))
 
     def test_failed_export(self):
+        job = self.load()["job"]
         orca.plater.source = None
         self.assertEqual(self.error("project.load"), "export_failed")
+        self.assertTrue(self.call("project.apply", job=job, pockets=[fixtures.OPEN_POCKET])["path"])
+
+    def test_one_writer_per_job_and_lost_reply_retry(self):
+        job = self.load()["job"]
+        first = dict(job=job, pockets=[dict(fixtures.OPEN_POCKET, point=[106, 106, 20])])
+        second = dict(job=job, pockets=[dict(fixtures.OPEN_POCKET, point=[113, 106, 20])])
+        sess = plugin.get_session(self.page)
+        started, finish = threading.Event(), threading.Event()
+        write = sess._write
+
+        def gated(*args):
+            if not started.is_set():
+                started.set()
+                self.assertTrue(finish.wait(5))
+            return write(*args)
+
+        with mock.patch.object(sess, "_write", side_effect=gated) as writes:
+            msg = self.send("project.apply", **first)
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(self.error("project.apply", **second), "apply_busy")
+                self.assertEqual(self.error("project.load"), "apply_busy")
+            finally:
+                finish.set()
+            out = self.reply(msg)["result"]
+            self.assertEqual(self.call("project.apply", **first), out)
+            self.assertEqual(self.error("project.apply", **second), "stale_job")
+            self.assertEqual(writes.call_count, 1)
+        self.assertEqual(len(sess.written), 1)
 
     def test_stale_job(self):
         first = self.load()

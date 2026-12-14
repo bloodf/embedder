@@ -231,7 +231,7 @@ class Load(Base):
                 paths.append(self.s.apply({"job": job_id, "pockets": [pocket]})["path"])
             # the same second and job id again: the name is taken, so -2 is tried and fits
             self.s.job = replace_job(self.s.job, applied=False)
-            again = self.s.apply({"job": self.s.job.id, "pockets": [pocket]})["path"]
+            again = self.s.apply({"job": self.s.job.id, "pockets": [dict(pocket, point=[115, 115, 20])]})["path"]
         self.assertEqual(len(set(paths + [again])), 4)
         for path in paths + [again]:
             self.assertLessEqual(len(os.path.basename(path).encode("utf-8")), 255 - threemf.TMP_SUFFIX_LEN, path)
@@ -752,9 +752,10 @@ class Apply(Base):
 
     def test_an_applied_job_is_finished(self):
         r = self.load()
-        self.apply(r["job"], [self.pocket()])
+        out = self.apply(r["job"], [self.pocket()])
         self.assertEqual(self.error(self.plan, r["job"]), "stale_job")
-        self.assertEqual(self.error(self.apply, r["job"], [self.pocket()]), "stale_job")
+        self.assertEqual(self.apply(r["job"], [self.pocket()]), out)
+        self.assertEqual(self.error(self.apply, r["job"], [self.pocket(mode="open")]), "stale_job")
 
     def test_reapply_keeps_and_removes(self):
         r = self.load()

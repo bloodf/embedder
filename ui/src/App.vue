@@ -7,7 +7,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue';
 import NoticeArea from './components/NoticeArea.vue';
 import EmbedView from './components/EmbedView.vue';
 import SettingsView from './components/SettingsView.vue';
-import { s, start } from './app/store';
+import { s, start, tracker } from './app/store';
 import { reloadProject } from './app/project';
 import { t, tn } from './core/i18n';
 
@@ -42,7 +42,7 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
       </span>
     </template>
     <template v-if="s.project && !s.loading" #actions>
-      <Button :label="t('load.again')" severity="secondary" size="small" data-test="reload" @click="reloadProject">
+      <Button :label="t('load.again')" severity="secondary" size="small" data-test="reload" :disabled="tracker.isBusy('apply')" @click="reloadProject">
         <template #icon><OuiIcon :icon="refresh" :size="14" /></template></Button>
     </template>
   </OuiAppBar>

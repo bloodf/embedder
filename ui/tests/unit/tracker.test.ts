@@ -41,6 +41,19 @@ test('no answer: unknown outcome, no retry; a late answer replaces it', async ()
   assert.match(notices[0].text, /msg.lateError/);
 });
 
+test('a late reply hands its result back to the requesting operation just once', async () => {
+  const { tr, sends, advance, notices } = setup();
+  const results: string[] = [];
+  const a = tr.run<string>({ key: 'load', label: 'Load', cmd: 'load', onLate: result => { results.push(result); return false; } });
+  await advance(20_000);
+  assert.deepEqual(await a, { ok: false, reason: 'timeout' });
+  sends[0].resolve('project B');
+  await advance(0);
+  assert.deepEqual(results, ['project B']);
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].kind, 'unknown', 'a stale operation suppressed the generic completion');
+});
+
 test('errors are said; E-stop may be pressed again while waiting', async () => {
   const { tr, sends, notices } = setup();
   const e1 = tr.run({ key: 'estop', label: 'E-stop', cmd: 'emergency_stop', allowRepeat: true });

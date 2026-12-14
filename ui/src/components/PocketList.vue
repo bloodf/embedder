@@ -6,19 +6,19 @@ import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@or
 import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
-import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
+import { apply, applying as isApplying, replanStaged, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
 import { blockedKept, customComplete, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
-const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause.line', {
+const pauses = computed(() => pauseSummary(s.staged.filter(x => !x.stale)).map(g => splitLead(t('pause.line', {
   z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
-const inserts = computed(() => insertsNeeded(s.staged));
+const inserts = computed(() => insertsNeeded(s.staged.filter(x => !x.stale)));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => (s.project?.objects.length ?? 0) > 1);
-const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
+const applying = computed(isApplying);   // the list stays as it was sent (EmbedView)
 const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
+const canApply = computed(() => s.applyUnknown ? !tracker.isBusy('apply') : !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
 // Fridge magnets are magnets: with an NFC tag or a nut in the form the buttons wait, and say why.
 const notMagnet = computed(() => insertKindOf(s.insert, [...s.builtin, ...s.user]) !== 'magnet');
@@ -70,6 +70,9 @@ const FRIDGE_COUNTS = [1, 2, 4];
       <div v-if="holds.length" class="em-holds" data-test="hold-warnings">
         <OuiBanner v-for="w in holds" :key="w.code" tone="warn" :title="w.lead" data-test="hold-warning"><template v-if="w.rest">{{ w.rest }}</template></OuiBanner>
       </div>
+      <OuiBanner v-if="s.staged.some(x => x.stale)" tone="warn" :title="t('list.stale')" data-test="stale" role="alert">
+        <template #actions><Button :label="t('common.retry')" size="small" severity="secondary" data-test="retry-plan" :disabled="s.replanning || applying" @click="replanStaged" /></template>
+      </OuiBanner>
       <ul class="oui-list em-staged" data-test="staged" :inert="applying || undefined">
         <!-- The row is a toggle: pressed, the pocket is in hand (the form changes it, the 3D view moves it). -->
         <OuiListRow v-for="(p, i) in s.staged" :key="p.key" selectable :selected="s.selected === p.key" @update:selected="selectStaged($event ? p.key : null)">
@@ -77,7 +80,8 @@ const FRIDGE_COUNTS = [1, 2, 4];
           <span class="em-kind em-kind-lg oui-num" :data-kind="p.plan.kind ?? 'magnet'" data-test="row-n">{{ i + 1 }}</span>
           <span class="em-row-id">
             <span class="oui-strong">{{ insertLabel(p.plan.label) }}</span>
-            <span class="oui-meta">{{ where(p) }}</span>
+            <span v-if="p.stale" class="oui-meta em-warn">{{ p.plan.blocked ? tMaybe('block.' + p.plan.blocked.code, t('list.stale')) : t('list.stale') }}</span>
+            <span v-else class="oui-meta">{{ where(p) }}</span>
             <span v-for="w in ownWarnings(p.plan)" :key="w" class="oui-meta em-warn em-note" data-test="row-warning"><OuiIcon :icon="warning" :size="13" />{{ tMaybe(`warn.${w}`, w) }}</span>
           </span>
           <!-- The hold advice said once above the rows covers this pocket: a mark to see, the sentence to hear. -->
@@ -124,7 +128,8 @@ const FRIDGE_COUNTS = [1, 2, 4];
 
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>
-      <Button :label="t('list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
+      <span v-if="s.applyUnknown" role="status" class="oui-meta" data-test="apply-unknown">{{ t('apply.unknown') }}</span>
+      <Button :label="t(s.applyUnknown ? 'common.retry' : 'list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
         <template #icon><OuiIcon :icon="check" :size="14" /></template></Button>
     </template>
   </OuiPanel>

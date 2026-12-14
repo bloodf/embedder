@@ -12,8 +12,8 @@ export type NoticeSink = (n: Notice) => void;
 export interface Pending { key: string; label: string; startedAt: number; background?: boolean }
 export type RunResult<T = any> =
   | { ok: true; result: T }
-  | { ok: false; reason: 'busy' | 'error' | 'timeout'; error?: string };
-export interface RunOptions {
+  | { ok: false; reason: 'busy' | 'error' | 'timeout'; error?: string; code?: string };
+export interface RunOptions<T = any> {
   key: string;
   label: string;
   cmd: string;
@@ -22,6 +22,10 @@ export interface RunOptions {
   /** Shown instead of okText when the plugin answers {confirmed: false}: the command was sent, the printer has not reported yet. */
   sentText?: string;
   timeoutMs?: number;
+  /** Return false when this late reply has been superseded and should stay silent. */
+  onLate?: (result: T) => boolean;
+  onLateError?: (error: unknown) => boolean;
+  current?: () => boolean;
   /** E-stop: a second press is allowed while the first is still unanswered. */
   allowRepeat?: boolean;
   /** Errors reported by the caller itself (e.g. inline next to a form). */
@@ -54,7 +58,7 @@ export class Tracker {
     this.sink({ kind, text, key, ...(detail ? { detail } : {}) });
   }
 
-  async run<T = any>(o: RunOptions): Promise<RunResult<T>> {
+  async run<T = any>(o: RunOptions<T>): Promise<RunResult<T>> {
     if (this.pending.has(o.key) && !o.allowRepeat) return { ok: false, reason: 'busy' };
     const mine: Pending = markRaw({ key: o.key, label: o.label, startedAt: this.clock.now(), ...(o.background ? { background: true } : {}) });
     this.pending.set(o.key, mine);
@@ -68,10 +72,10 @@ export class Tracker {
       if (first === 'timeout') {
         timedOut = true;
         done();
-        this.notify('unknown', this.text('msg.unknown', { action: o.label, seconds: Math.round(timeoutMs / 1000) }), o.key);
+        if (o.current?.() !== false) this.notify('unknown', this.text('msg.unknown', { action: o.label, seconds: Math.round(timeoutMs / 1000) }), o.key);
         sent.then(   // same key: replaces the "no answer" notice
-          () => this.notify('info', this.text('msg.lateOk', { action: o.label }), o.key),
-          e => this.notify('error', this.text('msg.lateError', { action: o.label, error: message(e) }), o.key, detailOf(e)),
+          r => { if (o.onLate?.(r) !== false) this.notify('info', this.text('msg.lateOk', { action: o.label }), o.key); },
+          e => { if (o.onLateError?.(e) !== false) this.notify('error', this.text('msg.lateError', { action: o.label, error: message(e) }), o.key, detailOf(e)); },
         );
         return { ok: false, reason: 'timeout' };
       }
@@ -84,8 +88,9 @@ export class Tracker {
       if (timedOut) return { ok: false, reason: 'timeout' };
       done();
       const error = message(e);
-      if (!o.quiet) this.notify('error', this.text('msg.failed', { action: o.label, error }), o.key, detailOf(e));
-      return { ok: false, reason: 'error', error };
+      const code = (e as { code?: string } | null)?.code;
+      if (!o.quiet && code !== 'superseded' && o.current?.() !== false) this.notify('error', this.text('msg.failed', { action: o.label, error }), o.key, detailOf(e));
+      return { ok: false, reason: 'error', error, ...(code ? { code } : {}) };
     }
   }
 }

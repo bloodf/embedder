@@ -27,6 +27,8 @@ export const s = reactive({
   // project and the selected object's meshes (the meshes themselves live outside Vue, see project.ts)
   project: null as Project | null,
   loading: null as { done: number; total: number } | null,
+  loadUnknown: false,
+  applyUnknown: false,
   object: null as number | null,
   mesh: { state: 'idle' as 'idle' | 'loading' | 'ready' | 'error', done: 0, total: 0, version: 0 },
   // placement form
@@ -45,6 +47,7 @@ export const s = reactive({
   selected: null as number | null,
   dragging: false,
   planning: false,   // a plan of the pocket in hand is out
+  replanning: false,
   moves: 0,   // changes to pockets of the list let go before their plan came: their rows are not final yet
   replans: 0,   // settings changes and preset deletes on their way (debounce, save, replanStaged): Apply waits for the rows they may change or drop
   note: '',   // one passing line about the pocket in hand: the face ends there, the pocket went back
@@ -52,6 +55,9 @@ export const s = reactive({
   staged: [] as Staged[],
   remove: [] as string[],
   result: null as ApplyResult | null,
+  earlier: null as ApplyResult | null,
+  earlierAt: 0,
+  earlierOpened: '' as '' | 'asked' | 'none',
   applies: 0,   // each apply is a new result notice, a copy at the same path included (never below the clock, as above)
   opened: '' as '' | 'asked' | 'none',
 });
@@ -97,9 +103,9 @@ export function errorDetail(e: unknown): string {
 
 /** An error as the page says it: the sentence as its message, the technical text beside it. */
 export class PluginError extends Error {
-  constructor(message: string, readonly detail?: string) { super(message); }
+  constructor(message: string, readonly detail?: string, readonly code?: string) { super(message); }
 }
-export const pluginError = (e: unknown): PluginError => new PluginError(errorText(e), errorDetail(e) || undefined);
+export const pluginError = (e: unknown): PluginError => new PluginError(errorText(e), errorDetail(e) || undefined, e instanceof bridge.ReplyError ? e.code : undefined);
 
 // The tracker's notices are the page's toasts: the first sentence is the title. An unknown outcome is a warning
 // that stays until closed, like an error: the user has to know the command may or may not have happened. Those two
@@ -146,7 +152,13 @@ export async function hello(): Promise<void> {
 
 export async function loadPresets(): Promise<void> {
   const r = await tracker.run<{ builtin: Preset[]; user: Preset[] }>({ key: 'presets', label: t('act.presets'), cmd: 'presets.list', background: true });
-  if (!r.ok) return;
+  if (!r.ok) {
+    if (r.reason !== 'busy' && !s.builtin.length && !s.error) {
+      s.error = r.error || t('err.read_timeout');
+      s.helloFails = Math.max(s.helloFails + 1, Date.now());
+    }
+    return;
+  }
   s.builtin = r.result.builtin;
   s.user = r.result.user;
   if (!s.insert.preset && !s.insert.custom) {
@@ -227,6 +239,11 @@ export async function choosePocketShape(shape: PocketShape): Promise<void> {
   }
 }
 
+export async function startup(): Promise<void> {
+  await hello();
+  if (!s.builtin.length) await loadPresets();
+}
+
 export function start(): () => void {
   bridge.attach();
   onLangPref(value => bridge.post({ type: 'ui_language', value }));
@@ -234,6 +251,6 @@ export function start(): () => void {
     if (m.type === 'progress' && s.loading) s.loading = { done: Number(m.done) || 0, total: Number(m.total) || 0 };
   });
   s.webgl = probeWebGL();
-  void hello().then(loadPresets);
+  void startup();
   return off;
 }

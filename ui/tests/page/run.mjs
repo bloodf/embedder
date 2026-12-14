@@ -78,6 +78,21 @@ const toasts = () => qa('.oui-toasts .oui-toast');
 const alerts = () => [...qa('.oui-toast[role=alert]').map(toastText), ...qa('[role=alert] .oui-banner').map(text)].join(' | ');
 const answered = new Set();
 const open = name => cmds(name).filter(m => !answered.has(m.id));
+// Trigger the next matching deadline without delaying the rest of the page or its animation frames.
+const deadline = ms => {
+  const real = window.setTimeout;
+  let due;
+  window.setTimeout = (fn, wait, ...a) => {
+    if (wait === ms) {
+      window.setTimeout = real;
+      due = () => fn(...a);
+      return -1;
+    }
+    return real(fn, wait, ...a);
+  };
+  return async () => { assert(due, 'deadline installed for ' + ms); due(); await settle(); };
+};
+const SAVED = {path: '/storage/saved.3mf', name: 'saved.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0};
 const b64 = u => btoa(String.fromCharCode(...u));
 /** Say yes to Load project again's question (asked when pockets are not applied yet). */
 async function confirmReload() {
@@ -1886,13 +1901,192 @@ test('a let-go change still planned for its row holds Apply back until its answe
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.mode), ['open'], 'the copy gets the change');
 `);
 
+test('recover startup after both hello and preset listing fail', `
+  await until(() => last('cmd', 'hello'), 'hello');
+  await fail(last('cmd', 'hello'), {code: 'internal', detail: 'first'});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await fail(last('cmd', 'presets.list'), {code: 'internal', detail: 'second'});
+  await click(byTest('hello-retry'));
+  await until(() => cmds('hello').length === 2, 'hello retry');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => cmds('presets.list').length === 2, 'retry missing presets');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await click(byTest('load'));
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  const m = await place(PLAN);
+  eq(m.args.preset, 'magnet-disc-6x3', 'the default insert is usable again');
+`);
+
+test('recover a rejected or absent replan with the original row still editable', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur(); await settle();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  const row = last('cmd', 'pocket.plan');
+  await fail(row, {code: 'internal', detail: 'temporary bridge failure'});
+  await tab('embed');
+  assert(byTest('stale') && byTest('apply').disabled, 'the old preview cannot be applied');
+  eq(rows('staged').length, 1, 'the row is kept');
+  const expire = deadline(20000);
+  await click(byTest('retry-plan'));
+  const lost = last('cmd', 'pocket.plan');
+  eq(lost.args, row.args, 'retry the same row');
+  await expire();
+  assert(!byTest('retry-plan').disabled && byTest('apply').disabled, 'a missing reply can be retried');
+  await click(byTest('retry-plan'));
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 18.6});
+  await until(() => !byTest('apply').disabled, 'valid preview');
+  await reply(lost, PLAN);
+  assert(!byTest('stale') && text(byTest('staged')).includes('18.60'), 'the expired reply is ignored');
+`);
+
+test('recover a lost replan by loading a new job without waiting for the old reply', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur(); await settle();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  const lost = last('cmd', 'pocket.plan');
+  await tab('embed');
+  await click(byTest('reload'));
+  await confirmReload();
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'next'});
+  await serveChunks(5);
+  await place(PLAN);
+  await click(byTest('add'));
+  assert(!byTest('apply').disabled, 'the prior job cannot hold Apply');
+  await fail(lost, {code: 'internal', detail: 'old'});
+  assert(!byTest('apply').disabled && !byTest('stale'), 'an old fault cannot mark the new rows stale');
+`);
+
+test('recover missing mesh chunks and a dropped move', `
+  await ready();
+  await click(byTest('load'));
+  let expire = deadline(20000);
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await until(() => open('mesh.chunk').length, 'first chunk');
+  answered.add(last('cmd', 'mesh.chunk').id);
+  await expire();
+  await click(byTest('mesh-retry'));
+  await serveChunks(5);
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('.oui-listrow-pick'));
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => cmds('pocket.plan').length === 2, 'the change is planned');
+  expire = deadline(20000);
+  await click(byTest('done'));
+  await expire();
+  assert(byTest('apply').disabled && byTest('stale'), 'the unacknowledged move stays pending for review');
+  await click(byTest('retry-plan'));
+  eq(last('cmd', 'pocket.plan').args.mode, 'open', 'keep the attempted edit');
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, mode: 'open', pause_z: null});
+  await until(() => !byTest('apply').disabled, 'retry released the move guard');
+`);
+
+test('recover a late Apply including the path while an identical retry is pending', `
+  await loaded();
+  await place({...PLAN, revision: 'original'});
+  await click(byTest('add'));
+  const expire = deadline(300000);
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  assert(byTest('reload').disabled, 'no reload while writing');
+  eq(first.args.pockets[0].revision, 'original', 'Apply is bound to the preview');
+  await expire();
+  assert(byTest('apply-unknown') && !byTest('apply').disabled, 'explain how to retrieve a result');
+  assert(byTest('staged').inert, 'the exact request stays frozen');
+  eq(cmds('project.apply').length, 1, 'no automatic retry');
+  await click(byTest('apply'));
+  const second = last('cmd', 'project.apply');
+  eq(second.args, first.args, 'same operation');
+  await reply(first, SAVED);
+  await until(() => byTest('result'), 'the original success has its saved copy');
+  await fail(second, {code: 'apply_busy', detail: ''});
+  assert(byTest('result') && !byTest('staged'), 'a racing refusal cannot undo success');
+  await click(byTest('saved-open'));
+  eq(last('cmd', 'project.open').args.path, SAVED.path, 'open the exact saved file');
+`);
+
+test('recover a lost Apply through a busy reply and the saved result on retry', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  const expire = deadline(300000);
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  await expire();
+  await click(byTest('apply'));
+  await fail(last('cmd', 'project.apply'), {code: 'apply_busy', detail: ''});
+  assert(byTest('apply-unknown') && byTest('staged').inert, 'still saving');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args, first.args, 'retry cannot change the operation');
+  await reply(last('cmd', 'project.apply'), SAVED);
+  await until(() => byTest('result'), 'retry retrieved the saved result');
+  await fail(first, {code: 'internal', detail: 'late'});
+  assert(!alerts().includes('failed') && byTest('result'), 'the old failure cannot replace a confirmed result');
+`);
+
+test('recover a late Load and ignore an older delayed Load after a retry', `
+  await loaded();
+  let expire = deadline(300000);
+  await click(byTest('reload'));
+  const first = last('cmd', 'project.load');
+  await expire();
+  assert(byTest('load-unknown') && !byTest('apply'), 'no changes to an uncertain job');
+  await reply(first, {...PROJECT, job: 'late', name: 'late'});
+  await serveChunks(5);
+  eq(text(byTest('project-name')), 'late', 'a late Load installs the new project');
+  expire = deadline(300000);
+  await click(byTest('reload'));
+  const old = last('cmd', 'project.load');
+  await expire();
+  await click(byTest('reload'));
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'latest', name: 'latest'});
+  await serveChunks(5);
+  await reply(old, {...PROJECT, job: 'old', name: 'old'});
+  eq(text(byTest('project-name')), 'latest', 'a superseded reply stays out');
+`);
+
+test('recover a stale preview from another window and wait for review before another Apply', `
+  await loaded();
+  await place({...PLAN, revision: 'old'});
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await fail(last('cmd', 'project.apply'), {code: 'stale_preview', detail: ''});
+  assert(byTest('apply').disabled, 'wait for a new preview');
+  await until(() => cmds('hello').length === 2, 'read shared settings');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: {...SETTINGS, cover_magnet: 3}});
+  await until(() => cmds('presets.list').length === 2, 'read shared presets');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await until(() => cmds('pocket.plan').length === 2, 'new preview');
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 17.2, revision: 'new'});
+  await until(() => !byTest('apply').disabled, 'ready for review');
+  eq(cmds('project.apply').length, 1, 'no automatic Apply');
+  assert(text(byTest('staged')).includes('17.20'), 'review the new height');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.pockets[0].revision, 'new', 'only the reviewed plan');
+`);
+
 test('an Apply answer that comes after another project was loaded leaves that project alone', `
   await loaded();
   await place(PLAN);
   await click(byTest('add'));
+  const expire = deadline(300000);
   await click(byTest('apply'));
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   const out = last('cmd', 'project.apply');
+  await expire();   // after a timeout the user can explicitly abandon this job
   await click(byTest('reload'));
   await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loads again');
@@ -1904,6 +2098,9 @@ test('an Apply answer that comes after another project was loaded leaves that pr
   await reply(out, {path: '/storage/cube-embedder-20261114-120000-j1.3mf', name: 'cube-embedder-20261114-120000-j1.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0});
   await settle();
   assert(!byTest('result-banner') && !byTest('result'), 'no result of the old project shows under the new one');
+  assert(text(byTest('earlier')).includes('cube-embedder-20261114-120000-j1.3mf'), 'earlier copy is still available separately');
+  await click(q('[data-test=earlier] summary'));
+  await until(() => q('[data-test=earlier] [data-test=saved-open]'), 'the old result has its own Open action');
   eq(text(byTest('staged-count')), '1', 'the new project keeps its staged pocket');
   assert(byTest('apply') && !byTest('apply').disabled, 'and can still be applied');
 `);

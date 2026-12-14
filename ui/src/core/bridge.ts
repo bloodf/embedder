@@ -1,7 +1,8 @@
 // Host transport: OrcaSlicer's window.orca (postMessage / onMessage / submit). Message contract (docs/architecture.md):
 // {type:"cmd", id, cmd, args} → {type:"reply", id, result} or {type:"reply", id, error: {code, detail}}.
 type Handler = (m: any) => void;
-interface Waiter { resolve: (v: any) => void; reject: (e: unknown) => void }
+interface Waiter { resolve: (v: any) => void; reject: (e: unknown) => void; timer?: ReturnType<typeof setTimeout>; job?: unknown }
+const READS = new Set(['hello', 'presets.list', 'settings.get', 'mesh.chunk', 'pocket.plan', 'pocket.auto_fridge', 'copies.status']);
 
 const listeners = new Set<Handler>();
 const waiters = new Map<number, Waiter>();
@@ -34,6 +35,7 @@ export function attach(): void {
     if (m.type === 'reply' && typeof m.id === 'number' && waiters.has(m.id)) {
       const w = waiters.get(m.id)!;
       waiters.delete(m.id);
+      clearTimeout(w.timer);
       if ('error' in m) w.reject(replyError(m.error)); else w.resolve(m.result);
       return;
     }
@@ -44,10 +46,29 @@ export function attach(): void {
 export function onMessage(h: Handler): () => void { listeners.add(h); return () => listeners.delete(h); }
 export function post(message: Record<string, unknown>): void { host().postMessage(message); }
 
-/** A message that the plugin answers with a reply carrying the same id. Never times out by itself. */
+/** Invalidate outstanding reads when the loaded job changes. A write can still send back a saved path. */
+export function cancelReads(job: string): void {
+  for (const [id, w] of waiters) if (w.job === job) {
+    waiters.delete(id);
+    clearTimeout(w.timer);
+    w.reject(new ReplyError('superseded', ''));
+  }
+}
+
 export function request(message: Record<string, unknown>): Promise<any> {
   const id = ++seq;
-  return new Promise((resolve, reject) => { waiters.set(id, { resolve, reject }); post({ ...message, id }); });
+  return new Promise((resolve, reject) => {
+    const w: Waiter = { resolve, reject };
+    if (READS.has(String(message.cmd))) {
+      w.job = (message.args as { job?: unknown } | undefined)?.job;
+      w.timer = setTimeout(() => {
+        if (waiters.delete(id)) reject(new ReplyError('read_timeout', ''));
+      }, 20_000);
+    }
+    waiters.set(id, w);
+    try { post({ ...message, id }); }
+    catch (e) { waiters.delete(id); clearTimeout(w.timer); reject(e); }
+  });
 }
 
 export function command(cmd: string, args: Record<string, unknown> = {}): Promise<any> {

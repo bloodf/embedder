@@ -3,6 +3,8 @@ plugin's worker threads or the UI thread as plugin.py decides; free of `orca` (t
 values plugin.py passes in)."""
 
 import base64
+import hashlib
+import json
 import math
 import ntpath
 import os
@@ -103,6 +105,20 @@ class Job:
         return sum(1 for e in self.entries if e.obj.id == object_id and e.item.printable)
 
 
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _preview_key(args):
+    # The bridge sends the revision explicitly. Also protect clients that resubmit a planned row unchanged.
+    return _digest({"spin": 0, "center": False, **{k: v for k, v in args.items()
+                    if k not in ("job", "others", "remove", "revision")}})
+
+
+def _revision(p):
+    return _digest([p.insert.as_dict(), p.mode, p.shape, p.turned, p.size, p.transform, p.pause_z, p.polarity])
+
+
 def _bytes(arr):
     if sys.byteorder == "big":
         arr = type(arr)(arr.typecode, arr)
@@ -168,6 +184,9 @@ class Session:
         self.lock = threading.Lock()
         self.job = None          # the loaded project; it stays usable until a newer load succeeds
         self.pending = None      # id of the load in flight: its export or parse may still fail
+        self.writing = False
+        self.committed = None  # digest of the job and exact request, and its saved result
+        self.previews = {}
         self.written = set()     # copies applied in this OrcaSlicer session: any of them may be open
         self.mine = set()        # job folders this window made; another window's are its own to clean
         self.reading = None      # the applied copy the loaded project is (any window's): its lease keeps it
@@ -181,6 +200,8 @@ class Session:
         job_id = uuid.uuid4().hex[:12]
         folder = os.path.join(self.storage, "jobs", job_id)
         with self.lock:   # under the lock: a load finishing now must not list this folder as old
+            if self.writing:
+                raise SessionError("apply_busy")
             os.makedirs(folder)
             self.pending = job_id
             self.mine.add(job_id)
@@ -201,7 +222,18 @@ class Session:
         with self.lock:
             return self.pending == job_id
 
+    def cancel_load(self, job_id):
+        with self.lock:
+            if self.pending == job_id:
+                self.pending = None
+
     def load(self, job_id, project_path, plate, live, progress=None):
+        try:
+            return self._load(job_id, project_path, plate, live, progress)
+        finally:
+            self.cancel_load(job_id)
+
+    def _load(self, job_id, project_path, plate, live, progress):
         """Parse the copy in the job folder. `live`: preset values for settings the project does not carry."""
         if not self._is_pending(job_id):
             raise SessionError("stale_job", "a newer load replaced this one")
@@ -223,6 +255,7 @@ class Session:
             if self.pending != job_id:
                 raise SessionError("stale_job", "a newer load replaced this one")
             self.job, self.pending = loaded, None
+            self.previews.clear()
             old = [os.path.join(jobs, n) for n in os.listdir(jobs) if n != job_id and (n in self.mine or _stale(os.path.join(jobs, n)))]
             self.mine = {job_id}
             was, self.reading = self.reading, self._copy_path(project_path)
@@ -460,6 +493,13 @@ class Session:
             raise SessionError("bad_request", "remove names <object id>:<part id>")
         return list(dict.fromkeys(tuple(r.split(":")) for r in remove))
 
+    def _preview(self, job, args, p):
+        revision = _revision(p)
+        with self.lock:
+            if self.job is job:
+                self.previews[_preview_key(args)] = revision
+        return {**_describe_pocket(p), "revision": revision}
+
     def plan(self, args):
         job = self._current(args.get("job"))
         cfg = self.settings_fn()   # read once: the pocket and its neighbours with the same settings
@@ -478,7 +518,7 @@ class Session:
         if args.get("fridge") is True:
             marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
-        return {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
+        return {**self._preview(job, args, p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
                 "warnings": warnings, "blocked": {"code": block, "detail": ""} if block else None}
 
     @staticmethod
@@ -630,7 +670,7 @@ class Session:
             warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], user_layers)[1]]
             warnings += [w[0] for w in prox if idx_i in w[1:]]
             warnings += hold[idx_i]
-            plan_res = {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": copies,
+            plan_res = {**self._preview(job, p_args, p), "point": [round(v, 6) for v in point], "copies": copies,
                         "warnings": warnings, "blocked": None}
             staged_out.append({"args": p_args, "plan": plan_res})
         return staged_out
@@ -750,7 +790,6 @@ class Session:
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
                 threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
-                _note_owner(out)
                 return out
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
@@ -762,22 +801,57 @@ class Session:
         raise SessionError("exists", base)
 
     def apply(self, args):
-        job = self._current(args.get("job"))
+        request = _digest(args)
+        with self.lock:
+            if self.committed and self.committed[0] == request:
+                return self.committed[1]
+            if self.writing:
+                raise SessionError("apply_busy")
+            job = self.job
+            if job is None or job.id != args.get("job") or job.applied:
+                raise SessionError("stale_job")
+            if self.pending:
+                raise SessionError("load_busy")
+            self.writing = True
+        try:
+            result = self._apply_once(job, args)
+            with self.lock:
+                self.committed = request, result
+            return result
+        finally:
+            with self.lock:
+                self.writing = False
+
+    def _apply_once(self, job, args):
         many, remove = args.get("pockets", []), self._removals(args)
         if not isinstance(many, list):
             raise SessionError("bad_request", "pockets must be a list")
         cfg = self.settings_fn()   # read once: a save from another window mid-Apply never mixes two settings in one copy
         planned, earlier = [], []
         for n, a in enumerate(many):
+            if not isinstance(a, dict):
+                raise SessionError("bad_request", "a pocket is an object")
+            with self.lock:
+                revision = a.get("revision")
+                if revision is None:
+                    revision = self.previews.get(_preview_key(a))
             try:
                 entry, p = self._plan_one(job, a, cfg)
-                block = self._cut_block(job, entry, p, a, earlier, remove)
-                if block:
-                    raise pocket.Blocked(block)
-                planned.append((entry, p))
-                earlier.append((a, p))
+            except SessionError as e:
+                if revision is not None and e.code == "unknown_preset":
+                    raise SessionError("stale_preview") from None
+                raise
             except pocket.Blocked as e:
+                if revision is not None:
+                    raise SessionError("stale_preview") from None
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
+            if revision is not None and revision != _revision(p):
+                raise SessionError("stale_preview")
+            block = self._cut_block(job, entry, p, a, earlier, remove)
+            if block:
+                raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, block))
+            planned.append((entry, p))
+            earlier.append((a, p))
         pockets = [p for _, p in planned]
         kept = self._kept_pauses(job, set(remove))   # first: a kept pocket that blocks is the reason to give
         if not many and not remove:
@@ -789,20 +863,25 @@ class Session:
         adds = [threemf.Addition(e.obj.id, e.item.index, _part_name(p), *p.mesh(), p.transform) for e, p in planned]
         marked = [(a, p) for a, (_, p) in zip(many, planned) if isinstance(a, dict) and a.get("fridge") is True]
         hold = {w for ws in self._fridge_warnings(job, marked, cfg) for w in ws}   # before the write: a bad override must leave no copy
+        # Compute everything that can fail before publishing the copy.
+        idle = {"pause_will_not_run"} if kept and set(self._global_blocks(job)) & set(IGNORED_PAUSE) else set()
+        warnings = ({w for p in pockets for w in p.warnings} | hold | idle | {w[0] for w in pause_warnings}
+                    | {w[0] for w in pocket.proximity_warnings(pockets)})
+        result = {"pockets": len(pockets), "removed": len(remove), "pruned": 0,
+                  "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses]}
         out = self._write(job, adds, remove, pauses)
+        result.update(path=out, name=os.path.basename(out))
         with self.lock:
             self.written.add(out)
             if self.job is not None and self.job.id == job.id:
                 self.job = replace(self.job, applied=True)
-        pruned = self._prune()
-        # a kept pause under By object or without pause G-code is written but never runs: the print closes the cavity
-        idle = {"pause_will_not_run"} if kept and set(self._global_blocks(job)) & set(IGNORED_PAUSE) else set()
-        warnings = sorted({w for p in pockets for w in p.warnings} | hold | idle | {w[0] for w in pause_warnings}
-                          | {w[0] for w in pocket.proximity_warnings(pockets)})
-        return {"path": out, "name": os.path.basename(out), "pockets": len(pockets), "removed": len(remove),
-                "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses],
-                "warnings": warnings,
-                "pruned": pruned}
+        try:
+            if not _note_owner(out):
+                warnings.add("cleanup_failed")
+            result["pruned"] = self._prune(warnings)
+        except Exception:   # housekeeping must never hide an already published copy
+            warnings.add("cleanup_failed")
+        return {**result, "warnings": sorted(warnings)}
 
     # -------------------------------------------------------------- applied copies
 
@@ -860,15 +939,20 @@ class Session:
             removed, freed = removed + 1, freed + copy.size
         return removed, freed, failed
 
-    def _prune(self):
+    def _prune(self, warnings=None):
         """After an apply: drop old copies past KEEP_COPIES or KEEP_DAYS. Best effort: a copy that can't be deleted
         now is tried again after the next apply. Returns how many went."""
         try:
             old, _, _ = self._old_copies()
         except OSError:
+            if warnings is not None:
+                warnings.add("cleanup_failed")
             return 0
         cutoff = time.time() - KEEP_DAYS * 86400
-        return self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c.written < cutoff * 1e9])[0]
+        removed, _, failed = self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c.written < cutoff * 1e9])
+        if failed and warnings is not None:
+            warnings.add("cleanup_failed")
+        return removed
 
     def copies_status(self):
         old, kept, review = self._old_copies()
@@ -900,8 +984,9 @@ def _note_owner(copy):
         written = os.stat(copy).st_mtime_ns
         with open(copy + OWNER_SUFFIX, "x", encoding="utf-8") as f:
             f.write("%d %d" % (os.getpid(), written))
+        return True
     except OSError:
-        pass
+        return False
 
 
 def _note(copy):

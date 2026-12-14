@@ -7,7 +7,7 @@ import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiListRow, OuiSettings,
 import { files, insert, refresh, rfid, ruler, settings as cog, tag, trash } from '@orca-plugins/ui-foundation/src/icons';
 import { s, saveSettings, deletePreset, leavePreset, tracker } from '../app/store';
 import { splitLead } from '../app/logic';
-import { replanStaged } from '../app/project';
+import { applying, replanStaged } from '../app/project';
 import { ask } from '../core/dialog';
 import { t, tn, langPref, setLangPref, autoLocale, fmt, locale, sizeLabel } from '../core/i18n';
 import { vDecimal } from '../core/decimal';
@@ -63,7 +63,7 @@ async function flush() {
   clearTimeout(timer);
   timer = undefined;
   if (saving) return;
-  if (tracker.isBusy('apply')) {   // never saved under an Apply that is reading the settings: after its answer
+  if (applying()) {   // never saved under an Apply that is reading the settings: after its answer
     timer = setTimeout(flush, SAVE_AFTER_MS);
     return;
   }
@@ -140,7 +140,7 @@ watch(() => s.tab, tab => { if (tab === 'settings') void loadCopies(); }, { imme
 
 async function remove(p: Preset) {
   if (await ask({ title: t('preset.deleteTitle'), text: t('preset.deleteText', { name: p.name }), yes: t('preset.delete'), danger: true })) {
-    if (tracker.isBusy('apply')) return;   // Apply may still read it: wait for its answer
+    if (applying()) return;   // Apply may still read it: wait for its answer
     s.replans++;   // Apply waits until the pockets made with it are dropped
     try {
       if (!(await deletePreset(p.id))) return;
@@ -177,7 +177,7 @@ async function remove(p: Preset) {
             <span class="em-kind em-kind-lg" :data-kind="p.kind"><OuiIcon :icon="p.kind === 'nfc' ? rfid : insert" :size="16" /></span>
             <div class="em-row-id"><p class="oui-strong">{{ p.name }}</p><p class="oui-meta oui-num">{{ t(`kind.${p.kind}`) }} · {{ sizeLabel(p) }}</p></div>
             <template #actions>
-              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" :disabled="tracker.isBusy('apply')" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" :disabled="applying()" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
             </template>
           </OuiListRow>
         </ul>

@@ -284,8 +284,10 @@ def _cmd_project_load(page, args, msg_id):
     try:
         ok = plater.export_3mf_copy(source)
     except Exception as e:
+        sess.cancel_load(job_id)
         raise CommandError("export_failed", str(e)) from None
     if ok is False or not os.path.isfile(source):
+        sess.cancel_load(job_id)
         raise CommandError("export_failed", "OrcaSlicer did not write the project copy")
 
     def progress(done, total):

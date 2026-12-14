@@ -6,7 +6,7 @@ import { ask } from '../core/dialog';
 import { pullPart, type PartMesh } from '../core/mesh';
 import type { Hit } from '../core/pick';
 import { blockedKept, customComplete, customDims, embeddedBlock, formOf, hitOf, othersOf, planArgs, restage, stage, unstage, toggle, verdict, withoutAutoFridge } from './logic';
-import { s, tracker, notifyFailed, leavePreset } from './store';
+import { s, tracker, notifyFailed, leavePreset, PluginError, hello, loadPresets } from './store';
 import type { ApplyResult, Plan, PlanArgs, Project, Staged } from './types';
 
 const LONG_MS = 300_000;   // loading or writing a big project copy
@@ -30,22 +30,47 @@ let dragFrom: Pick<typeof s, 'hit' | 'plan' | 'planArgs' | 'center'> | null = nu
 export const meshesOf = (object: number): PartMesh[] => meshes.get(object) ?? [];
 export const currentObject = () => (s.project && s.object != null ? s.project.objects[s.object] ?? null : null);
 
-export async function loadProject(): Promise<void> {
-  if (s.loading) return;
-  const cut = ++pullToken;   // a mesh pull still running for the old project must not land in the new one
-  s.loading = { done: 0, total: 0 };
-  const r = await tracker.run<Project>({ key: 'load', label: t('act.load'), cmd: 'project.load', timeoutMs: LONG_MS });
-  s.loading = null;
-  if (!r.ok) {   // the project shown stays: so does the mesh pull the load cut off
-    if (pullToken === cut && s.mesh.state === 'loading' && s.object != null) void pullMeshes(s.project, s.object);
-    return;
-  }
+let loadToken = 0;
+interface Writing { project: Project; args: Record<string, unknown>; attempt: number; saved?: boolean }
+let writing: Writing | null = null;
+export const applying = () => tracker.isBusy('apply') || s.applyUnknown;
+
+function loaded(project: Project): void {
+  if (s.project) bridge.cancelReads(s.project.job);
   meshes.clear();
+  kept.clear();
   pullToken++;
+  replanToken++;
+  writing = null;
   s.mesh = { ...s.mesh, state: 'idle', done: 0, total: 0 };
-  Object.assign(s, { project: r.result, object: null, staged: [], remove: [], result: null, opened: '' });
+  Object.assign(s, { project, object: null, staged: [], remove: [], result: null, opened: '',
+    moves: 0, replanning: false, applyUnknown: false, loadUnknown: false });
   letGo();
-  if (r.result.objects.length) await selectObject(0);
+  if (project.objects.length) void selectObject(0);
+}
+
+export async function loadProject(): Promise<void> {
+  if (s.loading || tracker.isBusy('apply')) return;
+  const token = ++loadToken;
+  const cut = ++pullToken;
+  const current = () => token === loadToken;
+  const wasUnknown = s.loadUnknown;
+  const failed = () => {
+    s.loadUnknown = wasUnknown;
+    if (!wasUnknown && pullToken === cut && s.mesh.state === 'loading' && s.object != null) void pullMeshes(s.project, s.object);
+  };
+  s.loading = { done: 0, total: 0 };
+  const r = await tracker.run<Project>({ key: 'load', label: t('act.load'), cmd: 'project.load', timeoutMs: LONG_MS,
+    onLate: project => { if (!current()) return false; loaded(project); return true; },
+    onLateError: () => { if (!current()) return false; failed(); return true; } });
+  if (!current()) return;
+  s.loading = null;
+  if (r.ok) {
+    loaded(r.result);
+    if (wasUnknown) tracker.notify('info', t('msg.lateOk', { action: t('act.load') }), 'load');
+  }
+  else if (r.reason === 'timeout') s.loadUnknown = true;
+  else failed();
 }
 
 export async function selectObject(k: number): Promise<void> {
@@ -136,7 +161,11 @@ function keepMove(): void {
       s.staged = restage(s.staged, x.key, args, plan);
       if (args.fridge) void refreshFridge(args.object, x.key);
     }
-  }, e => { if (current()) notifyFailed(t('act.plan'), e); }).finally(() => { s.moves--; });
+  }, e => {
+    if (!current() || s.selected === x.key || !s.staged.includes(x)) return;
+    s.staged = s.staged.map(row => row === x ? { ...x, args, stale: true } : row);
+    notifyFailed(t('act.plan'), e);
+  }).finally(() => { if (s.project === project) s.moves--; });
 }
 
 /** Take a pocket of the list in hand (a click on its row or on its marker in the 3D view): the form then changes that
@@ -261,7 +290,11 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
   const mine = s.staged.find(x => x.key === s.selected) ?? null;
   if (!plan) {   // the plugin refused the request
     notifyFailed(t('act.plan'), error);
-    if (mine) takeStaged(mine); else letGo();
+    if (mine) {
+      const stale = { ...mine, args, stale: true };
+      s.staged = s.staged.map(row => row === mine ? stale : row);
+      takeStaged(stale);
+    } else letGo();
     return;
   }
   const what = verdict(!!mine, plan);
@@ -276,38 +309,39 @@ function settle(plan: Plan | null, args: PlanArgs, error: unknown, said: string)
   if (mine?.args.fridge) void refreshFridge(mine.args.object, mine.key);   // its insert, cover or mode changed the hold of the other fridge pockets
 }
 
-/** After a settings change or a deleted preset: plan the staged pockets again, so the list, the previews and the
- *  pauses match what Apply will write. A pocket that no longer plans would make Apply fail: it is dropped, saying so. */
+/** A transient refusal must leave the row editable. A deleted preset is a confirmed invalidation. */
 export async function replanStaged(): Promise<void> {
   const project = s.project;
-  // Not while Apply writes the copy: the rows stay as they were sent (its answer clears them, or a failure keeps them).
-  if (!project || s.result || tracker.isBusy('apply')) return;   // with nothing staged the pocket in hand still plans again below
+  if (!project || s.result || applying()) return;
   let before = s.staged, kept: Staged[] = [], dropped: string[] = [];
   const token = ++replanToken;
-  const going = () => token === replanToken && s.project === project && !s.result && !tracker.isBusy('apply');
-  s.replans++;
+  const going = () => token === replanToken && s.project === project && !s.result && !applying();
+  s.replanning = true;
   try {
-    // A row edited or removed meanwhile: the rows as they stand now are planned again (Apply still waits), so a pocket
-    // that no longer plans (made with a deleted preset) is never left on the list.
     do {
       before = s.staged; kept = []; dropped = [];
       for (const x of before) {
-        if (!going()) return;   // a newer round (newer settings) plans these rows: it writes them
-        const others = before.filter(o => o !== x).map(o => o.args);
+        if (!going()) return;
+        const others = othersOf(before, x.key);
         try {
           const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
-          if (plan.blocked) dropped.push(insertLabel(x.plan.label)); else kept.push({ ...x, plan });
-        } catch {
-          dropped.push(insertLabel(x.plan.label));
+          kept.push(plan.blocked ? { ...x, plan: { ...x.plan, blocked: plan.blocked }, stale: true } : { ...x, plan, stale: false });
+        } catch (e) {
+          if (!going()) return;
+          if (e instanceof bridge.ReplyError && e.code === 'unknown_preset') dropped.push(insertLabel(x.plan.label));
+          else {
+            kept.push({ ...x, stale: true });
+            notifyFailed(t('act.plan'), e);
+          }
         }
       }
     } while (going() && s.staged !== before);
-  } finally { s.replans--; }
-  if (!going()) return;   // a newer round, reloaded or Apply started meanwhile: that state wins
+  } finally { if (token === replanToken) s.replanning = false; }
+  if (!going()) return;
   s.staged = kept;
   if (dropped.length) tracker.notify('error', t('list.dropped', { labels: dropped.join(', ') }));
-  if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();   // the pocket in hand was dropped
-  leavePreset();   // the form leaves a deleted preset once no pocket of the list is in hand
+  if (s.selected != null && !kept.some(x => x.key === s.selected)) letGo();
+  leavePreset();
   await replan(true);
 }
 
@@ -328,7 +362,7 @@ export function addStaged(): void {
 
 export async function autoFridge(count: 'auto' | number = 'auto', allObjects = false): Promise<void> {
   const project = s.project;
-  if (!project || tracker.isBusy('apply') || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
+  if (!project || applying() || (!allObjects && s.object == null) || (s.insert.custom && !customComplete(s.insert.custom))) return;
   const obj = s.object ?? 0;
   const which = s.insert.custom ? { custom: customDims(s.insert.custom) } : s.insert.preset ? { preset: s.insert.preset } : { preset: 'magnet-disc-6x2' };
   const round = replanToken;   // settings saved or a preset deleted meanwhile: these pockets were worked out before
@@ -354,7 +388,7 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
       ...(s.pocketShape ? { pocket_shape: s.pocketShape } : {}),
     },
   });
-  if (!r.ok || s.project !== project || s.result || tracker.isBusy('apply')) return;   // another project loaded, or applied, meanwhile: its state stays
+  if (!r.ok || s.project !== project || s.result || applying()) return;   // another project loaded, or applied, meanwhile: its state stays
   if (s.staged !== before || s.remove !== remove) {
     tracker.notify('info', t('list.changed'));
     return;
@@ -382,18 +416,21 @@ async function refreshFridge(object: number, except: number | null): Promise<voi
   if (!project || s.result) return;
   const rows = before.filter(x => x.args.fridge && x.args.object === object && x.key !== except);
   if (!rows.length) return;
-  const fresh = new Map<number, Plan>();
-  for (const x of rows) {
-    const others = before.filter(o => o !== x).map(o => o.args);
-    try {
-      const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
-      if (!plan.blocked) fresh.set(x.key, plan);
-    } catch {   // never leave the old "enough" plan standing: say the hold is unknown
-      fresh.set(x.key, { ...x.plan, warnings: [...new Set([...(x.plan.warnings ?? []), 'hold_uncertain'])] });
+  const fresh = new Map<number, Staged>();
+  s.moves++;
+  try {
+    for (const x of rows) {
+      if (s.project !== project || s.staged !== before) return;
+      const others = othersOf(before, x.key);
+      try {
+        const plan: Plan = await bridge.command('pocket.plan', { job: project.job, ...x.args, ...(others.length ? { others } : {}), ...(s.remove.length ? { remove: s.remove } : {}) });
+        fresh.set(x.key, plan.blocked ? { ...x, stale: true } : { ...x, plan, stale: false });
+      } catch {
+        fresh.set(x.key, { ...x, stale: true, plan: { ...x.plan, warnings: [...new Set([...(x.plan.warnings ?? []), 'hold_uncertain'])] } });
+      }
     }
-  }
-  if (s.project !== project || s.staged !== before) return;   // edited or removed meanwhile: that change refreshes the group itself
-  s.staged = before.map(x => (fresh.has(x.key) ? { ...x, plan: fresh.get(x.key) as Plan } : x));
+    if (s.project === project && s.staged === before) s.staged = before.map(x => fresh.get(x.key) ?? x);
+  } finally { if (s.project === project) s.moves--; }
 }
 
 export function removeStaged(key: number): void {
@@ -407,31 +444,79 @@ export function markRemove(id: string, on: boolean): void { s.remove = toggle(s.
 /** Apply writes the rows as they stand: not while a change to one of them is still on its way into its row (a plan
  *  out or waiting for the pocket in hand, a drag, a let-go change whose plan has not come, auto pockets on their way). */
 export function settled(): boolean {
-  if (s.moves || s.replans || s.dragging || tracker.isBusy('auto-fridge')) return false;
+  if (s.moves || s.replans || s.replanning || s.staged.some(x => x.stale) || s.dragging || tracker.isBusy('auto-fridge')) return false;
   const x = s.staged.find(p => p.key === s.selected);
   return !x || (!s.planning && JSON.stringify(argsInHand()) === JSON.stringify(x.args));
 }
 
-export async function apply(): Promise<void> {
-  const project = s.project;
-  if (!project || (!s.staged.length && !s.remove.length) || !settled() || blockedKept(project.existing, s.remove).length) return;
-  const r = await tracker.run<ApplyResult>({ key: 'apply', label: t('act.apply'), cmd: 'project.apply', timeoutMs: LONG_MS,
-    args: { job: project.job, pockets: s.staged.map(x => x.args), remove: s.remove } });
-  if (!r.ok || s.project !== project) return;   // another project was loaded meanwhile: its state stays
-  Object.assign(s, { result: r.result, applies: Math.max(s.applies + 1, Date.now()), opened: '', staged: [], remove: [] });
+function saved(op: Writing, result: ApplyResult): boolean {
+  if (op.saved) return false;
+  op.saved = true;
+  if (writing !== op || s.project !== op.project) {
+    // A user explicitly left a timed-out job. Keep its saved path apart from the active project.
+    Object.assign(s, { earlier: result, earlierAt: Date.now(), earlierOpened: '' });
+    if (!writing) tracker.notify('info', t('result.earlier'), 'apply');
+    return false;
+  }
+  if (s.loading || s.loadUnknown) Object.assign(s, { earlier: result, earlierAt: Date.now(), earlierOpened: '' });
+  writing = null;
+  tracker.pending.delete('apply');   // an identical retry may still be waiting
+  Object.assign(s, { result, applies: Math.max(s.applies + 1, Date.now()), opened: '', staged: [], remove: [], applyUnknown: false });
   letGo();
+  return true;
 }
 
-export async function openResult(): Promise<void> {
-  if (!s.result) return;
-  const r = await tracker.run<{ open: 'asked' | 'none' }>({ key: 'open', label: t('act.open'), cmd: 'project.open', args: { path: s.result.path } });
-  if (r.ok) s.opened = r.result.open;
-  else if (r.reason === 'error') s.opened = 'none';   // refused (No to OrcaSlicer's prompt) or failed: show where the file is
+async function refreshPreviews(project: Project): Promise<void> {
+  s.staged = s.staged.map(x => ({ ...x, stale: true }));
+  await hello();
+  if (s.project !== project) return;
+  await loadPresets();
+  if (s.project === project) await replanStaged();
+}
+
+export async function apply(): Promise<void> {
+  const project = s.project;
+  if (!project || s.loading || s.loadUnknown || tracker.isBusy('apply')) return;
+  if (!writing) {
+    if ((!s.staged.length && !s.remove.length) || !settled() || blockedKept(project.existing, s.remove).length) return;
+    const pockets = s.staged.map(x => x.plan.revision ? { ...x.args, revision: x.plan.revision } : x.args);
+    writing = { project, args: { job: project.job, pockets, remove: s.remove }, attempt: 0 };
+  }
+  const op = writing, attempt = ++op.attempt;
+  const current = () => writing === op && s.project === project && op.attempt === attempt;
+  const failed = (code?: string) => {
+    if (!current()) return false;
+    if (code === 'apply_busy') s.applyUnknown = true;
+    else {
+      writing = null;
+      s.applyUnknown = false;
+      if (code === 'stale_preview') void refreshPreviews(project);
+    }
+    return true;
+  };
+  const r = await tracker.run<ApplyResult>({ key: 'apply', label: t('act.apply'), cmd: 'project.apply',
+    timeoutMs: LONG_MS, args: op.args, current, onLate: result => saved(op, result),
+    onLateError: e => failed(e instanceof PluginError ? e.code : undefined) });
+  if (r.ok) {
+    if (saved(op, r.result) && attempt > 1) tracker.notify('info', t('result.title'), 'apply');
+  } else if (r.reason === 'timeout' && current()) s.applyUnknown = true;
+  else if (r.reason === 'error') failed(r.code);
+}
+
+export async function openResult(previous = false): Promise<void> {
+  const result = previous ? s.earlier : s.result;
+  if (!result) return;
+  const r = await tracker.run<{ open: 'asked' | 'none' }>({ key: 'open', label: t('act.open'), cmd: 'project.open', args: { path: result.path } });
+  if (result !== (previous ? s.earlier : s.result)) return;
+  const field = previous ? 'earlierOpened' : 'opened';
+  if (r.ok) s[field] = r.result.open;
+  else if (r.reason === 'error') s[field] = 'none';
 }
 
 /** The bar's Load project again: pockets not applied yet are lost with the load, so it asks first. */
 export async function reloadProject(): Promise<void> {
+  if (tracker.isBusy('apply')) return;
   const n = s.staged.length + s.remove.length;
-  if (n && !(await ask({ title: t('reload.title'), text: tn('reload.text', n), yes: t('load.again'), no: t('reload.keep'), danger: true }))) return;
+  if ((n || s.applyUnknown) && !(await ask({ title: t('reload.title'), text: s.applyUnknown ? t('apply.unknown') : tn('reload.text', n), yes: t('load.again'), no: t('reload.keep'), danger: true }))) return;
   await loadProject();
 }
