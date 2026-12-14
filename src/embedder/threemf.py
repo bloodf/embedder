@@ -14,6 +14,7 @@ from xml.parsers import expat
 import zipfile
 import zlib
 from array import array
+from collections import Counter
 from dataclasses import dataclass, field
 from xml.sax.saxutils import quoteattr
 
@@ -128,6 +129,7 @@ class Package:
     plate_count: int
     plate_meta: dict      # plate -> {key: value} from model_settings
     listed: dict          # (object id, instance number) -> plate, from model_settings <model_instance>
+    references: Counter   # (model file, mesh id) -> component and direct build references
     layers: tuple
     profile: bool         # a variable layer height profile is present
     ranges: frozenset     # model object indexes with a layer_height range
@@ -351,7 +353,7 @@ def _part(models, file, cid, transform, info):
 
 
 def _our_pause(attrs):
-    return attrs.get("type") == "1" and not attrs.get("gcode") and attrs.get("extra", "").startswith(PAUSE_PREFIX)
+    return "top_z" in attrs and attrs.get("type") == "1" and not attrs.get("gcode") and attrs.get("extra", "").startswith(PAUSE_PREFIX)
 
 
 def _layers(text):
@@ -437,10 +439,14 @@ def _read(zf, path, fallback):
     raw_items = models[main][1]
     objects = _objects(models, main, models[main][2], raw_items, meta)
     meshes = {(file, oid): mesh for file, (objs, _, _) in models.items() for oid, (mesh, _) in objs.items() if mesh is not None}
+    # A mesh can also be used by a different object, even one outside the current build.
+    references = Counter((file, cid) for objs, _, _ in models.values() for _, components in objs.values()
+                         for file, cid, _, _ in components)
+    references.update((file, oid) for file, (_, items, _) in models.items() for oid, _, _ in items)
     project = _project(zf, names)
     pkg = Package(path=str(path), main_name=main, objects=objects,
                   items=tuple(Item(i, oid, t, printable) for i, (oid, t, printable) in enumerate(raw_items) if oid in objects),
-                  meshes=meshes, project=project, fallback=fallback, plate_count=max(1, len(plate_meta)),
+                  meshes=meshes, references=references, project=project, fallback=fallback, plate_count=max(1, len(plate_meta)),
                   plate_meta=plate_meta, listed=listed, layers=_layers(_text(zf, GCODES) if GCODES in names else ""),
                   profile=PROFILE in names and bool(_text(zf, PROFILE).strip()),
                   ranges=_indexes(_text(zf, RANGES) if RANGES in names else "", _has_layer_range),
@@ -493,6 +499,7 @@ class _Element:
     close: int = None
     end: int = None
     children: list = field(default_factory=list)
+    content: bool = False
 
     def all(self, tag):
         return [c for c in self.children if c.tag == tag]
@@ -512,7 +519,14 @@ class _Xml:
         parser = expat.ParserCreate("UTF-8")
         stack = [_Element("", {}, 0)]
 
+        def content(*_):
+            if stack[-1] is not None:
+                stack[-1].content = True
+
         def start(tag, attrs):
+            if len(stack) == 1 and tag == "custom_gcodes_per_layer":
+                parser.CharacterDataHandler = lambda value: content() if value.strip() else None
+                parser.CommentHandler = parser.ProcessingInstructionHandler = content
             if tag in ("layer", "plate") and len(stack) > 1 and stack[1].tag == "custom_gcodes_per_layer":
                 if tag == "plate" and len(stack) != 2 or tag == "layer" and (len(stack) != 3 or stack[2].tag != "plate"):
                     raise ThreeMFError("xml_layout", "expected layer under plate")
@@ -597,7 +611,7 @@ def _component_matrix(pkg, add):
     return geometry.mul(m, geometry.scale(-1, 1, 1)) if geometry.det(m) < 0 else m
 
 
-def _remove_part(pkg, docs, oid, pid):
+def _remove_part(pkg, docs, references, oid, pid):
     """Remove only the named object's component, matching mesh and settings part."""
     owner = pkg.objects.get(oid)
     if owner is None or (pid, oid) not in {(e.id, e.object_id) for e in pkg.embedder_parts()}:
@@ -606,7 +620,9 @@ def _remove_part(pkg, docs, oid, pid):
     main, mesh, cfg = docs[pkg.main_name], docs[part.file], docs[SETTINGS]
     components = main.root.one("resources").one("object", id=oid).one("components")
     main.remove(components.one("component", objectid=pid))
-    mesh.remove(mesh.root.one("resources").one("object", id=pid))
+    references[part.file, pid] -= 1
+    if not references[part.file, pid]:
+        mesh.remove(mesh.root.one("resources").one("object", id=pid))
     cfg.remove(cfg.root.one("object", id=oid).one("part", id=pid))
 
 
@@ -695,14 +711,19 @@ def gcode_xml(text, plate, pauses, new_mode='<mode value="MultiExtruder"/>'):
     if not pauses and not any(_our_pause(layer.attrs) for layer in layers):
         return text
     for layer in layers:
-        if not _our_pause(layer.attrs):
-            try:
-                height = float(layer.attrs.get("top_z", "-inf"))
-            except ValueError:
-                height = -math.inf
-            pending.append((height, doc.data[layer.start:layer.end]))
-    if not pending and not block.attrs and all(c.tag in ("plate_info", "mode", "layer") and not c.children
-                                              for c in block.children) and not re.search(rb"<[!?]", doc.data[block.start:block.end]):
+        if _our_pause(layer.attrs):
+            if layer.children or layer.content:
+                raise ThreeMFError("xml_layout", "unexpected content in a pause layer")
+            continue
+        try:
+            height = float(layer.attrs.get("top_z", "-inf"))
+        except ValueError:
+            height = -math.inf
+        pending.append((height, doc.data[layer.start:layer.end]))
+    # Only discard an empty plate made up of our ordinary scaffold. Preserve user attributes and text.
+    scaffold = {"plate_info": {"id"}, "mode": {"value"}}
+    if not pending and not block.attrs and not block.content and all(
+            c.tag == "layer" or c.close is None and c.attrs.keys() == scaffold.get(c.tag) for c in block.children):
         doc.remove(block)
     else:
         # Reuse the layer slots in height order. Comments and unknown siblings stay in place.
@@ -769,8 +790,9 @@ def write(pkg, out, plate, additions=(), removals=(), pauses=()):
                     raise ThreeMFError("no_model_settings", "the project has no model_settings.config to mark a part negative")
                 models = {pkg.main_name, SETTINGS, *(p.file for o in pkg.objects.values() for p in o.parts)}
                 docs = {name: _Xml(zin.read(name)) for name in models}
+                references = pkg.references.copy()
                 for oid, pid in removals:
-                    _remove_part(pkg, docs, oid, pid)
+                    _remove_part(pkg, docs, references, oid, pid)
                 next_id = max(doc.max_id for doc in docs.values()) + 1
                 for k, add in enumerate(additions):
                     pid = str(next_id + k)

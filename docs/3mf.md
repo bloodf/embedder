@@ -65,7 +65,8 @@ as in `Embedder Workshop [magnet 7x3 mm #user-1] (S up) (open)`. The suffix dist
 different sizes with the same display name after reload, even after a preset is deleted. Older parts
 without this information retain their original label. Their exact custom dimensions cannot be recovered.
 
-Removing a part deletes its `<component>`, its mesh `<object>` and its `<part>` entry.
+Removing a part deletes its `<component>` and `<part>` entry. The mesh `<object>` stays in the
+file as long as a component or build item still references it.
 
 ### The matrix
 
@@ -118,7 +119,7 @@ of the object's first part, which names the file the new mesh went into.
 - Each `<plate>` carries `<plate_info id="N"/>` and a `<mode value="..."/>` line. If the file is missing,
   Embedder creates it, with the same zip metadata date as the main model; a new plate block gets
   `SingleExtruder` when the project has one filament, otherwise `MultiExtruder`, and an existing block
-  keeps its mode. A plate block left with no entries is dropped, and no file is written when there is
+keeps its mode. An empty plate block with extra metadata is kept. No new file is written when there is
   nothing to pause. `<layer>` entries without a `top_z` are kept as they are and ignored when reading.
 
 On Apply, Embedder replaces its own pauses (type 1, empty G-code and an `extra` starting with `Embedder:`).

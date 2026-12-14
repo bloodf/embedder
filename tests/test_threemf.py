@@ -506,6 +506,11 @@ class Write(Base):
         changed = threemf.gcode_xml(xml, 1, [])
         self.assertIn("<!--保留-->", changed)
         self.assertNotIn("Embedder: old", changed)
+        for marker, replacement in (("<mode ", '<mode note="keep" '), ("<plate_info ", '<plate_info title="keep" ')):
+            xml = fixtures.ODD_GCODE.replace(marker, replacement)
+            changed = threemf.gcode_xml(xml, 1, [])
+            self.assertIn(replacement, changed)
+            self.assertNotIn("Embedder: old", changed)
         for base in ("<custom_gcodes_per_layer/>", "<custom_gcodes_per_layer><plate/></custom_gcodes_per_layer>"):
             xml = threemf.gcode_xml(base, 1, [(1, "Embedder: new")])
             self.assertEqual(ElementTree.fromstring(xml).find("plate/layer").get("extra"), "Embedder: new")
@@ -518,6 +523,31 @@ class Write(Base):
         fixtures._rewrite(src, {"3D/3dmodel.model": lambda t: t.replace("<components>", "").replace("</components>", "")})
         with self.assertRaisesRegex(threemf.ThreeMFError, "component"):
             threemf.read(src)
+
+    def test_unexpected_content_in_an_owned_pause_cannot_be_silently_removed(self):
+        for payload in ("<custom/>", "M117 hand edited", "<!--keep-->", "<?keep text?>"):
+            xml = fixtures.ODD_GCODE.replace("gcode=''/>", "gcode=''>" + payload + "</layer>")
+            with self.assertRaisesRegex(threemf.ThreeMFError, "layer"):
+                threemf.gcode_xml(xml, 1, [])
+        xml = fixtures.ODD_GCODE.replace("top_z='5'", "")
+        self.assertEqual(threemf.gcode_xml(xml, 1, []), xml)
+
+    def test_removing_a_shared_mesh_keeps_the_other_object_valid(self):
+        for n, sub in enumerate((None, "3D/Objects/object_1.model")):
+            objects = [fixtures.cube_object("First"), fixtures.cube_object("Other")]
+            for obj, label in zip(objects, ("Embedder 6x3 magnet (open)", "User hole")):
+                obj["parts"].append(fixtures.part(label, fixtures.box(5, 5, 5), "negative_part"))
+            main = "3D/3dmodel.model"
+            src = self.make(fixtures.build, objects=objects, items=[(0, fixtures.IDENT), (1, fixtures.IDENT)], submodel=sub)
+            fixtures._rewrite(src, {main: lambda t: t.replace('objectid="4"', 'objectid="2"'),
+                                    threemf.SETTINGS: lambda t: t.replace('<part id="4"', '<part id="2"')})
+            out = self.apply(src, out=f"shared{n}.3mf", remove=[("5", "2")])
+            pkg = threemf.read(out)
+            self.assertEqual([p.id for p in pkg.objects["5"].parts], ["1"])
+            self.assertEqual([p.name for p in pkg.objects["6"].parts][-1], "User hole")
+            with zipfile.ZipFile(out) as z:
+                mesh = ElementTree.fromstring(z.read(sub or main))
+                self.assertIsNotNone(mesh.find("./{*}resources/{*}object[@id='2']/{*}mesh"))
 
     def test_remove_refuses_other_parts(self):
         src = self.make(fixtures.multipart_with_negative)
