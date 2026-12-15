@@ -81,8 +81,7 @@ export function sizeLabel(p: Preset): string {
 }
 
 /** One part can cut several instances. Keep the actual component, copy and plate coordinates together. */
-export function placementText(x: Placement): string {
-  const name = x.instance ? t('obj.instance', { name: x.object_name, n: x.instance + 1 }) : x.object_name;
+export function placementText(x: Placement, name = x.instance ? t('obj.instance', { name: x.object_name, n: x.instance + 1 }) : x.object_name): string {
   const [a, b, c] = (x.point ?? []).map(v => fmt.number(v, 1));
   return [x.polarity ? t(`polarity.${x.polarity}`) : '', name, x.point ? t('plan.atValue', { x: a, y: b, z: c }) : '',
     x.object != null ? '#' + x.id : ''].filter(Boolean).join(' · ');

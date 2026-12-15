@@ -3,14 +3,23 @@ import Button from 'primevue/button';
 import { OuiHint, OuiIcon, OuiListRow } from '@orca-plugins/ui-foundation/src/components';
 import { trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { markRemove } from '../app/project';
+import { markRemove, targets } from '../app/project';
 import { t, tMaybe, insertLabel, placementText } from '../core/i18n';
 import type { Existing } from '../app/types';
 
 /** Why a kept embedded pocket stops Apply, while it is not marked for removal. */
 const blockText = (x: Existing) => (x.block && !s.remove.includes(x.id)
   ? t('list.keptBlocked', { reason: tMaybe(`block.${x.block}`, x.block).replace(/\.$/, '') }) : '');
-const name = (x: Existing) => [insertLabel(x.label, x.insert), placementText(x)].filter(Boolean).join(' · ');
+function location(x: Existing): string {
+  // An older reply can identify the model without telling us which copy the coordinates refer to.
+  const entries = s.project?.objects;
+  const o = x.object == null ? entries?.find(o => o.id === x.object_id && (x.instance == null || o.instance === x.instance)) : entries?.[x.object];
+  if (!o || o.id !== x.object_id || (x.object_name && o.name !== x.object_name)) return placementText(x);
+  const { label, name, scope } = targets.value.options[o.object];
+  const source = x.object != null || x.instance != null ? label : x.object_name || scope ? name : undefined;
+  return [placementText(x, source), scope].filter(Boolean).join(' · ');
+}
+const name = (x: Existing) => [insertLabel(x.label, x.insert), location(x)].filter(Boolean).join(' · ');
 </script>
 
 <!-- The pockets an earlier Apply left in the project, as rows like the staged ones. The bin marks one for removal in
@@ -23,7 +32,7 @@ const name = (x: Existing) => [insertLabel(x.label, x.insert), placementText(x)]
       <OuiListRow v-for="x in s.project?.existing ?? []" :key="x.id" :data-removed="s.remove.includes(x.id) || undefined">
         <span class="em-row-id">
           <span class="oui-strong em-existing-name">{{ insertLabel(x.label, x.insert) }}</span>
-          <span v-if="placementText(x)" class="oui-meta oui-num">{{ placementText(x) }}</span>
+          <span v-if="location(x)" class="oui-meta oui-num">{{ location(x) }}</span>
           <span class="oui-meta" role="status">{{ s.remove.includes(x.id) ? t('list.willRemove') : t(`mode.${x.mode}`) }}</span>
           <span v-if="blockText(x)" class="oui-meta em-warn em-note" data-test="existing-block"><OuiIcon :icon="warning" :size="13" />{{ blockText(x) }}</span>
           <span v-else-if="x.suppressed && !s.remove.includes(x.id)" class="oui-meta em-warn">{{ tMaybe('warn.' + x.suppressed, x.suppressed) }}</span>

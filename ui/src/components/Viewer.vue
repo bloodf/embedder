@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, target } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectedStale, selectStaged } from '../app/project';
+import { bothBlocked, currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectedStale, selectStaged, targets } from '../app/project';
 import { hitOf, previewsFor, sizeOf, turn } from '../app/logic';
 import { createScene, type InHand, type SceneApi } from '../core/scene';
 import type { Hit } from '../core/pick';
@@ -145,16 +145,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <OuiPanel class="em-viewer" :title="object?.name ?? t('view.label')" :icon="box" tone="sky" flush data-test="viewer" :aria-label="t('view.label')">
+  <OuiPanel class="em-viewer" :title="object ? targets.options[object.object].label : t('view.label')" :icon="box" tone="sky" flush data-test="viewer" :aria-label="t('view.label')">
     <template #meta>{{ s.mesh.state === 'loading' ? t('view.loading', { done: s.mesh.done, total: s.mesh.total }) : size }}</template>
     <template #actions>
       <Button :label="t('view.fit')" severity="secondary" text size="small" @click="scene?.fit()"><template #icon><OuiIcon :icon="target" :size="14" /></template></Button>
     </template>
     <div class="em-stage">
-      <div ref="host" class="em-stage-host" tabindex="0" role="application" :aria-label="t('view.label')" aria-describedby="em-view-keys" data-test="stage" @keydown="onKey" />
+      <div ref="host" class="em-stage-host" tabindex="0" role="application" :aria-label="t('view.label')" :aria-describedby="bothBlocked ? 'em-mode-note' : 'em-view-keys'" data-test="stage" @keydown="onKey" />
       <p id="em-view-keys" class="oui-sr">{{ t('place.start') }} {{ t('view.keys') }}</p>
       <!-- How to start, until the first pocket is on the list. -->
-      <p v-if="!s.staged.length" class="oui-meta em-hint"><span>{{ t('view.hint') }}</span></p>
+      <p v-if="!bothBlocked && !s.staged.length" class="oui-meta em-hint"><span>{{ t('view.hint') }}</span></p>
     </div>
   </OuiPanel>
 </template>

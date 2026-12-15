@@ -11,7 +11,7 @@ import PocketForm from './PocketForm.vue';
 import PocketList from './PocketList.vue';
 import ResultCard from './ResultCard.vue';
 import { s } from '../app/store';
-import { applying as isApplying, loadProject, selectObject } from '../app/project';
+import { applying as isApplying, bothBlocked, loadProject, selectObject } from '../app/project';
 import { t, tMaybe, listOf } from '../core/i18n';
 
 const percent = computed(() => (s.loading?.total ? Math.round((100 * s.loading.done) / s.loading.total) : 0));
@@ -28,7 +28,7 @@ const working = computed(() => !!s.project && !s.loading && !s.loadUnknown && !s
     <!-- Mounted whatever the panel below, so it follows its condition (the project's blocks) through a load: a block
          that goes and comes back shows again; one that holds stays closed. Out of sight while a project loads. -->
     <OuiBanner v-show="!s.loading" :show="blocks.length > 0" id="em-blocks" tone="warn" :title="t('block.title')" data-test="blocks"
-      dismissible :dismiss-key="'blocks:' + s.project?.job + ':' + s.project?.blocks.join(',')">{{ t('block.body', { reasons: listOf(blocks) }) }}</OuiBanner>
+      dismissible :dismiss-key="'blocks:' + s.project?.job + ':' + s.project?.blocks.join(',')">{{ t('block.body', { reasons: listOf(blocks) }) + (bothBlocked ? '' : ' ' + t('block.open')) }}</OuiBanner>
 
     <OuiBanner v-if="working && s.mesh.state === 'error' && s.object != null" tone="error" :title="t('act.mesh')">
       <template #actions><Button :label="t('common.retry')" size="small" data-test="mesh-retry" @click="selectObject(s.object!)" /></template>

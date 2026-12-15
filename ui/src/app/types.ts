@@ -57,6 +57,7 @@ export interface ObjectInfo {
   instance: number;
   cut: boolean;
   embedded_block: string | null;
+  blocked_for_both?: 'invalid_transform' | 'instances_differ' | null;
   parts: PartInfo[];
 }
 

@@ -1,5 +1,6 @@
 // The Embed flow: load the project copy, pull the selected object's meshes, plan pockets on click, move them, stage,
 // apply, open. Mesh arrays never enter Vue state: they live in `meshes` and the page is told through s.mesh.version.
+import { computed } from 'vue';
 import * as bridge from '../core/bridge';
 import { t, tn, tMaybe, insertLabel } from '../core/i18n';
 import { ask } from '../core/dialog';
@@ -29,6 +30,32 @@ let dragFrom: Pick<typeof s, 'hit' | 'plan' | 'planArgs' | 'center'> | null = nu
 
 export const meshesOf = (object: number): PartMesh[] => meshes.get(object) ?? [];
 export const currentObject = () => (s.project && s.object != null ? s.project.objects[s.object] ?? null : null);
+
+// Every entry is a pickable instance. Pockets belong to the model id, even when only some copies print.
+export const targets = computed(() => {
+  const entries = s.project?.objects ?? [];
+  const copies = new Map<string, number>(), names = new Map<string, string | null>();
+  for (const { id, name } of entries) {
+    copies.set(id, (copies.get(id) ?? 0) + 1);
+    names.set(name, names.has(name) && names.get(name) !== id ? null : id);
+  }
+  const options = entries.map(o => {
+    const n = copies.get(o.id)!;
+    const name = names.get(o.name) === null ? o.name + ' #' + o.id : o.name;
+    const label = n > 1 || o.instance ? t('obj.instance', { name, n: o.instance + 1 }) : name;
+    const scope = n > 1 || o.embedded_block === 'instances_other_plate' ? tn('obj.shared', n) : '';
+    return { value: o.object, name, label, scope };
+  });
+  return { count: copies.size, options };
+});
+
+// Older hosts only report the transform problem in a plan, in either mode.
+export const bothBlocked = computed(() => {
+  const obj = currentObject();
+  const code = obj?.blocked_for_both ?? s.plan?.blocked?.code ?? obj?.embedded_block;
+  return code === 'invalid_transform' || code === 'instances_differ' ? t(`block.${code}`) : '';
+});
+
 export const selectedStale = () => s.staged.some(x => x.key === s.selected && x.stale);
 
 let loadToken = 0;
@@ -80,7 +107,7 @@ export async function selectObject(k: number): Promise<void> {
   if (!project || !obj) return;
   letGo();
   s.object = k;
-  if (embeddedBlock(obj, null, project.blocks) && s.mode === 'embedded') s.mode = 'open';   // nothing embedded on this object or plate
+  if (!bothBlocked.value && embeddedBlock(obj, null, project.blocks) && s.mode === 'embedded') s.mode = 'open';
   if (meshes.has(k)) {
     pullToken++;   // a pull still running for the object left must not mark this one loading or failed
     s.mesh = { ...s.mesh, state: 'ready', version: s.mesh.version + 1 };
@@ -185,7 +212,7 @@ export function selectStaged(key: number | null): void {
 /** A click on a face (or the fallback's centre pick): plan a new pocket there. A pocket of the list that was in hand is
  *  let go: a click never moves it, only a drag or the arrow keys do. */
 export function placeAt(hit: Hit | null): Promise<void> {
-  if (s.mesh.state !== 'ready') return Promise.resolve();   // the object chosen has not come yet: the view shows no other
+  if (s.mesh.state !== 'ready' || bothBlocked.value) return Promise.resolve();
   if (!hit) {
     tracker.notify('info', t('place.miss'));
     return Promise.resolve();
@@ -409,7 +436,8 @@ export async function autoFridge(count: 'auto' | number = 'auto', allObjects = f
     const skipped = r.result.skipped?.map(item => {
       const reason = item.placed ? t('list.fridgeFewer') : item.code === 'pocket_blocked' && item.detail
         ? tMaybe(`block.${item.detail}`, t('err.pocket_blocked')) : tMaybe(`err.${item.code}`, t('err.no_fridge_spot'));
-      return t('list.forObjects', { names: item.name, text: reason });
+      const name = project.objects[item.object]?.name === item.name ? targets.value.options[item.object].label : item.name;
+      return t('list.forObjects', { names: name, text: reason });
     });
     tracker.notify('info', skipped?.join(' ') || t('list.fridgeFewer'), 'auto-fridge');
   }

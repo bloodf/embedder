@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { selectedStale } from '../app/project';
+import { bothBlocked, selectedStale } from '../app/project';
 import { hasPause, splitLead } from '../app/logic';
 import { locale, t, tMaybe, fmt, insertLabel } from '../core/i18n';
 
@@ -24,6 +24,10 @@ const fit = computed(() => {
 const warnings = computed(() => (s.plan?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
 const note = computed(() => splitLead(s.note));
 const stale = computed(selectedStale);
+const reason = computed(() => {
+  const block = s.plan?.blocked;
+  return bothBlocked.value || (block ? tMaybe(`block.${block.code}`, block.detail || block.code) : '');
+});
 const planned = computed(() => !stale.value && !!s.hit && !!s.plan && !s.plan.blocked);
 /** "· top · embedded" after the insert: on which face, how. */
 const how = computed(() => {
@@ -46,11 +50,11 @@ const at = computed(() => {
      out for itself is behind Dimensions. Add pocket (under it) points here. -->
 <template>
   <section class="em-plan" data-test="plan" aria-labelledby="plan-h">
-    <div id="em-plan-state" class="oui-hero em-plan-block" :data-tone="s.hit && s.plan?.blocked ? 'warn' : undefined" :aria-live="s.dragging ? 'off' : 'polite'">
+    <div id="em-plan-state" class="oui-hero em-plan-block" :data-tone="reason ? 'warn' : undefined" :aria-live="s.dragging ? 'off' : 'polite'">
       <h3 id="plan-h" class="oui-label">{{ t('plan.title') }}</h3>
-      <p v-if="!s.hit" class="em-note" data-test="plan-empty"><OuiIcon :icon="target" :size="16" />{{ t(s.webgl === false ? 'plan.emptyFallback' : 'plan.empty') }}</p>
-      <p v-else-if="s.plan?.blocked" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
-        {{ t('plan.blocked', { reason: tMaybe(`block.${s.plan.blocked.code}`, s.plan.blocked.detail || s.plan.blocked.code) }) }}</p>
+      <p v-if="reason" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
+        {{ t('plan.blocked', { reason }) }}</p>
+      <p v-else-if="!s.hit" class="em-note" data-test="plan-empty"><OuiIcon :icon="target" :size="16" />{{ t(s.webgl === false ? 'plan.emptyFallback' : 'plan.empty') }}</p>
       <p v-else-if="stale" class="em-note em-warn">{{ t('list.stale') }}</p>
       <template v-else-if="s.plan">
         <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="plan-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>

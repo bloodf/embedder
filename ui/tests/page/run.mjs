@@ -531,6 +531,144 @@ test('a preset chosen before the settings came takes its kept shape once hello a
   eq(qa('[data-test=pocket-shape] button').filter(b => b.getAttribute('aria-pressed') === 'true').map(text), ['Circle'], 'the kept shape');
 `);
 
+// The object index selects a build item. Its model id is the identity shared by copies.
+const lids = `
+  const lid = (i, id, extra) => object(i, {name: 'Tampa', id, ...extra});
+  const pair = [lid(0, '3'), lid(1, '3', {instance: 1})];
+  const modes = () => qa('[data-test=mode] button');
+  const openProject = async project => {
+    await ready(); await click(byTest('load'));
+    await reply(last('cmd', 'project.load'), {...PROJECT, existing: [], ...project});
+    await serveChunks(5);
+  };
+`;
+
+test('object targets: incompatible copies block both modes before a pick, even with a plate block', lids + `
+  // Same orientation but scales 1 and 1.5: only the host knows why the transforms are incompatible.
+  await openProject({blocks: ['raft'], objects: pair.map(o => ({...o, embedded_block: 'raft', blocked_for_both: 'instances_differ'}))});
+  const note = text(byTest('embedded-block'));
+  assert(note.includes('scale') && !/tilt|Use Open/.test(note), 'transform reason, no invented tilt: ' + note);
+  assert(modes().length === 2 && modes().every(b => b.disabled), 'neither mode works');
+  assert(!text(byTest('blocks')).includes('Open pockets still work'), 'plate banner does not contradict the object');
+  assert(byTest('add').disabled && byTest('fallback-place').disabled && byTest('auto-fridge-auto').disabled, 'no placement on this object');
+  eq(cmds('pocket.plan').length, 0, 'no pick needed');
+`);
+
+test('object targets: an invalid transform does not hide a viable Open on another plate', lids + `
+  await openProject({objects: [lid(0, '3', {blocked_for_both: 'invalid_transform'}),
+    lid(1, '4', {blocked_for_both: null, embedded_block: 'instances_other_plate'})]});
+  assert(text(byTest('embedded-block')).includes('invalid') && modes().every(b => b.disabled), 'invalid transform explained');
+  await choose(byTest('object'), 'Tampa #4');
+  await serveChunks(5);
+  eq(modes().map(b => b.disabled), [true, false], 'only Embedded disabled');
+  assert(text(byTest('embedded-block')).includes('another plate') && text(byTest('embedded-block')).includes('Use Open'), 'offer Open');
+  const m = await place({...PLAN, mode: 'open', pause_z: null});
+  eq([m.args.object, m.args.mode], [1, 'open'], 'the chosen second object in Open');
+  assert(!byTest('add').disabled, 'can add it');
+`);
+
+for (const mode of ['embedded', 'open']) test('object targets: older host reports the block in the ' + mode + ' plan', lids + `
+  await loaded({...PROJECT, objects: pair});
+  if ('${mode}' === 'open') await click(modes()[1]);
+  await place({mode: '${mode}', blocked: {code: 'instances_differ', detail: 'host text'}, preview: null});
+  const note = text(byTest('embedded-block'));
+  assert(modes().every(b => b.disabled) && note.includes('scale') && !/tilt|Use Open|host text/.test(note), note);
+  assert(text(byTest('plan-blocked')).includes('scale') && byTest('add').disabled, 'explained by the plan too');
+`);
+
+test('object targets: equal names have stable ids in selection, review, hold advice and omissions', lids + `
+  await loaded({...PROJECT, objects: [lid(0, '3'), lid(1, '4'), object(2, {name: 'Base', id: '5'})], existing: []});
+  await click(byTest('object'));
+  eq(qa('[role=option]').map(text), ['Tampa #3', 'Tampa #4', 'Base'], 'only ambiguous names get ids');
+  await click(qa('[role=option]')[0]);
+  await click(q('#f-fridge-all')); await click(byTest('auto-fridge-1'));
+  const args = {object: 0, part: 0, tri: 0, point: [110,110,0], mode: 'embedded', preset: 'magnet-disc-6x3', fridge: true};
+  await reply(last('cmd','pocket.auto_fridge'), {count: 1, short: true, items: [{args, plan: {...PLAN, warnings: ['hold_uncertain']}}],
+    skipped: [{object: 1, name: 'Tampa', code: 'cut_object'}]});
+  await until(() => toasts().length, 'skipped object');
+  assert(toasts().some(t => toastText(t).includes('Tampa #4') && toastText(t).includes('connector')), 'the omitted object and why');
+  assert(text(byTest('hold-warnings')).includes('Tampa #3'), 'hold advice for the placed object');
+  assert(rows('staged')[0][1].startsWith('Tampa #3 ·') && !text(byTest('staged')).includes('shared'), 'different objects');
+`);
+
+test('object targets: shared pocket names the source and scope before addition, removal and undo', lids + `
+  const old = {...PROJECT.existing[0], id: '3:9', kind: 'magnet', object: 0, object_name: 'Tampa', object_id: '3', instance: 0, copies: 2, point: [100,110,17]};
+  await loaded({...PROJECT, objects: pair, existing: [old]});
+  eq(text(byTest('project')), 'cube · plate 1 of 2 · 1 object', 'two instances of one object');
+  assert(!byTest('auto-fridge-all'), 'one object, even for automatic placement');
+  const bin = () => document.getElementById('rm-3:9');
+  const shared = (s, copy) => s.includes('Tampa (copy ' + copy + ')') && /shared/i.test(s) && s.includes('2 copies on this plate');
+  assert(shared(text(byTest('existing')), 1) && shared(bin().getAttribute('aria-label'), 1), 'visible and accessible before removal');
+  await choose(byTest('object'), 'Tampa (copy 2)'); await serveChunks(5);
+  const m = await place({...PLAN, copies: 2});
+  assert(shared(text(byTest('object').closest('.oui-field')), 2), 'shared target before Add');
+  await click(byTest('add')); await click(bin());
+  assert(shared(text(byTest('staged')), 2) && shared(text(byTest('existing')), 1), 'both sources survive review');
+  assert(shared(bin().getAttribute('aria-label'), 1) && text(byTest('summary')).includes('1 pocket to add and 1 pocket to remove'), 'undo and pocket counts');
+  eq(qa('[data-test=inserts] li').map(text), ['2 Ø6 × 3 mm disc'], 'two physical inserts after removal');
+  await click(bin()); eq(qa('[data-test=inserts] li').map(text), ['4 Ø6 × 3 mm disc'], 'undo restores both inserts');
+  await click(bin()); await click(byTest('apply'));
+  const applied = last('cmd','project.apply').args;
+  eq([applied.pockets.map(x => x.object), applied.remove, m.args.object], [[1], ['3:9'], 1], 'one change each, original index and id');
+`);
+
+test('object targets: same name and copies together, without assuming that every copy prints', lids + `
+  await loaded({...PROJECT, objects: [...pair, lid(2, '4')], existing: []});
+  await click(byTest('object'));
+  eq(qa('[role=option]').map(text), ['Tampa #3 (copy 1)', 'Tampa #3 (copy 2)', 'Tampa #4'], 'names and copies are independent');
+  await click(qa('[role=option]')[0]);
+  await place({...PLAN, copies: 1}); await click(byTest('add'));
+  assert(text(byTest('staged')).includes('2 copies on this plate'), 'shared geometry');
+  eq(qa('[data-test=inserts] li').map(text), ['1 Ø6 × 3 mm disc'], 'host supplied one printable copy');
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  assert(!/shared/i.test(text(byTest('object').closest('.oui-field'))), 'no spill to the namesake');
+  assert(text(byTest('staged')).includes('Tampa #3 (copy 1)'), 'the row keeps its own source');
+`);
+
+test('object targets: retained model id without a source never invents a copy or a printable count', lids + `
+  const old = {...PROJECT.existing[0], id: '3:9', object_name: 'Tampa', object_id: '3', copies: 0};
+  await loaded({...PROJECT, objects: [...pair, lid(2, '4')], existing: [old]});
+  const bin = document.getElementById('rm-3:9');
+  for (const s of [text(byTest('existing')), bin.getAttribute('aria-label')]) {
+    assert(s.includes('Tampa #3') && s.includes('2 copies on this plate') && !s.includes('(copy '), 'only known scope: ' + s);
+  }
+  assert(!byTest('inserts') && !byTest('pauses'), 'zero printable copies');
+  await click(bin); await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.remove, ['3:9'], 'one removal, no extra prompt');
+`);
+
+test('object targets: a 3D pick on a blocked object cannot plan, another object still works', lids + `
+  await loaded3d({...PROJECT, objects: [lid(0, '3', {blocked_for_both: 'invalid_transform'}), lid(1, '4')], existing: []});
+  assert(text(byTest('viewer')).includes('Tampa #3') && !q('.em-hint'), 'the blocked view is named');
+  eq(await clickAt(TOP_A), null, 'no plan on the blocked target');
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  await until(() => text(q('[data-test=viewer] .oui-panel-meta')).includes('mm'), 'second view');
+  assert(text(byTest('viewer')).includes('Tampa #4') && modes().every(b => !b.disabled), 'mode state follows the target');
+  eq((await place3d(TOP_A)).args.object, 1, 'the second target can be planned');
+`, {gl: true});
+
+for (const [lang, scale, invalid, shared, both] of [
+  ['en', 'scales', 'invalid', 'Shared pocket', 'Neither Embedded nor Open'],
+  ['pt_BR', 'escalas', 'inválida', 'Bolso compartilhado', 'Embutido e Aberto estão indisponíveis'],
+  ['es', 'escalas', 'no válida', 'Alojamiento compartido', 'Ni Incrustado ni Abierto'],
+  ['de', 'Skalierung', 'ungültig', 'Gemeinsame Tasche', 'Eingebettet und Offen'],
+  ['zh_CN', '缩放比例', '无效', '共用凹槽', '内嵌和外露均不可用'],
+  ['pl_PL', 'skale', 'nieprawidłowe', 'Wspólna kieszeń', 'Oba tryby są niedostępne'],
+  ['ru_RU', 'масштаб', 'недопустимое', 'Общий карман', 'Оба режима недоступны'],
+]) test('object targets: copy scope and both transform reasons in ' + lang, lids + `
+  const copies = pair.map(o => ({...o, blocked_for_both: 'instances_differ'}));
+  await openProject({objects: [...copies, lid(2, '4', {blocked_for_both: 'invalid_transform'})]});
+  const note = () => text(byTest('embedded-block'));
+  assert(note().includes('${scale}') && note().includes('${both}'), 'scaling: ' + note());
+  assert(modes().every(b => b.disabled && b.getAttribute('aria-pressed') !== 'true'), 'no selected alternative');
+  const field = text(byTest('object').closest('.oui-field'));
+  assert(field.includes('Tampa #3') && field.includes('${shared}') && field.includes('2'), field);
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  assert(note().includes('${invalid}') && note().includes('${both}'), 'invalid transform: ' + note());
+  assert(!document.body.innerText.includes('invalid_transform') && !document.body.innerText.includes('{reason}'), 'no raw key or placeholder');
+  assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'no horizontal overflow');
+`, {lang, width: 420});
+
 test('a blocked embedded plan says why and offers Open', `
   await loaded();
   await place({blocked: {code: 'tilted_face', detail: 'tilted'}, preview: null, mode: 'embedded'});
@@ -1527,6 +1665,25 @@ test('the list says which inserts to have ready, open pockets and copies include
   eq(qa('[data-test=inserts] li').map(text), ['2 Ø6 × 3 mm disc', '1 Ø25 mm sticker'], 'inserts lines: the count as a chip, then the insert');
   eq(qa('[data-test=inserts] .em-kind').map(e => e.dataset.kind), ['magnet', 'nfc'], 'each with the mark of its kind');
   eq(rows('staged'), [['Ø6 × 3 mm disc', 'Cube · top · embedded · pause at Z 19.00 mm'], ['Ø25 mm sticker', 'Cube · top · open']], 'rows');
+`);
+
+test('object targets: auto placement identifies an incompatible transform returned by the host', `
+  await loaded();
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  await fail(last('cmd', 'pocket.auto_fridge'), {code: 'pocket_blocked', detail: 'instances_differ'});
+  assert(alerts().includes('incompatible transforms') && !alerts().includes('Use Open'), 'alert: ' + alerts());
+`);
+
+test('object targets: a late transform refusal explains how to recover and retains the draft', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  await fail(last('cmd', 'project.apply'), {code: 'invalid_transform'});
+  assert(alerts().includes('Check its scale and reload the project'), 'alert: ' + alerts());
+  eq(rows('staged').length, 1, 'the staged pocket is retained');
 `);
 
 test('Apply refused for one staged pocket says which pocket and why', `

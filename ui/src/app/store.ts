@@ -76,6 +76,9 @@ export function errorText(e: unknown): string {
     const key = `err.${e.code}`;
     const blocked = e.code === 'pocket_blocked' && /^pocket (\d+): (\w+)$/.exec(e.detail);   // "pocket 2: no_floor"
     if (blocked) return `${t('err.pocket_blocked')} (${t('err.pocketN', { n: blocked[1] })}: ${tMaybe(`block.${blocked[2]}`, blocked[2])})`;
+    if (e.code === 'pocket_blocked' && (e.detail === 'invalid_transform' || e.detail === 'instances_differ')) {
+      return t('mode.both', { reason: t(`block.${e.detail}`) });
+    }
     const kept = e.code === 'kept_blocked' && /^(.*): (\w+)$/s.exec(e.detail);   // "<object name>: raft"
     if (kept) return `${t('err.kept_blocked')} (${kept[1]}: ${tMaybe(`block.${kept[2]}`, kept[2])})`;
     if (key in en) return t(key as keyof typeof en) + (e.detail && NAME_DETAIL.has(e.code) ? ` (${e.detail})` : '');

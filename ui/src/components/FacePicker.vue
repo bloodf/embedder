@@ -6,7 +6,7 @@ import Select from 'primevue/select';
 import { OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { target } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { currentObject, meshesOf, moveTo, placeAt } from '../app/project';
+import { bothBlocked, currentObject, meshesOf, moveTo, placeAt } from '../app/project';
 import { centrePick, offsetAxes, partMesh, type Approach } from '../core/pick';
 import { vDecimal } from '../core/decimal';
 import { locale, t } from '../core/i18n';
@@ -20,7 +20,7 @@ const faces = computed(() => [
 ]);
 const offsets = ref(false);
 const values = ref<[number | null, number | null]>([0, 0]);
-const disabled = computed(() => s.mesh.state !== 'ready' || part.value == null || (offsets.value && values.value.includes(null)));
+const disabled = computed(() => !!bothBlocked.value || s.mesh.state !== 'ready' || part.value == null || (offsets.value && values.value.includes(null)));
 watch([part, face], () => { values.value = [0, 0]; });
 
 function place(move: boolean) {

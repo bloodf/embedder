@@ -8,7 +8,7 @@ import NoticeArea from './components/NoticeArea.vue';
 import EmbedView from './components/EmbedView.vue';
 import SettingsView from './components/SettingsView.vue';
 import { s, start, tracker } from './app/store';
-import { reloadProject } from './app/project';
+import { reloadProject, targets } from './app/project';
 import { t, tn } from './core/i18n';
 
 const stop = start();
@@ -38,7 +38,7 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
     <template #status>
       <OuiStatus v-if="state" :state="state.kind" data-test="state">{{ state.label }}</OuiStatus>
       <span v-if="s.project" class="oui-truncate em-project" data-test="project">
-        <strong data-test="project-name">{{ s.project.name }}</strong> · {{ t('load.plate', { plate: s.project.plate, plates: s.project.plates }) }} · {{ tn('load.objects', s.project.objects.length) }}
+        <strong data-test="project-name">{{ s.project.name }}</strong> · {{ t('load.plate', { plate: s.project.plate, plates: s.project.plates }) }} · {{ tn('load.objects', targets.count) }}
       </span>
     </template>
     <template v-if="s.project && !s.loading" #actions>
