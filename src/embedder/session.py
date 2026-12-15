@@ -59,6 +59,10 @@ class Entry:
     meshes: tuple                # per part: (positions array('f'), indices array('I')) in the plate frame
 
     @cached_property
+    def invalid_transform(self):
+        return self.item.inverse_transform() is None
+
+    @cached_property
     def normal_parts(self):
         return [(j, pos, idx) for j, (part, (pos, idx)) in enumerate(zip(self.obj.parts, self.meshes))
                 if part.subtype == "normal_part" and len(pos) >= 9]
@@ -386,6 +390,8 @@ class Session:
 
     def _describe(self, job):
         pkg = job.pkg
+        first = {e.obj.id: e for e in job.entries if not e.instance}
+        differing = {oid for oid in first if not pkg.instances_rigid(oid)}
         objects = []
         for k, e in enumerate(job.entries):
             parts = []
@@ -395,12 +401,13 @@ class Session:
                               "embedder": bool(threemf.PART_NAME_RE.match(p.name)) and p.subtype == "negative_part",
                               "vertices": len(pos) // 3, "triangles": len(idx) // 3, "pos_bytes": pb, "idx_bytes": ib,
                               "pos_chunks": max(1, math.ceil(pb / CHUNK_BYTES)), "idx_chunks": max(1, math.ceil(ib / CHUNK_BYTES))})
-            objects.append({"object": k, "id": e.obj.id, "name": e.obj.name, "item": e.item.index, "instance": e.instance,
-                            "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e),
-                            "parts": parts})
-        first = {}
-        for e in job.entries:
-            first.setdefault(e.obj.id, e)
+            info = {"object": k, "id": e.obj.id, "name": e.obj.name, "item": e.item.index, "instance": e.instance,
+                    "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e), "parts": parts}
+            if e.invalid_transform:
+                info["blocked_for_both"] = "invalid_transform"
+            elif e.obj.id in differing:
+                info["blocked_for_both"] = "instances_differ"
+            objects.append(info)
         kept_block = {oid: self._kept_block(job, e, self._grid(job, e)) for oid, e in first.items()}
         kept = self._kept_pauses(job, set(), skip_blocked=True)
         existing = []
@@ -458,6 +465,8 @@ class Session:
             raise SessionError("no_model_settings", "the project has no model_settings.config")
         if entry.obj.plain:
             raise SessionError("unsupported_object", entry.obj.name)
+        if entry.invalid_transform:
+            raise pocket.Blocked("invalid_transform")
         return obj_idx, entry
 
     def _request(self, job, args, cfg=None):
@@ -677,7 +686,10 @@ class Session:
         return out
 
     def _auto_fridge_for_object(self, job, obj_idx, args, raw_count, spread, insert, cfg, others, removed):
-        _, entry = self._usable_entry(job, {"object": obj_idx})
+        try:
+            _, entry = self._usable_entry(job, {"object": obj_idx})
+        except pocket.Blocked as exc:
+            raise SessionError("pocket_blocked", exc.code) from None
         normal_parts = entry.normal_parts
         if not normal_parts:
             raise SessionError("bad_part", "object has no normal model parts")
@@ -950,7 +962,8 @@ class Session:
                     raise SessionError("stale_preview") from None
                 raise
             except pocket.Blocked as e:
-                if revision is not None:
+                # Refreshing an old preview cannot make this build item invertible.
+                if revision is not None and e.code != "invalid_transform":
                     raise SessionError("stale_preview") from None
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
             if revision is not None and revision != _revision(p):

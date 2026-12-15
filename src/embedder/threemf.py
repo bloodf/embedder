@@ -84,6 +84,13 @@ class Item:
     printable: bool
     plate: int = None
 
+    def inverse_transform(self):
+        """Build to object frame. A flattened item can still be read and have parts removed."""
+        try:
+            return geometry.inverse(self.transform)
+        except ValueError:
+            return None
+
 
 @dataclass(frozen=True)
 class Layer:
@@ -606,8 +613,11 @@ def _part_xml(oid, name, matrix, extruder, faces):
 def _component_matrix(pkg, add):
     """Object frame transform of the new part: inverse(item) x pocket world, made right-handed."""
     item = pkg.item(add.item)
+    inverse = item.inverse_transform()
+    if inverse is None:
+        raise ThreeMFError("invalid_transform")
     world = geometry.mul(geometry.translation(*pkg.plate_origin(item.plate or 1), 0), add.transform)
-    m = geometry.mul(geometry.inverse(item.transform), world)
+    m = geometry.mul(inverse, world)
     return geometry.mul(m, geometry.scale(-1, 1, 1)) if geometry.det(m) < 0 else m
 
 
