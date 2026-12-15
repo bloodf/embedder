@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
@@ -19,6 +19,20 @@ const inserts = computed(() => insertsNeeded(s.staged, retained.value));
 const existing = computed(() => s.project?.existing ?? []);
 const several = computed(() => targets.value.count > 1);
 const applying = computed(isApplying);   // the list stays as it was sent (EmbedView)
+
+// Keep a visible action in view when the pending explanation appears, without undoing a manual scroll.
+const applyButton = ref<{ $el: HTMLButtonElement }>();
+watch(() => s.applyUnknown, async pending => {
+  if (!pending || s.tab !== 'embed') return;
+  const button = applyButton.value?.$el;
+  if (!button) return;
+  const before = button.getBoundingClientRect();
+  if (!before.height || before.top < 0 || before.bottom > innerHeight) return;
+  await nextTick();
+  if (s.applyUnknown && s.tab === 'embed' && button.getBoundingClientRect().bottom > innerHeight)
+    button.scrollIntoView({ block: 'nearest' });
+});
+
 const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
 const canApply = computed(() => s.applyUnknown ? !tracker.isBusy('apply') : !!(s.staged.length || s.remove.length || refresh.value) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
@@ -139,7 +153,7 @@ async function remove(key: number, index: number) {
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>
       <span v-if="s.applyUnknown" role="status" class="oui-meta" data-test="apply-unknown">{{ t('apply.unknown') }}</span>
-      <Button :label="t(s.applyUnknown ? 'common.retry' : refresh ? 'list.refresh' : 'list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
+      <Button :label="t(s.applyUnknown ? 'common.retry' : refresh ? 'list.refresh' : 'list.apply')" ref="applyButton" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
         <template #icon><OuiIcon :icon="check" :size="14" /></template></Button>
     </template>
   </OuiPanel>
@@ -165,5 +179,5 @@ async function remove(key: number, index: number) {
 .em-fridge { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--oui-s2); }
 .em-ready > .em-check { margin-top: var(--oui-s1); }
 .em-summary { flex: 1 1 100%; }
-.em-apply { margin-inline-start: auto; }
+.em-apply { margin-inline-start: auto; scroll-margin-block: var(--oui-s2); }
 </style>

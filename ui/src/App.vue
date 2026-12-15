@@ -53,7 +53,9 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
     <div v-show="s.tab === 'settings'" id="em-view-settings" class="em-view" role="tabpanel" aria-labelledby="oui-tab-settings"><SettingsView /></div>
   </main>
   <ConfirmDialog />
-  <OuiToastHost :label="t('msg.region')" />
+  <!-- Keep the wrapped summary and Apply clear. A pending outcome adds a second explanation above Retry. -->
+  <OuiToastHost :label="t('msg.region')" :style="s.tab === 'embed' && (s.staged.length || s.remove.length || s.project?.refresh_pauses)
+    ? { '--oui-toast-bottom': s.applyUnknown ? 'min(16rem, 50vh)' : 'min(11rem, 40vh)' } : undefined" />
 </template>
 
 <style>

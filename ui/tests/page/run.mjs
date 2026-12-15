@@ -1686,6 +1686,78 @@ test('object targets: a late transform refusal explains how to recover and retai
   eq(rows('staged').length, 1, 'the staged pocket is retained');
 `);
 
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('Apply stays reachable after a transform refusal in ' + lang, lids + `
+  await openProject({objects: pair});
+  await until(() => canvas() && text(q('[data-test=viewer] .oui-panel-meta')).includes('×'), 'cube ready');
+  canvas().scrollIntoView({block: 'center'});
+  await settle();
+  await place3d(TOP_A);
+  await click(byTest('add'));
+  const apply = byTest('apply'), foot = apply.closest('footer');
+  foot.scrollIntoView({block: 'center'});
+  apply.focus();
+  await press('Enter');
+  const initial = cmds('project.apply');
+  eq(initial.length, 1, 'one keyboard request');
+  await fail(initial[0], {code: 'invalid_transform'});
+  const alert = q('.oui-toast[role=alert]');
+  assert(alert && toastText(alert) && alert.getAttribute('aria-live') === 'assertive', 'announced error');
+  await until(() => !alert.getAnimations().length, 'alert in place');
+  const a = alert.getBoundingClientRect(), f = foot.getBoundingClientRect(), b = apply.getBoundingClientRect();
+  assert(a.top >= 0 && a.bottom <= innerHeight && f.top >= 0 && f.bottom <= innerHeight, 'alert and footer in view');
+  assert(a.bottom <= f.top || a.top >= f.bottom, 'the alert leaves the entire footer clear');
+  const point = {op: 'clickAt', x: b.left + b.width / 2, y: b.top + b.height / 2};
+  assert(!apply.disabled && apply.contains(document.elementFromPoint(point.x, point.y)), 'can retry without closing the alert');
+  await cdp(point);
+  assert(apply.disabled, 'pending retry');
+  await cdp(point);
+  const attempts = cmds('project.apply');
+  eq(attempts.length, 2, 'a double click retries only once');
+  eq(attempts[1].args, initial[0].args, 'same draft');
+  await reply(attempts[1], SAVED);
+  assert(byTest('result') && !byTest('apply'), 'recovered');
+`, {lang, width: 380, height: 700, gl: true});
+
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('Retry stays visible when Apply is still saving in ' + lang, `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  const button = byTest('apply');
+  button.scrollIntoView({block: 'end'});
+  await settle();
+  await click(button);
+  const first = last('cmd', 'project.apply');
+  await fail(first, {code: 'apply_busy', detail: ''});
+  await until(() => byTest('apply-unknown') && !button.disabled, 'retry available');
+  await settle();
+  const b = button.getBoundingClientRect();
+  assert(b.top >= 0 && b.bottom <= innerHeight, 'Retry is fully visible at ' + b.bottom + ' of ' + innerHeight);
+  const x = b.left + b.width / 2, y = b.top + b.height / 2;
+  assert(button.contains(document.elementFromPoint(x, y)), 'busy notice leaves Retry clear');
+  await cdp({op: 'clickAt', x, y});
+  const requests = cmds('project.apply');
+  eq(requests.length, 2, 'exactly one explicit retry');
+  eq(requests[1].args, first.args, 'same request');
+  await reply(requests[1], SAVED);
+  assert(byTest('result'), 'result recovered');
+`, {lang, width: 380, height: 700});
+
+test('Retry stays visible without undoing a deliberate scroll away from Apply', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  window.scrollTo(0, 0);
+  await settle();
+  assert(byTest('apply').getBoundingClientRect().top >= innerHeight, 'scrolled away');
+  await fail(first, {code: 'apply_busy', detail: ''});
+  await until(() => byTest('apply-unknown'), 'pending explanation');
+  await settle();
+  eq(scrollY, 0, 'no jump to the offscreen action');
+  eq(cmds('project.apply').length, 1, 'no automatic retry');
+`, {width: 380, height: 700});
+
 test('Apply refused for one staged pocket says which pocket and why', `
   await loaded();
   await place(PLAN);
