@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Select from 'primevue/select';
-import InputNumber from 'primevue/inputnumber';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
 import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiListRow, OuiSettings, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files, insert, refresh, rfid, ruler, settings as cog, tag, trash } from '@orca-plugins/ui-foundation/src/icons';
 import { s, saveSettings, deletePreset, leavePreset, tracker } from '../app/store';

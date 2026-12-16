@@ -1,7 +1,7 @@
 # Architecture
 
 Embedder ships as a pure-Python wheel, `embedder_any.whl`, which OrcaSlicer loads as a plugin. The
-sources live in `src/embedder/`, and `scripts/build.py` packs them. The tab's page is a Vue 3 + PrimeVue
+sources live in `src/embedder/`, and `scripts/build.py` packs them. The tab's page is a Vue 3 + Tailwind CSS
 project in `ui/`, built into one offline HTML file (`src/embedder/ui/app.html`) with a three.js viewer.
 
 ## Why it works on a copy

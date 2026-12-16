@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Button from 'primevue/button';
-import ProgressBar from 'primevue/progressbar';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import ProgressBar from '@orca-plugins/ui-foundation/src/ui/ProgressBar.vue';
 import { OuiBanner, OuiEmpty, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, folder, warning } from '@orca-plugins/ui-foundation/src/icons';
 import insertArt from '../assets/embedder-insert.webp';

@@ -96,8 +96,8 @@ const SAVED = {path: '/storage/saved.3mf', name: 'saved.3mf', pockets: 1, remove
 const b64 = u => btoa(String.fromCharCode(...u));
 /** Say yes to Load project again's question (asked when pockets are not applied yet). */
 async function confirmReload() {
-  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.p-dialog')), 'Load project again asks');
-  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.p-dialog')));
+  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.oui-dialog')), 'Load project again asks');
+  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.oui-dialog')));
 }
 /** Answer n mesh.chunk requests, checking that the page never has more than one in flight. */
 async function serveChunks(n) {
@@ -1185,7 +1185,7 @@ test('apply writes a copy with the staged and removed pockets; open asks OrcaSli
   await reply(last('cmd', 'project.open'), {open: 'asked'});
   assert(text(q('.oui-saved-status')).includes('asked to open') && !byTest('saved-path'), 'opened: ' + text(q('.oui-saved-status')));
   eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'pending', 'asked, not known to be open: the line is a state');
-  assert(text(byTest('saved-open')) === 'Open again' && byTest('saved-open').classList.contains('p-button-secondary'), 'asked: Open is the second try, no longer the main action');
+  assert(text(byTest('saved-open')) === 'Open again' && byTest('saved-open').classList.contains('oui-btn-secondary'), 'asked: Open is the second try, no longer the main action');
   eq([text(byTest('result-reload')), text(byTest('reload'))], ['Load project again', 'Load project again'], 'the way on is on the card, named as in the bar');
   await click(byTest('result-reload'));
   await until(() => cmds('project.load').length === 2, 'loads again');
@@ -1214,7 +1214,7 @@ test('when OrcaSlicer cannot be asked to open the copy, the result says where th
   await reply(last('cmd', 'project.open'), {open: 'none'});
   assert(text(q('.oui-saved-status')).includes('could not be started'), 'said: ' + text(q('.oui-saved-status')));
   eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'warn', 'said as a warning');
-  assert(text(byTest('saved-open')) === 'Open in OrcaSlicer' && !byTest('saved-open').classList.contains('p-button-secondary'), 'not opened: Open is still the step to do');
+  assert(text(byTest('saved-open')) === 'Open in OrcaSlicer' && !byTest('saved-open').classList.contains('oui-btn-secondary'), 'not opened: Open is still the step to do');
   eq(text(byTest('saved-path')), path, 'now the path is shown');
   eq(text(byTest('saved-copy')), 'Copy path', 'with a button to copy it');
 `);
@@ -1577,7 +1577,7 @@ for (const [width, cols] of [[1280, 'three columns'], [960, 'two columns']]) {
   const inWindow = el => box(el).height > 0 && box(el).top >= 0 && box(el).bottom <= innerHeight;
   assert(byTest('blocks'), 'with a banner above the panels');
   eq(text(byTest('blocks')), 'Embedded pockets are off for this plate. Because the print sequence is By object, and OrcaSlicer ignores pauses then. Open pockets still work.', 'which reads as one explanation');
-  assert(inWindow(byTest('add')) && !byTest('add').disabled && !byTest('add').classList.contains('p-button-secondary'), 'Add pocket, the one thing to press, as the main button');
+  assert(inWindow(byTest('add')) && !byTest('add').disabled && !byTest('add').classList.contains('oui-btn-secondary'), 'Add pocket, the one thing to press, as the main button');
   assert(qa('[data-test=plan-warning]').length === 3 && qa('[data-test=plan-warning]').every(inWindow), 'every warning of the pocket');
   assert(box(qa('[data-test=plan-warning]')[2]).bottom <= box(byTest('plan-label')).top, 'the warnings come before the facts');
   assert(inWindow(byTest('plan-pause')) && inWindow(byTest('plan-cover')), 'where it pauses and what covers it');
@@ -1859,7 +1859,7 @@ test('a cleared size field is marked and never sent: no plan, no preset, no auto
   await type(q('#f-d'), ''); q('#f-d').blur(); await settle();
   await sleep(400);
   eq(cmds('pocket.plan').length, before, 'nothing planned with a missing diameter');
-  assert(q('#f-d').classList.contains('p-invalid') || q('#f-d').closest('.p-invalid'), 'the field is marked');
+  assert(q('#f-d').classList.contains('oui-invalid') || q('#f-d').closest('.oui-invalid'), 'the field is marked');
   assert(byTest('save-preset').disabled && byTest('auto-fridge-auto').disabled, 'Save as preset and the auto pockets wait for it');
   assert(byTest('plan') && !toasts().length, 'the pocket in hand stays, with no error');
   await type(q('#f-d'), '8'); q('#f-d').blur();
@@ -1882,7 +1882,7 @@ test('deleting a preset asks first, with the way back focused', `
   assert(dialogText().includes('"Fridge 12" will be removed'), 'what will happen: ' + dialogText());
   await until(() => document.activeElement === q('[data-dlg=cancel]'), 'focus starts on the way out');
   eq(text(q('[data-dlg=cancel]')), 'Cancel', 'which is called Cancel');
-  assert(q('[data-dlg=confirm]').classList.contains('p-button-danger') && text(q('[data-dlg=confirm]')) === 'Delete', 'the action is named on the red button');
+  assert(q('[data-dlg=confirm]').classList.contains('oui-btn-danger') && text(q('[data-dlg=confirm]')) === 'Delete', 'the action is named on the red button');
   await press('Escape');
   await until(() => !dialogOpen(), 'Escape closes');
   assert(!last('cmd', 'presets.delete'), 'Escape deletes nothing');
@@ -2097,7 +2097,7 @@ const VIEWS = {
   'planned': `await loaded(${MANY}); await place(${WARNED}); await settle();`,
   'settings': `await ready(); await tab('settings');`,
   'dialog': `await ready(); await tab('settings'); await until(() => last('cmd', 'copies.status'), 'status asked');
-    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']}); await click(byTest('copies-clear')); await until(() => q('.p-dialog'), 'the question');`,
+    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']}); await click(byTest('copies-clear')); await until(() => q('.oui-dialog'), 'the question');`,
 };
 for (const [view, steps] of Object.entries(VIEWS)) for (const [width, height] of [[1280, 720], [1900, 1000], [420, 800], [380, 700], [960, 520]])
   test(`one scroll owner: ${view} at ${width}x${height}`, `

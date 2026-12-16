@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import Button from 'primevue/button';
-import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
-import InputNumber from 'primevue/inputnumber';
-import Checkbox from 'primevue/checkbox';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import SelectButton from '@orca-plugins/ui-foundation/src/ui/SelectButton.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import { OuiDisclosure, OuiHint, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, insert, magnet, plus, rfid, save, user, type OuiIconData } from '@orca-plugins/ui-foundation/src/icons';
 import PlanCard from './PlanCard.vue';
@@ -211,8 +211,8 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
 .em-warn { color: var(--oui-warning); }
 /* Two by two, four in a row where the form has room; each button keeps its icon and its whole name. */
 .oui-field:has(> .em-cuts) { container-type: inline-size; }
-.em-cuts.p-selectbutton { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 460px) { .em-cuts.p-selectbutton { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.em-cuts.oui-selectbutton { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 460px) { .em-cuts.oui-selectbutton { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .em-cut { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .em-form > .oui-panel-foot { padding: var(--oui-s3); gap: var(--oui-s3); }
 </style>

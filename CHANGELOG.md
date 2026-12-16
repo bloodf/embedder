@@ -25,6 +25,9 @@ All notable changes to this project are documented here. The format follows
 - Saved sizes keep their names, kinds and dimensions. Hex nuts use the distance across flats.
 - **Apply** saves a copy. Use **Open in OrcaSlicer** to open it, or use the path shown if opening fails.
 
+### Changed
+- Shared Orca UI foundation 6.0.0: the page's controls are the foundation's own, on Tailwind CSS 4 and Reka UI, in place of PrimeVue. They are meant to look and work as before, and there is nothing to set. The page now needs a web view from 2023 or later (Chrome 111, Safari 16.4 or newer).
+
 ## [0.14.0] - 2026-12-14
 
 ### Please test

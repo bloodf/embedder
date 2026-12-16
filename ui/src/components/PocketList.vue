@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import ExistingPockets from './ExistingPockets.vue';

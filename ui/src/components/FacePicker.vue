@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import InputNumber from 'primevue/inputnumber';
-import Select from 'primevue/select';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
 import { OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { target } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';

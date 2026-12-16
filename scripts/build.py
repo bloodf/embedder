@@ -37,8 +37,8 @@ def foundation_version():
 
 
 def third_party_licences():
-    """The licence texts of what the page bundles: the shared foundation's (Vue, PrimeVue, PrimeUIX, Lucide, Manrope)
-    and ours (three.js), sorted by file name."""
+    """The licence texts of what the page bundles: the shared foundation's (Vue, Reka UI, Tailwind CSS, tailwind-merge, clsx,
+    Lucide, Manrope) and ours (three.js), sorted by file name."""
     return sorted([*(ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses").glob("*.txt"), *(ROOT / "ui" / "licenses").glob("*.txt")])
 
 
@@ -96,7 +96,7 @@ def dist_info(project, files):
         di + "top_level.txt": "embedder\n",
     }
     meta = {k: v.encode("utf-8") for k, v in meta.items()}
-    # the Vue page bundles Vue, PrimeVue, PrimeUIX, three.js, Lucide and Manrope: their notices travel with the wheel, next to our LICENSE
+    # the Vue page bundles Vue, Reka UI, Tailwind CSS, tailwind-merge, clsx, three.js, Lucide and Manrope: their notices travel with the wheel, next to our LICENSE
     meta[di + "licenses/LICENSE"] = (ROOT / "LICENSE").read_bytes()
     for lic in third_party_licences():
         meta[di + "licenses/" + lic.name] = lic.read_bytes()

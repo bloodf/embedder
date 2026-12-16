@@ -49,7 +49,7 @@ const qa = (sel, root = document) => [...root.querySelectorAll(sel)];
 const byTest = name => document.querySelector('[data-test="' + name + '"]');
 const text = el => (el ? el.textContent.replace(/\\s+/g, ' ').trim() : '');
 const btn = (label, root = document) => qa('button', root).find(b => text(b) === label || b.getAttribute('aria-label') === label);
-const dialogEl = () => document.querySelector('.p-dialog');
+const dialogEl = () => document.querySelector('.oui-dialog');
 const dialogOpen = () => !!dialogEl();
 async function click(el) { assert(el, 'element to click'); el.click(); await settle(); }
 let __n = 0;

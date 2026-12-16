@@ -81,6 +81,13 @@ class UiAssets(unittest.TestCase):
         self.assertNotRegex(html, r"\bnew Function\b|\beval\(")
         self.assertIn("__VUE_OPTIONS_API__", (ROOT / "ui" / "vite.config.ts").read_text("utf-8"))
 
+    def test_nothing_of_primevue_is_left(self):
+        """The page is built on the foundation's own primitives (Tailwind CSS, Reka UI): no PrimeVue code, styles, licence
+        check or notice, and no :lang() pairs from a CSS target too old for logical properties (ui/vite.config.ts)."""
+        for name, text in (("app.html", page_code()), ("_assets.py", self.text)):
+            for gone in ("PrimeVue", "primevue", "PrimeUIX", "@primeuix", "p-license-host", ":lang(ae,"):
+                self.assertNotIn(gone, text, "%s in %s" % (gone, name))
+
     def test_page_has_no_sibling_leftovers(self):
         html = page_code()
         self.assertNotRegex(html, r"Kobra Control|kobracontrol|kobra-boot|U1 Control|u1control|Snapmaker|Spoolman")

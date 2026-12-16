@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const built = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
 if (built.split('__BOOT__').length !== 2) throw new Error('built page must contain __BOOT__ exactly once');
-// "@import" alone also matches PrimeVue 5's CSS sanitizer regex; only a real @import url(...)/"..." counts.
+// The bare word "@import" may sit in bundled code; only a real @import url(...)/"..." counts.
 if (/<script[^>]+src=|<link[^>]+href="http|@import\s*(?:url\(|['"])|url\(http/i.test(built)) throw new Error('built page references an external resource');
 if (/\bnew Function\b|\beval\(/.test(built)) throw new Error('built page uses eval / new Function');
 // The page as served: its script packed to fit WebView2 (scripts/pack_page.py).

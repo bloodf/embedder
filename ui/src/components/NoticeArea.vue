@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref, watchEffect } from 'vue';
 import type { Pending } from '../core/tracker';
-import Button from 'primevue/button';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiBanner } from '@orca-plugins/ui-foundation/src/components';
 import { hourglass } from '@orca-plugins/ui-foundation/src/icons';
 import { s, tracker, startup } from '../app/store';
