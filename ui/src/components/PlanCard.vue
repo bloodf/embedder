@@ -3,7 +3,8 @@ import { computed } from 'vue';
 import { OuiBanner, OuiDisclosure, OuiIcon } from '@orca-plugins/ui-foundation/src/components';
 import { layers, pause, target, warning } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { splitLead } from '../app/logic';
+import { bothBlocked, selectedStale } from '../app/project';
+import { hasPause, splitLead } from '../app/logic';
 import { locale, t, tMaybe, fmt, insertLabel } from '../core/i18n';
 
 const mm = (v: number | null | undefined) => (v == null ? '—' : fmt.number(v, 2));
@@ -11,17 +12,23 @@ const mm = (v: number | null | undefined) => (v == null ? '—' : fmt.number(v, 
 const outer = computed(() => (s.plan?.shape === 'circle' ? '' : (s.plan?.outer ?? []).map(v => fmt.number(v, 2)).join(' × ')));
 /** The fit in the shape's own terms: a circle's diameter, a hexagon across its flats, a square's side, x × y. */
 const fit = computed(() => {
-  const [x, y, h] = (s.plan?.size ?? []).map(v => fmt.number(v, 2));
-  if (h == null) return '';
+  const [x, y] = (s.plan?.size ?? []).map(v => fmt.number(v, 2));
+  const depth = s.plan?.depth ?? s.plan?.size?.[2];
+  if (depth == null) return '';
   const shape = s.plan?.shape;
   const across = shape === 'circle' ? t('fit.circle', { d: x }) : shape === 'hexagon' ? t('fit.hexagon', { d: x })
     : shape === 'square' ? t('fit.square', { d: x }) : t('fit.rectangle', { x, y });
-  return t('fit.deep', { fit: across, h });
+  return t('fit.deep', { fit: across, h: mm(depth) });
 });
 /** Warnings and the note as banners: the first sentence is the bold lead, the rest the text after it. */
 const warnings = computed(() => (s.plan?.warnings ?? []).map(w => [w, ...splitLead(tMaybe(`warn.${w}`, w))] as const));
 const note = computed(() => splitLead(s.note));
-const planned = computed(() => !!s.hit && !!s.plan && !s.plan.blocked);
+const stale = computed(selectedStale);
+const reason = computed(() => {
+  const block = s.plan?.blocked;
+  return bothBlocked.value || (block ? tMaybe(`block.${block.code}`, block.detail || block.code) : '');
+});
+const planned = computed(() => !stale.value && !!s.hit && !!s.plan && !s.plan.blocked);
 /** "· top · embedded" after the insert: on which face, how. */
 const how = computed(() => {
   const p = s.plan, lower = (text: string) => text.toLocaleLowerCase(locale.value);
@@ -32,7 +39,8 @@ const how = computed(() => {
  *  a drag, which would have it read out on every step of the pointer. */
 const at = computed(() => {
   const [x, y, z] = (s.plan?.point ?? s.hit?.point ?? [0, 0, 0]).map(v => fmt.number(v, 1));
-  return t(s.spin ? 'plan.atTurned' : 'plan.atValue', { x, y, z, spin: fmt.number(s.spin ?? 0, 0) });
+  const spin = s.plan?.shape === 'slot' ? null : s.planArgs?.spin;
+  return t(spin ? 'plan.atTurned' : 'plan.atValue', { x, y, z, spin: fmt.number(spin ?? 0, 0) });
 });
 </script>
 
@@ -42,17 +50,20 @@ const at = computed(() => {
      out for itself is behind Dimensions. Add pocket (under it) points here. -->
 <template>
   <section class="em-plan" data-test="plan" aria-labelledby="plan-h">
-    <div id="em-plan-state" class="oui-hero em-plan-block" :data-tone="s.hit && s.plan?.blocked ? 'warn' : undefined" :aria-live="s.dragging ? 'off' : 'polite'">
+    <div id="em-plan-state" class="oui-hero em-plan-block" :data-tone="reason ? 'warn' : undefined" :aria-live="s.dragging ? 'off' : 'polite'">
       <h3 id="plan-h" class="oui-label">{{ t('plan.title') }}</h3>
-      <p v-if="!s.hit" class="em-note" data-test="plan-empty"><OuiIcon :icon="target" :size="16" />{{ t(s.webgl === false ? 'plan.emptyFallback' : 'plan.empty') }}</p>
-      <p v-else-if="s.plan?.blocked" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
-        {{ t('plan.blocked', { reason: tMaybe(`block.${s.plan.blocked.code}`, s.plan.blocked.detail || s.plan.blocked.code) }) }}</p>
+      <p v-if="reason" class="em-note" data-test="plan-blocked"><OuiIcon :icon="warning" tone="warn" :size="16" />
+        {{ t('plan.blocked', { reason }) }}</p>
+      <p v-else-if="!s.hit" class="em-note" data-test="plan-empty"><OuiIcon :icon="target" :size="16" />{{ t(s.webgl === false ? 'plan.emptyFallback' : 'plan.empty') }}</p>
+      <p v-else-if="stale" class="em-note em-warn">{{ t('list.stale') }}</p>
       <template v-else-if="s.plan">
         <OuiBanner v-for="[w, lead, rest] in warnings" :key="w" tone="warn" :title="lead" data-test="plan-warning"><template v-if="rest">{{ rest }}</template></OuiBanner>
         <dl class="em-facts oui-num">
-          <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label) }}</span>{{ how }}</dd>
+          <dt>{{ t('plan.insert') }}</dt><dd><span data-test="plan-label">{{ insertLabel(s.plan.label, s.plan.insert) }}</span>{{ how }}<template v-if="s.plan.polarity"> · {{ t(`polarity.${s.plan.polarity}`) }}</template></dd>
           <template v-if="s.plan.mode === 'embedded'">
-            <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>
+            <template v-if="hasPause(s.plan)">
+              <dt><OuiIcon :icon="pause" :size="14" />{{ t('plan.pause') }}</dt><dd data-test="plan-pause">Z {{ mm(s.plan.pause_z) }} {{ t('unit.mm') }}</dd>
+            </template>
             <dt><OuiIcon :icon="layers" :size="14" />{{ t('plan.cover') }}</dt><dd data-test="plan-cover">{{ mm(s.plan.cover) }} {{ t('unit.mm') }}</dd>
           </template>
         </dl>

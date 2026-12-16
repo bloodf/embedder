@@ -6,7 +6,7 @@ OrcaSlicer v2.5.0 (the pause and raft rules rechecked against v2.5.3, including 
 `src/libslic3r/GCode/ToolOrdering.cpp`, plus a real project file and the spike described at the end.
 The code is `src/embedder/threemf.py` (reading and writing) and `src/embedder/geometry.py` (transforms).
 
-Embedder edits XML as text and copies every zip entry it does not edit byte for byte. Nothing is
+Embedder uses XML parser offsets to edit individual elements and copies untouched entries byte for byte. Nothing is
 extracted to disk. A copy is written through a temporary file next to the output, and an existing file
 is never overwritten.
 
@@ -36,7 +36,7 @@ Checked against a real Orca 3MF. A negative part has three pieces, all with the 
 1. A mesh `<object id="N" type="other">` in the model file that holds the parent's parts (the file of the
    parent's first part), with vertices and triangles in the pocket's local frame. When the file declares the
    production namespace, the object gets a fresh `p:UUID`.
-2. A `<component objectid="N" transform="...">` under the parent object in `3D/3dmodel.model`. It
+2. A `<component objectid="N" transform="...">` inside the parent object's `<components>` in `3D/3dmodel.model`. It
    copies the `p:path` of the object's other components and gets a fresh UUID. The `transform` is 12
    numbers (3MF order: the first three columns of the matrix, then the translation) and holds the part's
    matrix.
@@ -59,7 +59,14 @@ A magnet with a polarity carries it before the mode: `Embedder 6x3 magnet (N up)
 part's name when it saves a project, so the polarity is still there when the copy is applied again and its pause
 says it once more. The name is how a later load recognises it (`^Embedder (.+?)(?: \(([NS]) up\))? \((embedded|open)\)$`,
 subtype `negative_part`) and offers to remove or re-apply it. Parts without that pattern are never touched.
-Removing a part deletes its `<component>`, its mesh `<object>` and its `<part>` entry.
+
+Saved and custom sizes include a suffix with the insert kind, dimensions and escaped id,
+as in `Embedder Workshop [magnet 7x3 mm #user-1] (S up) (open)`. The suffix distinguishes
+different sizes with the same display name after reload, even after a preset is deleted. Older parts
+without this information retain their original label. Their exact custom dimensions cannot be recovered.
+
+Removing a part deletes its `<component>` and `<part>` entry. The mesh `<object>` stays in the
+file as long as a component or build item still references it.
 
 ### The matrix
 
@@ -73,7 +80,8 @@ all get the same part, so Embedder only plans on objects whose instances differ 
 On a multi-plate project the plate's origin is offset by the bed size with a 20 percent gap
 (`PLATE_GAP = 0.2`, from Orca's logical plate gap, 1.2 x the bed size). A build item belongs to the first
 plate listed for it in `model_settings.config` (`<plate>/<model_instance>`, object id plus instance
-number); an instance missing from those lists goes to the first plate whose area its bounding box touches.
+number). An unlisted instance goes to the first plate its bounding box touches. When the bed
+bounds are known, this check also excludes parked instances from a single plate.
 
 For an object whose meshes sit inline in the main model, the new mesh `<object>` is written right before
 the object that references it, and the new `<component>` copies its `p:path` (if any) from the component
@@ -111,13 +119,14 @@ of the object's first part, which names the file the new mesh went into.
 - Each `<plate>` carries `<plate_info id="N"/>` and a `<mode value="..."/>` line. If the file is missing,
   Embedder creates it, with the same zip metadata date as the main model; a new plate block gets
   `SingleExtruder` when the project has one filament, otherwise `MultiExtruder`, and an existing block
-  keeps its mode. A plate block left with no entries is dropped, and no file is written when there is
+keeps its mode. An empty plate block with extra metadata is kept. No new file is written when there is
   nothing to pause. `<layer>` entries without a `top_z` are kept as they are and ignored when reading.
 
-On apply, Embedder replaces every entry on the plate whose `extra` starts with `Embedder:` and keeps all
-the others (color changes and hand-made pauses stay). Entries are sorted by `top_z`. If a non-Embedder
-entry already sits within 0.001 mm of a pause height, Embedder keeps it and adds no pause there (the
-`existing_gcode_at_layer` warning).
+On Apply, Embedder replaces its own pauses (type 1, empty G-code and an `extra` starting with `Embedder:`).
+It keeps custom commands, color changes, other pauses and unrelated XML. It refuses ambiguous plate or
+component layouts before saving a copy. A user entry less than 0.001 mm from a target height
+suppresses the new pause (`existing_gcode_at_layer`). An entry at 19.25 mm and a target at
+19.20 mm remain separate in the XML. Check how the host resolves nearby heights on the layer slider.
 
 ### Where the pause goes
 

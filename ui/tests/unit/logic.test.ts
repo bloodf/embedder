@@ -59,6 +59,14 @@ test('pauses group embedded pockets by height, lowest first', () => {
   assert.deepEqual(pauseSummary([]), []);
 });
 
+test('a suppressed or stale plan never contributes a promised stop', () => {
+  const other = staged(1, 19.2, 'magnet');
+  const gone = staged(2, 3.8, 'magnet');
+  other.plan.warnings = ['existing_gcode_at_layer'];
+  gone.stale = true;
+  assert.deepEqual(pauseSummary([other, gone]), []);
+});
+
 test('a pocket on an object with copies counts once per copy', () => {
   const two: Staged = { key: 1, args: {} as Staged['args'], plan: { mode: 'embedded', pause_z: 5.4, label: '6x3 magnet', copies: 2, blocked: null, preview: null } };
   assert.deepEqual(pauseSummary([two, staged(2, 5.4, '6x3 magnet')]), [{ z: 5.4, items: [{ label: '6x3 magnet', n: 3 }] }]);
@@ -74,6 +82,31 @@ test('the viewer shows only the selected object\'s staged pockets', () => {
   nfc.plan.kind = 'nfc';
   assert.deepEqual(previewsFor([at(1, 0), nfc], 0).map(p => p.kind), ['magnet', 'nfc'], 'each preview carries the kind that colours it');
   assert.deepEqual(previewsFor([at(1, 0), at(2, 1), at(7, 0)], 0).map(p => p.n), [1, 3], 'and its number in the whole list, the one its row shows');
+});
+
+test('shared previews transform the geometry and anchor into the selected copy', () => {
+  const row = staged(1, 19.2, 'magnet');
+  row.args = { object: 0, part: 1, tri: 2, point: [70, 110, 20] } as Staged['args'];
+  row.plan.instances = [{ object: 1, matrix: [0,-1,0,260, 1,0,0,40, 0,0,1,0, 0,0,0,1] }];
+  row.plan.preview = { positions: [70,110,19, 72,110,19, 70,112,19], indices: [0,1,2] };
+  const copy = previewsFor([row], 1)[0];
+  assert.deepEqual(copy.positions, [150,110,19, 150,112,19, 148,110,19]);
+  assert.deepEqual(copy.base.point, [150,110,20]);
+  assert.equal(copy.shared, true);
+  assert.equal(previewsFor([row], 2).length, 0);
+  assert.equal(previewsFor([row], 1, 1).length, 0);
+  assert.deepEqual(previewsFor([row], 0)[0].positions, row.plan.preview.positions);
+});
+
+test('same-named inserts stay separate by identity and size', () => {
+  const rows = [7, 8, 7].map((d, i) => {
+    const row = staged(i, 19.2, 'NFC card');
+    row.plan.insert = { id: 'user-' + d, name: 'NFC card', shape: 'disc', kind: 'magnet', d, t: 3, builtin: false };
+    return row;
+  });
+  for (const counts of [insertsNeeded(rows), pauseSummary(rows)[0].items]) {
+    assert.deepEqual(counts.map(i => [i.insert?.id, i.n]), [['user-7', 2], ['user-8', 1]]);
+  }
 });
 
 test('hold advisories are shared by the fridge pockets of an object; a pocket keeps its own warnings', () => {

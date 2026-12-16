@@ -20,10 +20,12 @@ import fake_orca  # noqa: E402
 
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
 DIST_INFO = "embedder-%s.dist-info/" % PROJECT["version"]
+# every bundled licence notice: the shared foundation's, and ours (three.js)
+LICENCES = ("AriaHidden", "Clsx", "FloatingUI", "Lucide", "Manrope", "Ohash", "RekaUI", "TailwindCSS", "TailwindMerge",
+            "TanStackVirtual", "Three", "Vue", "VueUse")
 EXPECTED = {"embedder/%s.py" % n for n in ("__init__", "_assets") + build.MODULES} | {"embedder/app.html"} | {
-    DIST_INFO + n for n in ("METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE", "licenses/PrimeUIX.txt",
-                            "licenses/PrimeVue.txt", "licenses/Vue.txt", "licenses/Three.txt", "licenses/Lucide.txt",
-                            "licenses/Manrope.txt")}
+    DIST_INFO + n for n in ("METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE",
+                            *("licenses/%s.txt" % n for n in LICENCES))}
 # (?<![.\w]): a JS method call such as RegExp .exec( in the embedded page is not Python exec().
 FORBIDDEN = re.compile(r"(?<![.\w])exec\(|(?<![.\w])eval\(|__import__|importlib")
 MAX_PY_BYTES = 150_000   # Orca Cloud review rejects files over 150 kB
@@ -56,7 +58,7 @@ class WheelTests(unittest.TestCase):
         (notices,) = [ast.literal_eval(n.value) for n in tree.body
                       if isinstance(n, ast.Assign) and [t.id for t in n.targets] == ["THIRD_PARTY_NOTICES"]]
         shipped = sorted([*(ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses").glob("*.txt"), *(ROOT / "ui" / "licenses").glob("*.txt")])
-        self.assertEqual(set(notices), {"Lucide", "Manrope", "PrimeUIX", "PrimeVue", "Three", "Vue"})
+        self.assertEqual(set(notices), set(LICENCES))
         for lic in shipped:
             self.assertEqual(notices[lic.stem], lic.read_text("utf-8"), lic.name)
 

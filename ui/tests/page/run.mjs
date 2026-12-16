@@ -78,11 +78,26 @@ const toasts = () => qa('.oui-toasts .oui-toast');
 const alerts = () => [...qa('.oui-toast[role=alert]').map(toastText), ...qa('[role=alert] .oui-banner').map(text)].join(' | ');
 const answered = new Set();
 const open = name => cmds(name).filter(m => !answered.has(m.id));
+// Trigger the next matching deadline without delaying the rest of the page or its animation frames.
+const deadline = ms => {
+  const real = window.setTimeout;
+  let due;
+  window.setTimeout = (fn, wait, ...a) => {
+    if (wait === ms) {
+      window.setTimeout = real;
+      due = () => fn(...a);
+      return -1;
+    }
+    return real(fn, wait, ...a);
+  };
+  return async () => { assert(due, 'deadline installed for ' + ms); due(); await settle(); };
+};
+const SAVED = {path: '/storage/saved.3mf', name: 'saved.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0};
 const b64 = u => btoa(String.fromCharCode(...u));
 /** Say yes to Load project again's question (asked when pockets are not applied yet). */
 async function confirmReload() {
-  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.p-dialog')), 'Load project again asks');
-  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.p-dialog')));
+  await until(() => qa('button').some(b => text(b) === 'Load project again' && b.closest('.oui-dialog')), 'Load project again asks');
+  await click(qa('button').find(b => text(b) === 'Load project again' && b.closest('.oui-dialog')));
 }
 /** Answer n mesh.chunk requests, checking that the page never has more than one in flight. */
 async function serveChunks(n) {
@@ -103,9 +118,9 @@ async function loaded(project) {
   await serveChunks(5);
   await until(() => !byTest('fallback-place').disabled, 'meshes ready');
 }
-async function place(plan) {
+async function place(plan, button = 'fallback-place') {
   const before = cmds('pocket.plan').length;
-  await click(byTest('fallback-place'));
+  await click(byTest(button));
   await until(() => cmds('pocket.plan').length > before, 'plan sent');
   if (plan) await reply(last('cmd', 'pocket.plan'), plan);
   return last('cmd', 'pocket.plan');
@@ -425,6 +440,8 @@ test('the plan names the pocket shape, its fit in the shape\'s own terms and how
   eq([text(byTest('plan-shape')), text(byTest('plan-size'))], ['Square · corner vents for air and glue', '6.40 mm sides · 3.20 mm deep'], 'a square by its side');
   await place({...PLAN, shape: 'circle', size: [6.4, 6.4, 3.2], outer: [6.41, 6.41]});
   eq([text(byTest('plan-shape')), text(byTest('plan-size'))], ['Circle · no vents', 'Ø6.40 mm · 3.20 mm deep'], 'a circle by its diameter');
+  await place({...PLAN, shape: 'circle', mode: 'open', size: [6.4, 6.4, 4.2], depth: 3.2});
+  eq(text(byTest('plan-size')), 'Ø6.40 mm · 3.20 mm deep', 'the opening ends at the part surface');
   assert(!byTest('plan-outer'), 'a circle has no vents to add');
   await place({...PLAN, face: 'side', shape: 'slot', size: [6.4, 3.4, 6.2], outer: [7.4, 3.9]});
   eq([text(byTest('plan-shape')), text(byTest('plan-outer'))], ['Slot · corner vents for air and glue', '7.40 × 3.90 mm'], 'an insert on edge too');
@@ -484,7 +501,8 @@ test('embedded on a side face the shape picker is off and says why; Open turns i
   await loaded();
   await place({...PLAN, face: 'side', shape: 'slot', size: [6.4, 3.4, 6.2], outer: [7.4, 3.9]});
   assert(qa('[data-test=pocket-shape] button').every(b => b.disabled), 'every shape off');
-  eq(text(byTest('pocket-shape-slot')), 'On a side face an embedded insert stands on edge in a slot. The shape applies to flat faces and open pockets.', 'why');
+  eq(text(byTest('pocket-shape-slot')), 'The slot follows the wall. Shape and rotation apply to flat faces and open pockets.', 'why');
+  assert(q('#f-spin').disabled, 'fixed slot orientation');
   assert(!byTest('pocket-shape-slot').closest('.oui-hint-bubble'), 'why the picker is off stays on screen');
   eq(q('[data-test=pocket-shape]').getAttribute('aria-describedby'), 'cut-help', 'the note describes the picker');
   const before = cmds('pocket.plan').length;
@@ -492,6 +510,7 @@ test('embedded on a side face the shape picker is off and says why; Open turns i
   await until(() => cmds('pocket.plan').length > before, 'Open is planned');
   await reply(last('cmd', 'pocket.plan'), {...PLAN, mode: 'open', face: 'side'});
   assert(qa('[data-test=pocket-shape] button').every(b => !b.disabled) && !byTest('pocket-shape-slot'), 'an open pocket takes any shape');
+  assert(!q('#f-spin').disabled, 'open rotation is back');
   eq(cmds('settings.save').length, 0, 'nothing stored');
 `);
 
@@ -511,6 +530,144 @@ test('a preset chosen before the settings came takes its kept shape once hello a
   await serveChunks(5);
   eq(qa('[data-test=pocket-shape] button').filter(b => b.getAttribute('aria-pressed') === 'true').map(text), ['Circle'], 'the kept shape');
 `);
+
+// The object index selects a build item. Its model id is the identity shared by copies.
+const lids = `
+  const lid = (i, id, extra) => object(i, {name: 'Tampa', id, ...extra});
+  const pair = [lid(0, '3'), lid(1, '3', {instance: 1})];
+  const modes = () => qa('[data-test=mode] button');
+  const openProject = async project => {
+    await ready(); await click(byTest('load'));
+    await reply(last('cmd', 'project.load'), {...PROJECT, existing: [], ...project});
+    await serveChunks(5);
+  };
+`;
+
+test('object targets: incompatible copies block both modes before a pick, even with a plate block', lids + `
+  // Same orientation but scales 1 and 1.5: only the host knows why the transforms are incompatible.
+  await openProject({blocks: ['raft'], objects: pair.map(o => ({...o, embedded_block: 'raft', blocked_for_both: 'instances_differ'}))});
+  const note = text(byTest('embedded-block'));
+  assert(note.includes('scale') && !/tilt|Use Open/.test(note), 'transform reason, no invented tilt: ' + note);
+  assert(modes().length === 2 && modes().every(b => b.disabled), 'neither mode works');
+  assert(!text(byTest('blocks')).includes('Open pockets still work'), 'plate banner does not contradict the object');
+  assert(byTest('add').disabled && byTest('fallback-place').disabled && byTest('auto-fridge-auto').disabled, 'no placement on this object');
+  eq(cmds('pocket.plan').length, 0, 'no pick needed');
+`);
+
+test('object targets: an invalid transform does not hide a viable Open on another plate', lids + `
+  await openProject({objects: [lid(0, '3', {blocked_for_both: 'invalid_transform'}),
+    lid(1, '4', {blocked_for_both: null, embedded_block: 'instances_other_plate'})]});
+  assert(text(byTest('embedded-block')).includes('invalid') && modes().every(b => b.disabled), 'invalid transform explained');
+  await choose(byTest('object'), 'Tampa #4');
+  await serveChunks(5);
+  eq(modes().map(b => b.disabled), [true, false], 'only Embedded disabled');
+  assert(text(byTest('embedded-block')).includes('another plate') && text(byTest('embedded-block')).includes('Use Open'), 'offer Open');
+  const m = await place({...PLAN, mode: 'open', pause_z: null});
+  eq([m.args.object, m.args.mode], [1, 'open'], 'the chosen second object in Open');
+  assert(!byTest('add').disabled, 'can add it');
+`);
+
+for (const mode of ['embedded', 'open']) test('object targets: older host reports the block in the ' + mode + ' plan', lids + `
+  await loaded({...PROJECT, objects: pair});
+  if ('${mode}' === 'open') await click(modes()[1]);
+  await place({mode: '${mode}', blocked: {code: 'instances_differ', detail: 'host text'}, preview: null});
+  const note = text(byTest('embedded-block'));
+  assert(modes().every(b => b.disabled) && note.includes('scale') && !/tilt|Use Open|host text/.test(note), note);
+  assert(text(byTest('plan-blocked')).includes('scale') && byTest('add').disabled, 'explained by the plan too');
+`);
+
+test('object targets: equal names have stable ids in selection, review, hold advice and omissions', lids + `
+  await loaded({...PROJECT, objects: [lid(0, '3'), lid(1, '4'), object(2, {name: 'Base', id: '5'})], existing: []});
+  await click(byTest('object'));
+  eq(qa('[role=option]').map(text), ['Tampa #3', 'Tampa #4', 'Base'], 'only ambiguous names get ids');
+  await click(qa('[role=option]')[0]);
+  await click(q('#f-fridge-all')); await click(byTest('auto-fridge-1'));
+  const args = {object: 0, part: 0, tri: 0, point: [110,110,0], mode: 'embedded', preset: 'magnet-disc-6x3', fridge: true};
+  await reply(last('cmd','pocket.auto_fridge'), {count: 1, short: true, items: [{args, plan: {...PLAN, warnings: ['hold_uncertain']}}],
+    skipped: [{object: 1, name: 'Tampa', code: 'cut_object'}]});
+  await until(() => toasts().length, 'skipped object');
+  assert(toasts().some(t => toastText(t).includes('Tampa #4') && toastText(t).includes('connector')), 'the omitted object and why');
+  assert(text(byTest('hold-warnings')).includes('Tampa #3'), 'hold advice for the placed object');
+  assert(rows('staged')[0][1].startsWith('Tampa #3 ·') && !text(byTest('staged')).includes('shared'), 'different objects');
+`);
+
+test('object targets: shared pocket names the source and scope before addition, removal and undo', lids + `
+  const old = {...PROJECT.existing[0], id: '3:9', kind: 'magnet', object: 0, object_name: 'Tampa', object_id: '3', instance: 0, copies: 2, point: [100,110,17]};
+  await loaded({...PROJECT, objects: pair, existing: [old]});
+  eq(text(byTest('project')), 'cube · plate 1 of 2 · 1 object', 'two instances of one object');
+  assert(!byTest('auto-fridge-all'), 'one object, even for automatic placement');
+  const bin = () => document.getElementById('rm-3:9');
+  const shared = (s, copy) => s.includes('Tampa (copy ' + copy + ')') && /shared/i.test(s) && s.includes('2 copies on this plate');
+  assert(shared(text(byTest('existing')), 1) && shared(bin().getAttribute('aria-label'), 1), 'visible and accessible before removal');
+  await choose(byTest('object'), 'Tampa (copy 2)'); await serveChunks(5);
+  const m = await place({...PLAN, copies: 2});
+  assert(shared(text(byTest('object').closest('.oui-field')), 2), 'shared target before Add');
+  await click(byTest('add')); await click(bin());
+  assert(shared(text(byTest('staged')), 2) && shared(text(byTest('existing')), 1), 'both sources survive review');
+  assert(shared(bin().getAttribute('aria-label'), 1) && text(byTest('summary')).includes('1 pocket to add and 1 pocket to remove'), 'undo and pocket counts');
+  eq(qa('[data-test=inserts] li').map(text), ['2 Ø6 × 3 mm disc'], 'two physical inserts after removal');
+  await click(bin()); eq(qa('[data-test=inserts] li').map(text), ['4 Ø6 × 3 mm disc'], 'undo restores both inserts');
+  await click(bin()); await click(byTest('apply'));
+  const applied = last('cmd','project.apply').args;
+  eq([applied.pockets.map(x => x.object), applied.remove, m.args.object], [[1], ['3:9'], 1], 'one change each, original index and id');
+`);
+
+test('object targets: same name and copies together, without assuming that every copy prints', lids + `
+  await loaded({...PROJECT, objects: [...pair, lid(2, '4')], existing: []});
+  await click(byTest('object'));
+  eq(qa('[role=option]').map(text), ['Tampa #3 (copy 1)', 'Tampa #3 (copy 2)', 'Tampa #4'], 'names and copies are independent');
+  await click(qa('[role=option]')[0]);
+  await place({...PLAN, copies: 1}); await click(byTest('add'));
+  assert(text(byTest('staged')).includes('2 copies on this plate'), 'shared geometry');
+  eq(qa('[data-test=inserts] li').map(text), ['1 Ø6 × 3 mm disc'], 'host supplied one printable copy');
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  assert(!/shared/i.test(text(byTest('object').closest('.oui-field'))), 'no spill to the namesake');
+  assert(text(byTest('staged')).includes('Tampa #3 (copy 1)'), 'the row keeps its own source');
+`);
+
+test('object targets: retained model id without a source never invents a copy or a printable count', lids + `
+  const old = {...PROJECT.existing[0], id: '3:9', object_name: 'Tampa', object_id: '3', copies: 0};
+  await loaded({...PROJECT, objects: [...pair, lid(2, '4')], existing: [old]});
+  const bin = document.getElementById('rm-3:9');
+  for (const s of [text(byTest('existing')), bin.getAttribute('aria-label')]) {
+    assert(s.includes('Tampa #3') && s.includes('2 copies on this plate') && !s.includes('(copy '), 'only known scope: ' + s);
+  }
+  assert(!byTest('inserts') && !byTest('pauses'), 'zero printable copies');
+  await click(bin); await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.remove, ['3:9'], 'one removal, no extra prompt');
+`);
+
+test('object targets: a 3D pick on a blocked object cannot plan, another object still works', lids + `
+  await loaded3d({...PROJECT, objects: [lid(0, '3', {blocked_for_both: 'invalid_transform'}), lid(1, '4')], existing: []});
+  assert(text(byTest('viewer')).includes('Tampa #3') && !q('.em-hint'), 'the blocked view is named');
+  eq(await clickAt(TOP_A), null, 'no plan on the blocked target');
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  await until(() => text(q('[data-test=viewer] .oui-panel-meta')).includes('mm'), 'second view');
+  assert(text(byTest('viewer')).includes('Tampa #4') && modes().every(b => !b.disabled), 'mode state follows the target');
+  eq((await place3d(TOP_A)).args.object, 1, 'the second target can be planned');
+`, {gl: true});
+
+for (const [lang, scale, invalid, shared, both] of [
+  ['en', 'scales', 'invalid', 'Shared pocket', 'Neither Embedded nor Open'],
+  ['pt_BR', 'escalas', 'inválida', 'Bolso compartilhado', 'Embutido e Aberto estão indisponíveis'],
+  ['es', 'escalas', 'no válida', 'Alojamiento compartido', 'Ni Incrustado ni Abierto'],
+  ['de', 'Skalierung', 'ungültig', 'Gemeinsame Tasche', 'Eingebettet und Offen'],
+  ['zh_CN', '缩放比例', '无效', '共用凹槽', '内嵌和外露均不可用'],
+  ['pl_PL', 'skale', 'nieprawidłowe', 'Wspólna kieszeń', 'Oba tryby są niedostępne'],
+  ['ru_RU', 'масштаб', 'недопустимое', 'Общий карман', 'Оба режима недоступны'],
+]) test('object targets: copy scope and both transform reasons in ' + lang, lids + `
+  const copies = pair.map(o => ({...o, blocked_for_both: 'instances_differ'}));
+  await openProject({objects: [...copies, lid(2, '4', {blocked_for_both: 'invalid_transform'})]});
+  const note = () => text(byTest('embedded-block'));
+  assert(note().includes('${scale}') && note().includes('${both}'), 'scaling: ' + note());
+  assert(modes().every(b => b.disabled && b.getAttribute('aria-pressed') !== 'true'), 'no selected alternative');
+  const field = text(byTest('object').closest('.oui-field'));
+  assert(field.includes('Tampa #3') && field.includes('${shared}') && field.includes('2'), field);
+  await choose(byTest('object'), 'Tampa #4'); await serveChunks(5);
+  assert(note().includes('${invalid}') && note().includes('${both}'), 'invalid transform: ' + note());
+  assert(!document.body.innerText.includes('invalid_transform') && !document.body.innerText.includes('{reason}'), 'no raw key or placeholder');
+  assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'no horizontal overflow');
+`, {lang, width: 420});
 
 test('a blocked embedded plan says why and offers Open', `
   await loaded();
@@ -963,7 +1120,7 @@ test('a toast sits bottom-right with a Close button, and goes when closed', `
   await ready();
   await tab('settings');
   await until(() => last('cmd', 'copies.status'), 'status asked');
-  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2});
+  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']});
   await click(byTest('copies-clear'));
   await yes();
   await until(() => last('cmd', 'copies.clear'), 'clear sent');
@@ -1021,13 +1178,14 @@ test('apply writes a copy with the staged and removed pockets; open asks OrcaSli
   assert(!byTest('saved-path') && !text(byTest('result')).includes('cube-embedder') && !text(byTest('result')).includes('/storage'), 'no file name and no folder while all is well: ' + text(byTest('result')));
   assert(!byTest('apply') && !byTest('viewer') && !byTest('no3d') && !byTest('preset'), 'the job is over: no more staging on this copy');
   assert(text(byTest('result')).includes('Load project'), 'result asks for a new load: ' + text(byTest('result')));
+  eq(cmds('project.open').length, 0, 'Apply only saves the file');
   await click(byTest('saved-open'));
   await until(() => last('cmd', 'project.open'), 'open sent');
   eq(last('cmd', 'project.open').args, {path}, 'open arguments');
   await reply(last('cmd', 'project.open'), {open: 'asked'});
   assert(text(q('.oui-saved-status')).includes('asked to open') && !byTest('saved-path'), 'opened: ' + text(q('.oui-saved-status')));
   eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'pending', 'asked, not known to be open: the line is a state');
-  assert(text(byTest('saved-open')) === 'Open again' && byTest('saved-open').classList.contains('p-button-secondary'), 'asked: Open is the second try, no longer the main action');
+  assert(text(byTest('saved-open')) === 'Open again' && byTest('saved-open').classList.contains('oui-btn-secondary'), 'asked: Open is the second try, no longer the main action');
   eq([text(byTest('result-reload')), text(byTest('reload'))], ['Load project again', 'Load project again'], 'the way on is on the card, named as in the bar');
   await click(byTest('result-reload'));
   await until(() => cmds('project.load').length === 2, 'loads again');
@@ -1056,7 +1214,7 @@ test('when OrcaSlicer cannot be asked to open the copy, the result says where th
   await reply(last('cmd', 'project.open'), {open: 'none'});
   assert(text(q('.oui-saved-status')).includes('could not be started'), 'said: ' + text(q('.oui-saved-status')));
   eq(q('.oui-saved-status .oui-status').getAttribute('data-state'), 'warn', 'said as a warning');
-  assert(text(byTest('saved-open')) === 'Open in OrcaSlicer' && !byTest('saved-open').classList.contains('p-button-secondary'), 'not opened: Open is still the step to do');
+  assert(text(byTest('saved-open')) === 'Open in OrcaSlicer' && !byTest('saved-open').classList.contains('oui-btn-secondary'), 'not opened: Open is still the step to do');
   eq(text(byTest('saved-path')), path, 'now the path is shown');
   eq(text(byTest('saved-copy')), 'Copy path', 'with a button to copy it');
 `);
@@ -1130,7 +1288,7 @@ test('settings show the saved values and the user presets', `
   assert(byTest('presets-empty'), 'no user presets');
 `);
 
-test('a changed setting is saved by itself and plans the staged pockets again; one that no longer fits is dropped, saying so', `
+test('a changed setting is saved and replans the staged pockets, explaining a missing preset', `
   await loaded();
   const m = await place(PLAN);
   await click(byTest('add'));
@@ -1151,7 +1309,7 @@ test('a changed setting is saved by itself and plans the staged pockets again; o
   await reply(first, {...PLAN, size: [6.8, 6.8, 3.2]});
   await until(() => cmds('pocket.plan').length > before + 1, 'second staged pocket planned again');
   await fail(last('cmd', 'pocket.plan'), {code: 'unknown_preset', detail: 'user-x'});
-  await until(() => alerts().includes('no longer fit'), 'drop notice');
+  await until(() => alerts().includes('saved size is missing'), 'missing preset notice');
   assert(alerts().includes('Lid magnet'), 'names the dropped pocket: ' + alerts());
   await tab('embed');
   assert(text(byTest('staged')).includes('Ø6 × 3 mm disc') && !text(byTest('staged')).includes('Lid magnet'), 'staged: ' + text(byTest('staged')));
@@ -1223,15 +1381,19 @@ test('auto fridge keeps pockets placed by hand on the bottom and replaces only i
   await loaded();
   await place({...PLAN, face: 'bottom'});
   await click(byTest('add'));
+  await click(qa('[data-test=polarity] button').at(-1));
   const auto = (x) => ({args: {object: 0, part: 0, tri: 0, point: [x, 110, 0], preset: 'magnet-disc-6x3', mode: 'embedded', fridge: true},
     plan: {...PLAN, face: 'bottom', pause_z: 3.8, point: [x, 110, 0]}});
   await click(byTest('auto-fridge-2'));
   await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  eq(last('cmd', 'pocket.auto_fridge').args.polarity, 'S', 'auto keeps the polarity');
+  eq(last('cmd', 'pocket.auto_fridge').args.others.length, 1, 'avoid the manual pocket');
   await reply(last('cmd', 'pocket.auto_fridge'), {count: 2, short: false, items: [auto(104), auto(116)]});
   await settle();
   eq(rows('staged').length, 3, 'the pocket placed by hand stays next to the two auto ones');
   await click(byTest('auto-fridge-1'));
   await until(() => cmds('pocket.auto_fridge').length === 2, 'second press sent');
+  eq(last('cmd', 'pocket.auto_fridge').args.others.length, 1, 'replace prior auto cuts, avoid the manual one');
   await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: false, items: [auto(110)]});
   await settle();
   eq(rows('staged').length, 2, 'a second press replaces the first auto set, not the hand-placed pocket');
@@ -1257,6 +1419,77 @@ test('a kept embedded pocket that can no longer pause says why on its row and ho
   assert(!byTest('existing-block') && !byTest('apply').disabled, 'marked for removal: Apply works');
 `);
 
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('insert identity and nut flats in ' + lang, `
+  const nut = {id: 'user-nut', name: 'Hex 7', kind: 'nut', shape: 'disc', d: 7, t: 3, builtin: false};
+  const magnet = {id: 'user-card', name: 'NFC card', kind: 'magnet', shape: 'disc', d: 7, t: 3, builtin: false};
+  await until(() => last('cmd', 'hello'), 'hello');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await reply(last('cmd', 'presets.list'), {...PRESETS, user: [nut, magnet]});
+  await tab('settings');
+  const description = text(q('[data-test=user-presets] li'));
+  assert(description.includes('7') && description.includes('3') && !description.includes('Ø'), 'across flats, no diameter: ' + description);
+  await tab('embed');
+  await click(byTest('load'));
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  const correct = el => text(el).includes('NFC card') && text(el).includes('7') && !/85[,.]6/.test(text(el));
+  await place({...PLAN, label: 'NFC card', insert: magnet});
+  assert(correct(byTest('plan-label')), 'saved disc name and size in the plan: ' + text(byTest('plan-label')));
+  await click(byTest('add'));
+  assert(['staged', 'inserts', 'pauses'].every(key => correct(byTest(key))), 'same name and size throughout the list');
+  await click(byTest('apply'));
+  await reply(last('cmd', 'project.apply'), {...SAVED, pauses: [{top_z: 19.2, items: [{label: 'NFC card', insert: magnet, n: 1}]}]});
+  assert(correct(byTest('result-pauses')), 'result uses insert data too');
+`, { lang });
+
+test('insert identity distinguishes retained polarity, removal and open result with no pause', `
+  const row = (id, x, polarity) => ({...PROJECT.existing[0], id, object: 0, object_name: 'Tile', point: [x,110,18.4], polarity, mode: 'open', copies: 1, insert: PRESETS.builtin[0]});
+  const south = row('2:4', 115, 'S'), north = row('2:3', 105, 'N');
+  await loaded({...PROJECT, existing: [north, south]});
+  const control = x => document.getElementById('rm-' + x.id);
+  const name = x => control(x).getAttribute('aria-label');
+  for (const item of [north, south]) {
+    for (const textPart of [item.polarity + ' up', 'Tile', String(item.point[0])]) {
+      assert(name(item).includes(textPart) && text(control(item).closest('li')).includes(textPart), 'visible and accessible ' + textPart + ': ' + name(item));
+    }
+  }
+  assert(name(north) !== name(south), 'distinct controls');
+  await click(control(north));
+  assert(name(north).includes('Keep') && name(north).includes('N up') && name(south).includes('Remove'), 'undo the right pocket');
+  await click(control(north));
+  await click(control(north));
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.remove, ['2:3'], 'the N pocket alone goes');
+  await reply(last('cmd', 'project.apply'), {...SAVED, pockets: 0, removed: 1, placements: [south]});
+  const result = text(byTest('placements'));
+  assert(result.includes('S up') && result.includes('Tile') && result.includes('115') && !result.includes('N up'), 'open polarity independent of pauses: ' + result);
+  assert(!byTest('result-pauses'), 'no invented pause');
+`);
+
+test('effective pauses exclude a user command and a nonprinting object throughout the page', `
+  await loaded();
+  for (const [reason, copies] of [['existing_gcode_at_layer', 1], ['not_printing', 0]]) {
+    await place({...PLAN, target_z: 19.2, pause_z: null, copies, suppressed: reason, warnings: [reason]});
+    assert(!byTest('plan-pause') && byTest('plan-cover') && byTest('plan-warning'), 'cover and warning without a promised pause');
+    await click(byTest('add'));
+    assert(!byTest('pauses') && !text(byTest('staged')).includes('pause at Z'), 'no instruction for an omitted pause');
+  }
+  await click(byTest('apply'));
+  await reply(last('cmd', 'project.apply'), {...SAVED, warnings: ['existing_gcode_at_layer', 'not_printing']});
+  assert(!byTest('result-pauses') && text(byTest('result')).includes('no pause'), 'result matches the schedule');
+`);
+
+test('effective pauses refresh a changed grid with no unrelated edits', `
+  await loaded({...PROJECT, refresh_pauses: true, existing: [{...PROJECT.existing[0], copies: 1, pause_z: 19.1}]});
+  assert(text(byTest('pauses')).includes('19.10'), 'the retained insert has the new height');
+  eq(text(byTest('apply')), 'Refresh pauses', 'explicit refresh');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args, {job: 'j1', pockets: [], remove: []}, 'no unrelated cuts');
+  await reply(last('cmd', 'project.apply'), {...SAVED, pockets: 0, pauses: [{top_z: 19.1, items: [{label: '6x3 magnet', n: 1}]}]});
+  assert(text(byTest('result-banner')).includes('Pauses updated') && text(byTest('result-pauses')).includes('19.10'), 'refreshed copy');
+`);
+
 test('a kept pause that OrcaSlicer will not run is said on the result (EMB-003)', `
   await loaded();
   await place({...PLAN, mode: 'open', pause_z: null});
@@ -1266,6 +1499,7 @@ test('a kept pause that OrcaSlicer will not run is said on the result (EMB-003)'
   await reply(last('cmd', 'project.apply'), {path: '/storage/c.3mf', name: 'c.3mf', pockets: 1, removed: 0,
     pauses: [{top_z: 19.2, extra: 'Embedder: insert 1 x 6x3 magnet', items: [{label: '6x3 magnet', polarity: null, n: 1}]}], warnings: ['pause_will_not_run'], pruned: 0});
   assert(text(byTest('result')).includes('OrcaSlicer will not stop there'), 'the warning is on the card: ' + text(byTest('result')));
+  assert(!byTest('result-pauses'), 'even an older reply cannot announce an ignored pause');
 `);
 
 test('removing one auto fridge pocket plans the rest of that object again', `
@@ -1330,6 +1564,9 @@ test('fridge magnets for all objects: the tick sends every object with the count
   await click(byTest('auto-fridge-4'));
   await until(() => last('cmd', 'pocket.auto_fridge'), 'sent');
   eq([last('cmd', 'pocket.auto_fridge').args.object, last('cmd', 'pocket.auto_fridge').args.count], ['all', 4], 'all objects, four each');
+  const args = {object: 0, part: 0, tri: 0, point: [110, 110, 0], mode: 'embedded', preset: 'magnet-disc-6x3', fridge: true};
+  await reply(last('cmd', 'pocket.auto_fridge'), {count: 1, short: true, skipped: [{object: 1, name: 'Tile', code: 'cut_object'}], items: [{args, plan: PLAN}]});
+  await until(() => qa('.oui-toast').some(el => toastText(el).includes('Tile') && toastText(el).includes('connector')), 'names the omitted object and reason');
 `);
 
 for (const [width, cols] of [[1280, 'three columns'], [960, 'two columns']]) {
@@ -1340,7 +1577,7 @@ for (const [width, cols] of [[1280, 'three columns'], [960, 'two columns']]) {
   const inWindow = el => box(el).height > 0 && box(el).top >= 0 && box(el).bottom <= innerHeight;
   assert(byTest('blocks'), 'with a banner above the panels');
   eq(text(byTest('blocks')), 'Embedded pockets are off for this plate. Because the print sequence is By object, and OrcaSlicer ignores pauses then. Open pockets still work.', 'which reads as one explanation');
-  assert(inWindow(byTest('add')) && !byTest('add').disabled && !byTest('add').classList.contains('p-button-secondary'), 'Add pocket, the one thing to press, as the main button');
+  assert(inWindow(byTest('add')) && !byTest('add').disabled && !byTest('add').classList.contains('oui-btn-secondary'), 'Add pocket, the one thing to press, as the main button');
   assert(qa('[data-test=plan-warning]').length === 3 && qa('[data-test=plan-warning]').every(inWindow), 'every warning of the pocket');
   assert(box(qa('[data-test=plan-warning]')[2]).bottom <= box(byTest('plan-label')).top, 'the warnings come before the facts');
   assert(inWindow(byTest('plan-pause')) && inWindow(byTest('plan-cover')), 'where it pauses and what covers it');
@@ -1430,6 +1667,97 @@ test('the list says which inserts to have ready, open pockets and copies include
   eq(rows('staged'), [['Ø6 × 3 mm disc', 'Cube · top · embedded · pause at Z 19.00 mm'], ['Ø25 mm sticker', 'Cube · top · open']], 'rows');
 `);
 
+test('object targets: auto placement identifies an incompatible transform returned by the host', `
+  await loaded();
+  await click(byTest('auto-fridge-2'));
+  await until(() => last('cmd', 'pocket.auto_fridge'), 'auto_fridge sent');
+  await fail(last('cmd', 'pocket.auto_fridge'), {code: 'pocket_blocked', detail: 'instances_differ'});
+  assert(alerts().includes('incompatible transforms') && !alerts().includes('Use Open'), 'alert: ' + alerts());
+`);
+
+test('object targets: a late transform refusal explains how to recover and retains the draft', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await until(() => last('cmd', 'project.apply'), 'apply sent');
+  await fail(last('cmd', 'project.apply'), {code: 'invalid_transform'});
+  assert(alerts().includes('Check its scale and reload the project'), 'alert: ' + alerts());
+  eq(rows('staged').length, 1, 'the staged pocket is retained');
+`);
+
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('Apply stays reachable after a transform refusal in ' + lang, lids + `
+  await openProject({objects: pair});
+  await until(() => canvas() && text(q('[data-test=viewer] .oui-panel-meta')).includes('×'), 'cube ready');
+  canvas().scrollIntoView({block: 'center'});
+  await settle();
+  await place3d(TOP_A);
+  await click(byTest('add'));
+  const apply = byTest('apply'), foot = apply.closest('footer');
+  foot.scrollIntoView({block: 'center'});
+  apply.focus();
+  await press('Enter');
+  const initial = cmds('project.apply');
+  eq(initial.length, 1, 'one keyboard request');
+  await fail(initial[0], {code: 'invalid_transform'});
+  const alert = q('.oui-toast[role=alert]');
+  assert(alert && toastText(alert) && alert.getAttribute('aria-live') === 'assertive', 'announced error');
+  await until(() => !alert.getAnimations().length, 'alert in place');
+  const a = alert.getBoundingClientRect(), f = foot.getBoundingClientRect(), b = apply.getBoundingClientRect();
+  assert(a.top >= 0 && a.bottom <= innerHeight && f.top >= 0 && f.bottom <= innerHeight, 'alert and footer in view');
+  assert(a.bottom <= f.top || a.top >= f.bottom, 'the alert leaves the entire footer clear');
+  const point = {op: 'clickAt', x: b.left + b.width / 2, y: b.top + b.height / 2};
+  assert(!apply.disabled && apply.contains(document.elementFromPoint(point.x, point.y)), 'can retry without closing the alert');
+  await cdp(point);
+  assert(apply.disabled, 'pending retry');
+  await cdp(point);
+  const attempts = cmds('project.apply');
+  eq(attempts.length, 2, 'a double click retries only once');
+  eq(attempts[1].args, initial[0].args, 'same draft');
+  await reply(attempts[1], SAVED);
+  assert(byTest('result') && !byTest('apply'), 'recovered');
+`, {lang, width: 380, height: 700, gl: true});
+
+for (const lang of ['en', 'pt_BR', 'es', 'de', 'zh_CN', 'pl_PL', 'ru_RU']) test('Retry stays visible when Apply is still saving in ' + lang, `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  const button = byTest('apply');
+  button.scrollIntoView({block: 'end'});
+  await settle();
+  await click(button);
+  const first = last('cmd', 'project.apply');
+  await fail(first, {code: 'apply_busy', detail: ''});
+  await until(() => byTest('apply-unknown') && !button.disabled, 'retry available');
+  await settle();
+  const b = button.getBoundingClientRect();
+  assert(b.top >= 0 && b.bottom <= innerHeight, 'Retry is fully visible at ' + b.bottom + ' of ' + innerHeight);
+  const x = b.left + b.width / 2, y = b.top + b.height / 2;
+  assert(button.contains(document.elementFromPoint(x, y)), 'busy notice leaves Retry clear');
+  await cdp({op: 'clickAt', x, y});
+  const requests = cmds('project.apply');
+  eq(requests.length, 2, 'exactly one explicit retry');
+  eq(requests[1].args, first.args, 'same request');
+  await reply(requests[1], SAVED);
+  assert(byTest('result'), 'result recovered');
+`, {lang, width: 380, height: 700});
+
+test('Retry stays visible without undoing a deliberate scroll away from Apply', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  window.scrollTo(0, 0);
+  await settle();
+  assert(byTest('apply').getBoundingClientRect().top >= innerHeight, 'scrolled away');
+  await fail(first, {code: 'apply_busy', detail: ''});
+  await until(() => byTest('apply-unknown'), 'pending explanation');
+  await settle();
+  eq(scrollY, 0, 'no jump to the offscreen action');
+  eq(cmds('project.apply').length, 1, 'no automatic retry');
+`, {width: 380, height: 700});
+
 test('Apply refused for one staged pocket says which pocket and why', `
   await loaded();
   await place(PLAN);
@@ -1468,7 +1796,8 @@ test('settings show the old copies and clear them after asking', `
   await ready();
   await tab('settings');
   await until(() => last('cmd', 'copies.status'), 'status asked');
-  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2});
+  await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']});
+  assert(text(byTest('copies-review')).includes('old.3mf'), 'unverified copy is separate');
   eq(text(byTest('copies-status')), '3 old copies can be deleted (3.0 MB).', 'status');
   await click(byTest('copies-clear'));
   await no();
@@ -1476,7 +1805,8 @@ test('settings show the old copies and clear them after asking', `
   await click(byTest('copies-clear'));
   await yes();
   await until(() => last('cmd', 'copies.clear'), 'clear sent');
-  await reply(last('cmd', 'copies.clear'), {removed: 2, freed: 2 * 1024 * 1024, failed: 1, count: 1, bytes: 1024 * 1024, kept: 2});
+  eq(last('cmd', 'copies.clear').args, {confirmation: 'seen'}, 'confirm exactly the displayed set');
+  await reply(last('cmd', 'copies.clear'), {removed: 2, freed: 2 * 1024 * 1024, failed: 1, count: 1, bytes: 1024 * 1024, kept: 2, confirmation: 'next'});
   assert(alerts().includes('could not be deleted'), 'failure said: ' + alerts());
   assert(text(document.body).includes('Deleted 2 old copies, 2.0 MB freed.'), 'freed shown');
   eq(text(byTest('copies-status')), '1 old copy can be deleted (1.0 MB).', 'status after');
@@ -1529,7 +1859,7 @@ test('a cleared size field is marked and never sent: no plan, no preset, no auto
   await type(q('#f-d'), ''); q('#f-d').blur(); await settle();
   await sleep(400);
   eq(cmds('pocket.plan').length, before, 'nothing planned with a missing diameter');
-  assert(q('#f-d').classList.contains('p-invalid') || q('#f-d').closest('.p-invalid'), 'the field is marked');
+  assert(q('#f-d').classList.contains('oui-invalid') || q('#f-d').closest('.oui-invalid'), 'the field is marked');
   assert(byTest('save-preset').disabled && byTest('auto-fridge-auto').disabled, 'Save as preset and the auto pockets wait for it');
   assert(byTest('plan') && !toasts().length, 'the pocket in hand stays, with no error');
   await type(q('#f-d'), '8'); q('#f-d').blur();
@@ -1552,7 +1882,7 @@ test('deleting a preset asks first, with the way back focused', `
   assert(dialogText().includes('"Fridge 12" will be removed'), 'what will happen: ' + dialogText());
   await until(() => document.activeElement === q('[data-dlg=cancel]'), 'focus starts on the way out');
   eq(text(q('[data-dlg=cancel]')), 'Cancel', 'which is called Cancel');
-  assert(q('[data-dlg=confirm]').classList.contains('p-button-danger') && text(q('[data-dlg=confirm]')) === 'Delete', 'the action is named on the red button');
+  assert(q('[data-dlg=confirm]').classList.contains('oui-btn-danger') && text(q('[data-dlg=confirm]')) === 'Delete', 'the action is named on the red button');
   await press('Escape');
   await until(() => !dialogOpen(), 'Escape closes');
   assert(!last('cmd', 'presets.delete'), 'Escape deletes nothing');
@@ -1767,7 +2097,7 @@ const VIEWS = {
   'planned': `await loaded(${MANY}); await place(${WARNED}); await settle();`,
   'settings': `await ready(); await tab('settings');`,
   'dialog': `await ready(); await tab('settings'); await until(() => last('cmd', 'copies.status'), 'status asked');
-    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2}); await click(byTest('copies-clear')); await until(() => q('.p-dialog'), 'the question');`,
+    await reply(last('cmd', 'copies.status'), {count: 3, bytes: 3 * 1024 * 1024, kept: 2, confirmation: 'seen', review: ['old.3mf']}); await click(byTest('copies-clear')); await until(() => q('.oui-dialog'), 'the question');`,
 };
 for (const [view, steps] of Object.entries(VIEWS)) for (const [width, height] of [[1280, 720], [1900, 1000], [420, 800], [380, 700], [960, 520]])
   test(`one scroll owner: ${view} at ${width}x${height}`, `
@@ -1873,13 +2203,245 @@ test('a let-go change still planned for its row holds Apply back until its answe
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.mode), ['open'], 'the copy gets the change');
 `);
 
+test('recover startup after both hello and preset listing fail', `
+  await until(() => last('cmd', 'hello'), 'hello');
+  await fail(last('cmd', 'hello'), {code: 'internal', detail: 'first'});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await fail(last('cmd', 'presets.list'), {code: 'internal', detail: 'second'});
+  await click(byTest('hello-retry'));
+  await until(() => cmds('hello').length === 2, 'hello retry');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => cmds('presets.list').length === 2, 'retry missing presets');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await click(byTest('load'));
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  const m = await place(PLAN);
+  eq(m.args.preset, 'magnet-disc-6x3', 'the default insert is usable again');
+`);
+
+test('recover remaining controls after only the initial preset list fails', `
+  await until(() => last('cmd', 'hello'), 'hello');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => last('cmd', 'presets.list'), 'presets');
+  await fail(last('cmd', 'presets.list'), {code: 'internal', detail: 'offline'});
+  await until(() => byTest('hello-retry') && byTest('load').disabled, 'a missing list has a retry');
+  await click(byTest('hello-retry'));
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: SETTINGS});
+  await until(() => cmds('presets.list').length === 2, 'retry the absent list');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await until(() => !byTest('load').disabled, 'can load again');
+`);
+
+test('recover remaining controls after the selected row fails a replan', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('[data-test=staged] .oui-listrow-pick'));
+  assert(byTest('plan-pause') && byTest('plan-size'), 'the current preview is visible');
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  await fail(last('cmd', 'pocket.plan'), {code: 'internal', detail: 'temporary'});
+  await tab('embed');
+  eq(cmds('pocket.plan').length, 2, 'a failed selected plan waits for an explicit retry');
+  assert(byTest('stale') && !byTest('plan-pause') && !byTest('plan-size') && byTest('apply').disabled, 'no stale instructions');
+  await click(byTest('retry-plan'));
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 18.6});
+  await until(() => !byTest('apply').disabled, 'the refreshed row is valid');
+  eq(cmds('pocket.plan').length, 3, 'one request suffices for both views');
+  assert(text(byTest('plan-pause')).includes('18.60') && text(byTest('staged')).includes('18.60'), 'updated together');
+`);
+
+test('recover remaining controls after removing the magnet next to a staged NFC tag', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await choose(byTest('preset'), 'Ø25 mm sticker');
+  const tag = {...PLAN, kind: 'nfc', label: '25 mm NFC sticker'};
+  await place({...tag, warnings: ['nfc_near_magnet']});
+  await click(byTest('add'));
+  assert(byTest('row-warning'), 'warning where both are staged');
+  await click(q('[data-test=staged] button[aria-label]'));
+  await until(() => cmds('pocket.plan').length === 3, 'the surviving tag is checked again');
+  assert(!last('cmd', 'pocket.plan').args.others, 'the removed magnet stays out of proximity checks');
+  await reply(last('cmd', 'pocket.plan'), tag);
+  await until(() => !byTest('row-warning') && !byTest('apply').disabled, 'no obsolete proximity warning');
+`);
+
+test('recover a rejected or absent replan with the original row still editable', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur(); await settle();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  const row = last('cmd', 'pocket.plan');
+  await fail(row, {code: 'internal', detail: 'temporary bridge failure'});
+  await tab('embed');
+  assert(byTest('stale') && byTest('apply').disabled, 'the old preview cannot be applied');
+  eq(rows('staged').length, 1, 'the row is kept');
+  const expire = deadline(20000);
+  await click(byTest('retry-plan'));
+  const lost = last('cmd', 'pocket.plan');
+  eq(lost.args, row.args, 'retry the same row');
+  await expire();
+  assert(!byTest('retry-plan').disabled && byTest('apply').disabled, 'a missing reply can be retried');
+  await click(byTest('retry-plan'));
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 18.6});
+  await until(() => !byTest('apply').disabled, 'valid preview');
+  await reply(lost, PLAN);
+  assert(!byTest('stale') && text(byTest('staged')).includes('18.60'), 'the expired reply is ignored');
+`);
+
+test('recover a lost replan by loading a new job without waiting for the old reply', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  await tab('settings');
+  const field = q('#set-cover_magnet');
+  await type(field, '1.5'); field.blur(); await settle();
+  await until(() => last('cmd', 'settings.save'), 'saved');
+  await reply(last('cmd', 'settings.save'), {...SETTINGS, cover_magnet: 1.5});
+  await until(() => cmds('pocket.plan').length === 2, 'replanning');
+  const lost = last('cmd', 'pocket.plan');
+  await tab('embed');
+  await click(byTest('reload'));
+  await confirmReload();
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'next'});
+  await serveChunks(5);
+  await place(PLAN);
+  await click(byTest('add'));
+  assert(!byTest('apply').disabled, 'the prior job cannot hold Apply');
+  await fail(lost, {code: 'internal', detail: 'old'});
+  assert(!byTest('apply').disabled && !byTest('stale'), 'an old fault cannot mark the new rows stale');
+`);
+
+test('recover missing mesh chunks and a dropped move', `
+  await ready();
+  await click(byTest('load'));
+  let expire = deadline(20000);
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await until(() => open('mesh.chunk').length, 'first chunk');
+  answered.add(last('cmd', 'mesh.chunk').id);
+  await expire();
+  await click(byTest('mesh-retry'));
+  await serveChunks(5);
+  await place(PLAN);
+  await click(byTest('add'));
+  await click(q('.oui-listrow-pick'));
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => cmds('pocket.plan').length === 2, 'the change is planned');
+  expire = deadline(20000);
+  await click(byTest('done'));
+  await expire();
+  assert(byTest('apply').disabled && byTest('stale'), 'the unacknowledged move stays pending for review');
+  await click(byTest('retry-plan'));
+  eq(last('cmd', 'pocket.plan').args.mode, 'open', 'keep the attempted edit');
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, mode: 'open', pause_z: null});
+  await until(() => !byTest('apply').disabled, 'retry released the move guard');
+`);
+
+test('recover a late Apply including the path while an identical retry is pending', `
+  await loaded();
+  await place({...PLAN, revision: 'original'});
+  await click(byTest('add'));
+  const expire = deadline(300000);
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  assert(byTest('reload').disabled, 'no reload while writing');
+  eq(first.args.pockets[0].revision, 'original', 'Apply is bound to the preview');
+  await expire();
+  assert(byTest('apply-unknown') && !byTest('apply').disabled, 'explain how to retrieve a result');
+  assert(byTest('staged').inert, 'the exact request stays frozen');
+  eq(cmds('project.apply').length, 1, 'no automatic retry');
+  await click(byTest('apply'));
+  const second = last('cmd', 'project.apply');
+  eq(second.args, first.args, 'same operation');
+  await reply(first, SAVED);
+  await until(() => byTest('result'), 'the original success has its saved copy');
+  await fail(second, {code: 'apply_busy', detail: ''});
+  assert(byTest('result') && !byTest('staged'), 'a racing refusal cannot undo success');
+  await click(byTest('saved-open'));
+  eq(last('cmd', 'project.open').args.path, SAVED.path, 'open the exact saved file');
+`);
+
+test('recover a lost Apply through a busy reply and the saved result on retry', `
+  await loaded();
+  await place(PLAN);
+  await click(byTest('add'));
+  const expire = deadline(300000);
+  await click(byTest('apply'));
+  const first = last('cmd', 'project.apply');
+  await expire();
+  await click(byTest('apply'));
+  await fail(last('cmd', 'project.apply'), {code: 'apply_busy', detail: ''});
+  assert(byTest('apply-unknown') && byTest('staged').inert, 'still saving');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args, first.args, 'retry cannot change the operation');
+  await reply(last('cmd', 'project.apply'), SAVED);
+  await until(() => byTest('result'), 'retry retrieved the saved result');
+  await until(() => !alerts().includes('failed'), 'the busy notice leaves after a successful retry');
+  await fail(first, {code: 'internal', detail: 'late'});
+  assert(!alerts().includes('failed') && byTest('result'), 'the old failure cannot replace a confirmed result');
+`);
+
+test('recover a late Load and ignore an older delayed Load after a retry', `
+  await loaded();
+  let expire = deadline(300000);
+  await click(byTest('reload'));
+  const first = last('cmd', 'project.load');
+  await expire();
+  assert(byTest('load-unknown') && !byTest('apply'), 'no changes to an uncertain job');
+  await reply(first, {...PROJECT, job: 'late', name: 'late'});
+  await serveChunks(5);
+  eq(text(byTest('project-name')), 'late', 'a late Load installs the new project');
+  expire = deadline(300000);
+  await click(byTest('reload'));
+  const old = last('cmd', 'project.load');
+  await expire();
+  await click(byTest('reload'));
+  await reply(last('cmd', 'project.load'), {...PROJECT, job: 'latest', name: 'latest'});
+  await serveChunks(5);
+  await reply(old, {...PROJECT, job: 'old', name: 'old'});
+  eq(text(byTest('project-name')), 'latest', 'a superseded reply stays out');
+`);
+
+test('recover a stale preview from another window and wait for review before another Apply', `
+  await loaded();
+  await place({...PLAN, revision: 'old'});
+  await click(byTest('add'));
+  await click(byTest('apply'));
+  await fail(last('cmd', 'project.apply'), {code: 'stale_preview', detail: ''});
+  assert(byTest('apply').disabled, 'wait for a new preview');
+  await until(() => cmds('hello').length === 2, 'read shared settings');
+  await reply(last('cmd', 'hello'), {version: '0.1.0', settings: {...SETTINGS, cover_magnet: 3}});
+  await until(() => cmds('presets.list').length === 2, 'read shared presets');
+  await reply(last('cmd', 'presets.list'), PRESETS);
+  await until(() => cmds('pocket.plan').length === 2, 'new preview');
+  await reply(last('cmd', 'pocket.plan'), {...PLAN, pause_z: 17.2, revision: 'new'});
+  await until(() => !byTest('apply').disabled, 'ready for review');
+  eq(cmds('project.apply').length, 1, 'no automatic Apply');
+  assert(text(byTest('staged')).includes('17.20'), 'review the new height');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.pockets[0].revision, 'new', 'only the reviewed plan');
+`);
+
 test('an Apply answer that comes after another project was loaded leaves that project alone', `
   await loaded();
   await place(PLAN);
   await click(byTest('add'));
+  const expire = deadline(300000);
   await click(byTest('apply'));
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   const out = last('cmd', 'project.apply');
+  await expire();   // after a timeout the user can explicitly abandon this job
   await click(byTest('reload'));
   await confirmReload();   // pockets are staged: the bar asks first (EMB-012)
   await until(() => cmds('project.load').length === 2, 'loads again');
@@ -1891,6 +2453,9 @@ test('an Apply answer that comes after another project was loaded leaves that pr
   await reply(out, {path: '/storage/cube-embedder-20261114-120000-j1.3mf', name: 'cube-embedder-20261114-120000-j1.3mf', pockets: 1, removed: 0, pauses: [], warnings: [], pruned: 0});
   await settle();
   assert(!byTest('result-banner') && !byTest('result'), 'no result of the old project shows under the new one');
+  assert(text(byTest('earlier')).includes('cube-embedder-20261114-120000-j1.3mf'), 'earlier copy is still available separately');
+  await click(q('[data-test=earlier] summary'));
+  await until(() => q('[data-test=earlier] [data-test=saved-open]'), 'the old result has its own Open action');
   eq(text(byTest('staged-count')), '1', 'the new project keeps its staged pocket');
   assert(byTest('apply') && !byTest('apply').disabled, 'and can still be applied');
 `);
@@ -2102,6 +2667,110 @@ test('Add pocket waits for the plan of where the pocket is; the plan is announce
   await click(byTest('apply'));
   await until(() => last('cmd', 'project.apply'), 'apply sent');
   eq(last('cmd', 'project.apply').args.pockets.map(p => p.point), [final.args.point], 'the pocket added is the one dropped');
+`, { gl: true });
+
+test('keyboard placement starts an NFC pocket, edits, rotates and applies without a pointer', `
+  await ready();
+  const enter = async el => { el.focus(); await press('Enter'); };
+  await enter(byTest('load'));
+  await until(() => last('cmd', 'project.load'), 'load from the keyboard');
+  await reply(last('cmd', 'project.load'), PROJECT);
+  await serveChunks(5);
+  await until(() => canvas(), 'WebGL is present');
+  const preset = q('[aria-labelledby=ins-l][role=combobox]');
+  preset.focus();
+  await press('Enter'); await press('ArrowDown'); await press('Enter');
+  await enter(stage());
+  assert(byTest('manual-place').open && document.activeElement === byTest('fallback-place'), 'Enter opens the controls and focuses Place');
+  await press('Enter');
+  await until(() => last('cmd', 'pocket.plan'), 'first hit without a pointer');
+  const first = await answerPlans(a => planAt(a, {label: '25 mm NFC sticker', kind: 'nfc'}));
+  eq([first.args.preset, first.args.point], ['nfc-sticker-25', [100,100,20]], 'a non-magnet on a model surface');
+  await enter(byTest('add'));
+  await enter(q('[data-test=staged] .oui-listrow-pick'));
+  stage().focus();
+  await press('ArrowRight');
+  await until(() => open('pocket.plan').length, 'keyboard step');
+  const step = await answerPlans(planAt);
+  assert(Math.abs(dist(step.args.point, first.args.point) - 0.5) < 0.001, 'moved half a millimetre');
+  await press('r');
+  await until(() => open('pocket.plan').length, 'keyboard turn');
+  await answerPlans(planAt);
+  await press('Escape');
+  await enter(byTest('apply'));
+  const saved = last('cmd', 'project.apply').args.pockets[0];
+  eq([saved.point, saved.spin, saved.preset], [step.args.point, 15, first.args.preset], 'Apply keeps the keyboard edits');
+`, { gl: true });
+
+test('keyboard placement chooses a normal part and offset and restores focus after removing a row', `
+  await ready();
+  await click(byTest('load'));
+  const parts = [part(0), {...part(1), name: 'Hole', subtype: 'negative_part'}, {...part(2), name: 'Wing'}];
+  await reply(last('cmd', 'project.load'), {...PROJECT, objects: [object(0, {parts})]});
+  await serveChunks(15);
+  await click(byTest('fallback-part'));
+  await until(() => qa('[role=option]').length, 'normal parts');
+  eq(qa('[role=option]').length, 2, 'no negative parts');
+  await click(qa('[role=option]').find(el => text(el).includes('Wing')));
+  await click(byTest('offsets'));
+  await type(q('#offset-a'), '3'); q('#offset-a').blur();
+  await type(q('#offset-b'), '-2'); q('#offset-b').blur();
+  const m = await place(PLAN);
+  eq([m.args.part, m.args.point], [2, [103,98,20]], 'the selected part and point');
+  await click(byTest('add'));
+  await click(q('[data-test=staged] .oui-listrow-pick'));
+  eq(text(byTest('fallback-move')), 'Move here', 'the selected row can be moved without WebGL');
+  eq(text(byTest('fallback-place')), 'New pocket', 'a new pocket can still be started without changing the selected one');
+  await type(q('#offset-a'), '-3'); q('#offset-a').blur();
+  const moved = await place(PLAN, 'fallback-move');
+  eq([moved.args.part, moved.args.point], [2, [97,98,20]], 'move on the same chosen part');
+  eq(rows('staged').length, 1, 'Move updates the same row');
+  await click(byTest('done'));
+  await type(q('#offset-a'), '6'); q('#offset-a').blur();
+  await place(PLAN);
+  await click(byTest('add'));
+  for (const n of [1, 0]) {
+    q('[data-test=staged] button[aria-label]').focus();
+    await press('Enter');
+    eq(rows('staged').length, n, 'one row removed');
+    const target = n ? q('[data-test=staged] .oui-listrow-pick') : byTest('fallback-place');
+    assert(document.activeElement === target, 'focus follows removal to the next action');
+  }
+  assert(document.documentElement.scrollWidth <= innerWidth, 'no horizontal overflow');
+`, { width: 420 });
+
+test('keyboard placement cannot rotate a wall slot with R and Open restores rotation', `
+  await loaded3d();
+  await place3d(FRONT, {shape: 'slot'});
+  const n = cmds('pocket.plan').length;
+  stage().focus();
+  await press('r'); await press('R', true);
+  assert(q('#f-spin').disabled && !text(byTest('plan-at')).includes('turned'), 'no ineffective rotation');
+  eq(cmds('pocket.plan').length, n, 'no unchanged request');
+  await click(qa('[data-test=mode] button').find(b => text(b) === 'Open'));
+  await until(() => open('pocket.plan').length, 'Open');
+  await answerPlans(planAt);
+  stage().focus();
+  await press('r');
+  await until(() => open('pocket.plan').length, 'rotation is back');
+  eq(last('cmd', 'pocket.plan').args.spin, 15, 'effective open turn');
+`, { gl: true });
+
+test('keyboard placement recovers when the WebGL context disappears mid-drag', `
+  await loaded3d();
+  const first = await place3d(TOP_A);
+  await click(byTest('add'));
+  await dragTo(TOP_A, TOP_B);
+  assert(byTest('apply').disabled, 'drag in progress');
+  canvas().dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+  await until(() => byTest('no3d') && !byTest('viewer'), 'numeric picker took over');
+  await dropAfterLoss();
+  await answerPlans(planAt);
+  await until(() => !byTest('apply').disabled, 'the cancelled drag releases Apply');
+  assert(document.activeElement === byTest('fallback-place'), 'focus is on an available placement control');
+  await click(byTest('apply'));
+  eq(last('cmd', 'project.apply').args.pockets[0].point, first.args.point, 'restore the position before the drag');
+  async function dropAfterLoss() { await pointer('mouseReleased', 0, 0); }
 `, { gl: true });
 
 test('a lost WebGL context hands over to the numeric form instead of a blank view (EMB-019)', `

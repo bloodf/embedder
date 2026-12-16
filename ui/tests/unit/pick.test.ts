@@ -45,6 +45,26 @@ test('the fallback picks straight down onto the top and up onto the bottom', () 
   assert.equal(centrePick([], 'top'), null);
 });
 
+test('the keyboard picker uses an actual face when the centre is empty and never redirects an explicit offset', () => {
+  const positions = new Float32Array([...CUBE_POS, ...CUBE_POS].map((v, i) =>
+    i % 3 === 0 ? (v - 100) / 2 + (i < CUBE_POS.length ? -15 : 15) : v));
+  const indices = new Uint32Array([...CUBE_IDX, ...CUBE_IDX.map(i => i + 8)]);
+  const m = partMesh({ part: 3, positions, indices });
+  for (const face of ['top', 'bottom'] as const) {
+    const hit = centrePick([m], face)!;
+    assert.equal(hit.part, 3);
+    assert.ok(Math.abs(hit.point[0]) >= 10 && Math.abs(hit.point[0]) <= 20, 'on one of the two arms');
+    assert.equal(hit.point[2], face === 'top' ? 20 : 0);
+    assert.equal(centrePick([m], face, [0, 0]), null, 'explicit zero offsets request the centre exactly');
+    assert.equal(centrePick([m], face, [4, 1]), null, 'a deliberate offset in air stays a miss');
+    assert.deepEqual(centrePick([m], face, [15, 2])?.point, [15, 102, hit.point[2]]);
+  }
+  assert.deepEqual(centrePick([m], 'x+', [1, 3])?.point, [20, 101, 13]);
+  assert.deepEqual(centrePick([m], 'x-', [1, 3])?.point, [-20, 101, 13]);
+  assert.deepEqual(centrePick([cube()], 'y-', [1, 3])?.point, [101, 90, 13]);
+  assert.deepEqual(centrePick([cube()], 'y+', [1, 3])?.point, [101, 110, 13]);
+});
+
 test('fit sees all of the box in a view taller than wide, and in one wider than tall', () => {
   const box = new Box3(new Vector3(0, 0, 0), new Vector3(120, 40, 20));
   for (const aspect of [0.4, 2.5]) {

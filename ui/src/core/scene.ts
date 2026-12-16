@@ -13,7 +13,7 @@ import type { PartMesh } from './mesh';
 export interface Preview { positions: number[]; indices: number[] }
 /** The pocket in hand: its last planned shape, the face that was planned on, and how the plan came out. */
 export interface InHand { preview: Preview; base: Hit; tone: 'ok' | 'warn' | 'blocked' }
-export interface StagedMark extends Preview { kind: 'magnet' | 'nfc' | 'nut'; key: number; base: Hit; /** Its number in the list, drawn on it. */ n?: number }
+export interface StagedMark extends Preview { kind: 'magnet' | 'nfc' | 'nut'; key: number; base: Hit; shared?: boolean; /** Its number in the list, drawn on it. */ n?: number }
 export interface SceneEvents {
   /** A click on a face; `onHand`: on the pocket in hand. */
   pick(hit: Hit, onHand: boolean): void;
@@ -103,7 +103,7 @@ export function createScene(host: HTMLElement, events: SceneEvents): SceneApi {
   let targets: Mesh[] = [];
   let grid: GridHelper | null = null;
   // Every pocket drawn: what it is, its mesh and where it sits on its face (what the pointer grabs it by).
-  let marks: { id: Mark; mesh: Mesh; at: Vector3 | null }[] = [];
+  let marks: { id: Mark; mesh: Mesh; at: Vector3 | null; shared?: boolean }[] = [];
   let inHand: { base: Hit; anchor: Vector3 | null; normal: Vector3 | null } | null = null;
   let frame = 0;
 
@@ -181,7 +181,13 @@ export function createScene(host: HTMLElement, events: SceneEvents): SceneApi {
     host.focus({ preventScroll: true });
     pointer = { x: e.clientX, y: e.clientY, id: e.pointerId };
     const mark = markAt(e.clientX, e.clientY);
-    const at = marks.find(m => m.id === mark)?.at;
+    const found = marks.find(m => m.id === mark);
+    if (found?.shared && typeof mark === 'number') {
+      // Edit in the original frame. A drag across the other copy must never move this one to its plate coordinates.
+      events.select(mark);
+      return;
+    }
+    const at = found?.at;
     const drawn = at ? toScreen(at, rect(), camera) : pointer;
     grab = { x: e.clientX - drawn.x, y: e.clientY - drawn.y };
     step({ type: 'down', x: e.clientX, y: e.clientY, mark });
@@ -265,7 +271,7 @@ export function createScene(host: HTMLElement, events: SceneEvents): SceneApi {
       marks = staged.map(p => {
         const mesh = previewMesh(p, kind[p.kind], 0.85), at = anchorOf(p.positions, targets, p.base);
         if (p.n && at) mesh.add(numberTag(p.n, at, ink, paper));
-        return { id: p.key, mesh, at };
+        return { id: p.key, mesh, at, shared: p.shared };
       });
       inHand = null;
       if (current) {

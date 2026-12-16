@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import Button from 'primevue/button';
-import Select from 'primevue/select';
-import InputNumber from 'primevue/inputnumber';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
 import { OuiEmpty, OuiFormRow, OuiFormSection, OuiIcon, OuiListRow, OuiSettings, OuiStatus } from '@orca-plugins/ui-foundation/src/components';
 import { files, insert, refresh, rfid, ruler, settings as cog, tag, trash } from '@orca-plugins/ui-foundation/src/icons';
 import { s, saveSettings, deletePreset, leavePreset, tracker } from '../app/store';
 import { splitLead } from '../app/logic';
-import { replanStaged } from '../app/project';
+import { applying, replanStaged } from '../app/project';
 import { ask } from '../core/dialog';
 import { t, tn, langPref, setLangPref, autoLocale, fmt, locale, sizeLabel } from '../core/i18n';
 import { vDecimal } from '../core/decimal';
@@ -63,7 +63,7 @@ async function flush() {
   clearTimeout(timer);
   timer = undefined;
   if (saving) return;
-  if (tracker.isBusy('apply')) {   // never saved under an Apply that is reading the settings: after its answer
+  if (applying()) {   // never saved under an Apply that is reading the settings: after its answer
     timer = setTimeout(flush, SAVE_AFTER_MS);
     return;
   }
@@ -128,10 +128,10 @@ async function loadCopies() {
 }
 async function clearCopies() {
   const c = copies.value;
-  if (!c?.count) return;
+  if (!c?.count || !c.confirmation) return;
   if (!(await ask({ title: t('copies.clearTitle'), text: tn('copies.clearText', c.count, { size: size(c.bytes) }), yes: t('copies.clear'), danger: true }))) return;
-  const r = await tracker.run<CopiesCleared>({ key: 'copies-clear', label: t('act.copiesClear'), cmd: 'copies.clear' });
-  if (!r.ok) return;
+  const r = await tracker.run<CopiesCleared>({ key: 'copies-clear', label: t('act.copiesClear'), cmd: 'copies.clear', args: { confirmation: c.confirmation } });
+  if (!r.ok) { void loadCopies(); return; }
   copies.value = r.result;
   if (r.result.removed) tracker.notify('success', tn('copies.cleared', r.result.removed, { size: size(r.result.freed) }));
   if (r.result.failed) tracker.notify('error', tn('copies.failed', r.result.failed));
@@ -140,7 +140,7 @@ watch(() => s.tab, tab => { if (tab === 'settings') void loadCopies(); }, { imme
 
 async function remove(p: Preset) {
   if (await ask({ title: t('preset.deleteTitle'), text: t('preset.deleteText', { name: p.name }), yes: t('preset.delete'), danger: true })) {
-    if (tracker.isBusy('apply')) return;   // Apply may still read it: wait for its answer
+    if (applying()) return;   // Apply may still read it: wait for its answer
     s.replans++;   // Apply waits until the pockets made with it are dropped
     try {
       if (!(await deletePreset(p.id))) return;
@@ -177,7 +177,7 @@ async function remove(p: Preset) {
             <span class="em-kind em-kind-lg" :data-kind="p.kind"><OuiIcon :icon="p.kind === 'nfc' ? rfid : insert" :size="16" /></span>
             <div class="em-row-id"><p class="oui-strong">{{ p.name }}</p><p class="oui-meta oui-num">{{ t(`kind.${p.kind}`) }} · {{ sizeLabel(p) }}</p></div>
             <template #actions>
-              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" :disabled="tracker.isBusy('apply')" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+              <Button outlined severity="danger" size="small" :aria-label="t('preset.deleteNamed', { name: p.name })" :disabled="applying()" @click="remove(p)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
             </template>
           </OuiListRow>
         </ul>
@@ -188,9 +188,13 @@ async function remove(p: Preset) {
       <OuiFormSection id="set-copies" :icon="files" tone="neutral" :title="t('copies.title')" :description="t('copies.help')" data-test="copies">
         <div class="em-copies">
           <span role="status" data-test="copies-status">{{ copies?.count ? tn('copies.status', copies.count, { size: size(copies.bytes) }) : copies ? t('copies.none') : '' }}</span>
-          <Button :label="t('copies.clear')" severity="danger" outlined :disabled="!copies?.count" :loading="tracker.isBusy('copies-clear')" data-test="copies-clear" @click="clearCopies">
+          <Button :label="t('copies.clear')" severity="danger" outlined :disabled="!copies?.confirmation" :loading="tracker.isBusy('copies-clear')" data-test="copies-clear" @click="clearCopies">
             <template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
         </div>
+        <details v-if="copies?.review?.length" class="em-review" data-test="copies-review">
+          <summary>{{ t('copies.review') }}</summary>
+          <ul><li v-for="name in copies.review" :key="name">{{ name }}</li></ul>
+        </details>
       </OuiFormSection>
 
       <OuiFormSection id="set-general" :icon="cog" tone="neutral" :title="t('settings.general')" data-test="general">
@@ -221,5 +225,6 @@ async function remove(p: Preset) {
 .em-saved:not(:has(*)) { width: 0; margin-inline-end: calc(-1 * var(--oui-s3)); overflow: hidden; }
 .em-setform > * + * { border-top: 1px solid var(--oui-border); }
 .em-copies { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--oui-s2) var(--oui-s4); padding: var(--oui-s3) var(--oui-s4); }
+.em-review { padding: var(--oui-s3) var(--oui-s4); overflow-wrap: anywhere; }
 .em-version { padding: var(--oui-s3) var(--oui-s4); }
 </style>

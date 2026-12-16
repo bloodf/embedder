@@ -162,6 +162,10 @@ class FridgeSpacing(Review):
         for size in (8.8, 10, 12, 14, 20):
             r = self.load_with(objects=[fixtures.cube_object("a", size=size)])
             for count in (2, 4):
+                if size < 2 * pocket.FRIDGE_WALL + gap / math.cos(math.pi / 6):
+                    self.assertEqual(self.error(self.s.auto_fridge, {"job": r["job"], "object": 0, "count": count,
+                                                                    "preset": "magnet-disc-6x2"}), "no_fridge_spot")
+                    continue
                 res = self.s.auto_fridge({"job": r["job"], "object": 0, "count": count, "preset": "magnet-disc-6x2"})
                 pts = [it["plan"]["point"] for it in res["items"]]
                 for i in range(len(pts)):
@@ -219,9 +223,14 @@ class ApplyGuards(Review):
         self.assertEqual(self.apply(r["job"], remove=[rid, rid])["removed"], 1)
 
     def test_a_copy_parked_off_every_plate_does_not_block(self):
-        r = self.load_with(items=[(0, "1 0 0 0 1 0 0 0 1 100 100 0"), (0, "1 0 0 0 1 0 0 0 1 1000 1000 0")],
-                           plates=2, plate_items=[[0], []])
-        self.assertIsNone(r["objects"][0]["embedded_block"])
+        for plates in (1, 2):
+            r = self.load_with(items=[(0, "1 0 0 0 1 0 0 0 1 100 100 0"), (0, "1 0 0 0 1 0 0 0 1 1000 1000 0")],
+                               plates=plates, plate_items=[[0]] + [[]] * (plates - 1))
+            self.assertEqual(len(r["objects"]), 1)
+            self.assertIsNone(r["objects"][0]["embedded_block"])
+            self.assertEqual(self.plan(r["job"])["copies"], 1)
+            result = self.apply(r["job"], [self.pocket()])
+            self.assertEqual(result["pauses"][0]["items"][0]["n"], 1)
 
 
 class PresetNames(Review):

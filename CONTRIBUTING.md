@@ -41,7 +41,7 @@ src/embedder/          plugin sources
 src/embedder/ui/       the built tab page and the tab icon
 scripts/build.py       builds the single-file plugin
 tests/                 unit tests, a fake `orca` module and 3MF fixtures built in the tests
-ui/                    the Vue 3 + PrimeVue project for the tab, with the three.js viewer
+ui/                    the Vue 3 + Tailwind CSS project for the tab, with the three.js viewer
 assets/                README, store and social images
 docs/                  reference documentation
 ```
@@ -60,7 +60,7 @@ docs/                  reference documentation
 ## Tests
 
 Write the test first. Every change needs a test that fails without it. `tests/fake_orca.py` has a fake
-`orca` module, and the 3MF fixtures are built inside the tests. The page is a Vue 3 + PrimeVue project in
+`orca` module, and the 3MF fixtures are built inside the tests. The page is a Vue 3 + Tailwind CSS project in
 `ui/`: change it there, then `cd ui && npm ci --ignore-scripts && npm run build && npm test`. Run the
 whole suite before you open a pull request.
 

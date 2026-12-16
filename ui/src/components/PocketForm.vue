@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue';
-import Button from 'primevue/button';
-import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
-import InputNumber from 'primevue/inputnumber';
-import Checkbox from 'primevue/checkbox';
-import { OuiHint, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Select from '@orca-plugins/ui-foundation/src/ui/Select.vue';
+import SelectButton from '@orca-plugins/ui-foundation/src/ui/SelectButton.vue';
+import InputNumber from '@orca-plugins/ui-foundation/src/ui/InputNumber.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
+import { OuiDisclosure, OuiHint, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, insert, magnet, plus, rfid, save, user, type OuiIconData } from '@orca-plugins/ui-foundation/src/icons';
 import PlanCard from './PlanCard.vue';
+import FacePicker from './FacePicker.vue';
 import { choosePocketShape, choosePreset, s, savePreset } from '../app/store';
-import { addStaged, canAdd as addable, currentObject, replan, selectObject, selectStaged } from '../app/project';
+import { addStaged, bothBlocked, canAdd as addable, currentObject, replan, selectObject, selectStaged, targets } from '../app/project';
 import { customComplete, customDims, defaultPocketShape, embeddedBlock, groupPresets, insertKindOf, POCKET_SHAPES } from '../app/logic';
 import type { Custom, PocketShape } from '../app/types';
 import { prompt } from '../core/dialog';
-import { locale, t, tMaybe, fmt, presetLabel } from '../core/i18n';
+import { locale, t, tMaybe, fmt, insertLabel, presetLabel } from '../core/i18n';
 import { vDecimal } from '../core/decimal';
 
 const GROUP_ICON = { magnet, nfc: rfid, nut: insert, mine: user };
@@ -21,7 +22,7 @@ const GROUP_ICON = { magnet, nfc: rfid, nut: insert, mine: user };
 const CUSTOM = '\u0000custom';
 const groups = computed(() => {
   const made = groupPresets(s.builtin, s.user).map(g => ({
-    key: g.key, label: t(`group.${g.key}`), icon: GROUP_ICON[g.key], items: g.items.map(p => ({ id: p.id, label: presetLabel(p), kind: p.kind as string | undefined })) }));
+    key: g.key, label: t(`group.${g.key}`), icon: GROUP_ICON[g.key], items: g.items.map(p => ({ id: p.id, label: !p.builtin && s.user.some(v => v.id !== p.id && v.name === p.name) ? insertLabel(p.name, p) : presetLabel(p), kind: p.kind as string | undefined })) }));
   const own = { id: CUSTOM, label: t('form.custom'), kind: s.insert.custom?.kind as string | undefined };
   const mine = made.find(g => g.key === 'mine');
   return mine ? made.map(g => (g === mine ? { ...g, items: [...g.items, own] } : g)) : [...made, { key: 'mine' as const, label: t('group.mine'), icon: GROUP_ICON.mine, items: [own] }];
@@ -29,11 +30,14 @@ const groups = computed(() => {
 const picked = computed(() => (s.insert.custom ? CUSTOM : s.insert.preset));
 const chosen = computed(() => groups.value.flatMap(g => g.items).find(p => p.id === picked.value));
 const pick = (id: string | null) => { if (id === CUSTOM) startCustom(); else choosePreset(id); };
-const objects = computed(() => (s.project?.objects ?? []).map(o => ({
-  value: o.object, label: o.instance ? t('obj.instance', { name: o.name, n: o.instance + 1 }) : o.name })));
+const scope = computed(() => s.object == null ? '' : targets.value.options[s.object]?.scope);
 const block = computed(() => embeddedBlock(currentObject(), s.plan, s.project?.blocks));
 // A reason the banner above the panels already gives for the whole plate is not said again under the control.
-const blockSaidAbove = computed(() => !!block.value && (s.project?.blocks ?? []).includes(block.value));
+const blockSaidAbove = computed(() => !bothBlocked.value && !!block.value && (s.project?.blocks ?? []).includes(block.value));
+const modeNote = computed(() => {
+  if (bothBlocked.value) return t('mode.both', { reason: bothBlocked.value });
+  return block.value && !blockSaidAbove.value ? t('mode.blocked', { reason: tMaybe(`block.${block.value}`, block.value) }) : '';
+});
 const modes = computed(() => [
   { value: 'embedded', label: t('mode.embedded'), disabled: !!block.value },
   { value: 'open', label: t('mode.open'), disabled: false }]);
@@ -93,8 +97,9 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
     <div class="oui-stack">
       <div class="oui-field">
         <label id="obj-l">{{ t('form.object') }}</label>
-        <Select :model-value="s.object" :options="objects" option-label="label" option-value="value" aria-labelledby="obj-l" data-test="object" fluid
+        <Select :model-value="s.object" :options="targets.options" option-label="label" option-value="value" aria-labelledby="obj-l" data-test="object" fluid
                 @update:model-value="selectObject($event)" />
+        <span v-if="scope" class="oui-meta" role="status">{{ scope }}</span>
       </div>
 
       <div class="oui-field">
@@ -148,10 +153,10 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
 
       <div class="oui-field">
         <div class="em-labelled"><label id="mode-l">{{ t('form.mode') }}</label>
-          <OuiHint v-if="!block" :label="t('form.mode')"><span id="em-mode-note">{{ t(s.mode === 'embedded' ? 'mode.embeddedHelp' : 'mode.openHelp') }}</span></OuiHint></div>
-        <SelectButton v-model="s.mode" :options="modes" option-label="label" option-value="value" option-disabled="disabled" :allow-empty="false"
-                      aria-labelledby="mode-l" :aria-describedby="block ? (blockSaidAbove ? 'em-blocks' : 'em-mode-note') : 'em-mode-note'" data-test="mode" fluid />
-        <span v-if="block && !blockSaidAbove" id="em-mode-note" class="oui-meta em-warn" data-test="embedded-block">{{ t('mode.blocked', { reason: tMaybe(`block.${block}`, block) }) }}</span>
+          <OuiHint v-if="!block && !bothBlocked" :label="t('form.mode')"><span id="em-mode-note">{{ t(s.mode === 'embedded' ? 'mode.embeddedHelp' : 'mode.openHelp') }}</span></OuiHint></div>
+        <SelectButton :model-value="bothBlocked ? null : s.mode" @update:model-value="s.mode = $event" :options="modes" option-label="label" option-value="value" option-disabled="disabled" :allow-empty="false" :disabled="!!bothBlocked"
+                      aria-labelledby="mode-l" :aria-describedby="blockSaidAbove ? 'em-blocks' : 'em-mode-note'" data-test="mode" fluid />
+        <span v-if="modeNote" id="em-mode-note" class="oui-meta em-warn" data-test="embedded-block">{{ modeNote }}</span>
       </div>
 
       <div v-if="insertKind === 'magnet'" class="oui-field">
@@ -163,7 +168,8 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
 
       <div class="em-two">
         <div class="oui-field"><label for="f-spin">{{ t('form.spin') }}</label>
-          <InputNumber :locale="locale" v-model="s.spin" input-id="f-spin" :min="-360" :max="360" suffix=" °" placeholder="0 °" fluid /></div>
+          <InputNumber :locale="locale" :model-value="inSlot ? null : s.spin" input-id="f-spin" :min="-360" :max="360" suffix=" °" :placeholder="inSlot ? '—' : '0 °'" fluid
+                       :disabled="inSlot" :aria-describedby="inSlot ? 'cut-help' : undefined" @update:model-value="s.spin = $event" /></div>
         <div class="oui-field"><label for="f-cover">{{ t('form.cover') }}</label>
           <InputNumber v-decimal :locale="locale" v-model="s.cover" input-id="f-cover" :min="0" :max="10" :max-fraction-digits="2" :suffix="' ' + t('unit.mm')" fluid
                        :placeholder="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :title="t('form.coverDefault', { mm: fmt.number(coverDefault, 1) })" :disabled="s.mode !== 'embedded'" /></div>
@@ -173,6 +179,9 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
         <label class="em-check" for="f-center"><Checkbox v-model="s.center" binary input-id="f-center" data-test="center" aria-describedby="f-center-help" />{{ t('form.center') }}</label>
         <OuiHint :label="t('form.center')"><span id="f-center-help">{{ t('form.centerHelp') }}</span></OuiHint>
       </div>
+      <OuiDisclosure v-if="s.webgl !== false" id="em-manual" :title="t('no3d.title')" data-test="manual-place">
+        <FacePicker :key="s.object ?? -1" />
+      </OuiDisclosure>
     </div>
 
     <!-- The pocket in hand and the way on stay in sight under the settings, which scroll: what the click on a face
@@ -202,8 +211,8 @@ watch(() => [s.insert, s.mode, s.spin, s.cover, s.center, s.pocketShape, s.polar
 .em-warn { color: var(--oui-warning); }
 /* Two by two, four in a row where the form has room; each button keeps its icon and its whole name. */
 .oui-field:has(> .em-cuts) { container-type: inline-size; }
-.em-cuts.p-selectbutton { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@container (min-width: 460px) { .em-cuts.p-selectbutton { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.em-cuts.oui-selectbutton { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 460px) { .em-cuts.oui-selectbutton { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .em-cut { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .em-form > .oui-panel-foot { padding: var(--oui-s3); gap: var(--oui-s3); }
 </style>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Button from 'primevue/button';
-import ProgressBar from 'primevue/progressbar';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import ProgressBar from '@orca-plugins/ui-foundation/src/ui/ProgressBar.vue';
 import { OuiBanner, OuiEmpty, OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, folder, warning } from '@orca-plugins/ui-foundation/src/icons';
 import insertArt from '../assets/embedder-insert.webp';
@@ -10,8 +10,8 @@ import PlaceFallback from './PlaceFallback.vue';
 import PocketForm from './PocketForm.vue';
 import PocketList from './PocketList.vue';
 import ResultCard from './ResultCard.vue';
-import { s, tracker } from '../app/store';
-import { loadProject } from '../app/project';
+import { s } from '../app/store';
+import { applying as isApplying, bothBlocked, loadProject, selectObject } from '../app/project';
 import { t, tMaybe, listOf } from '../core/i18n';
 
 const percent = computed(() => (s.loading?.total ? Math.round((100 * s.loading.done) / s.loading.total) : 0));
@@ -19,8 +19,8 @@ const blocks = computed(() => (s.project?.blocks ?? []).map(code => tMaybe(`bloc
 // The three panels work as one screen (two and three columns): they share the height the page has left under the bar
 // and whatever banner shows above them, so nothing a banner pushes down is cut by the window edge.
 // While Apply writes the copy the pockets stay as they were sent: an edit made then would be cleared by its answer.
-const applying = computed(() => tracker.isBusy('apply'));
-const working = computed(() => !!s.project && !s.loading && !s.result && s.project.objects.length > 0);
+const applying = computed(isApplying);
+const working = computed(() => !!s.project && !s.loading && !s.loadUnknown && !s.result && s.project.objects.length > 0);
 </script>
 
 <template>
@@ -28,8 +28,11 @@ const working = computed(() => !!s.project && !s.loading && !s.result && s.proje
     <!-- Mounted whatever the panel below, so it follows its condition (the project's blocks) through a load: a block
          that goes and comes back shows again; one that holds stays closed. Out of sight while a project loads. -->
     <OuiBanner v-show="!s.loading" :show="blocks.length > 0" id="em-blocks" tone="warn" :title="t('block.title')" data-test="blocks"
-      dismissible :dismiss-key="'blocks:' + s.project?.job + ':' + s.project?.blocks.join(',')">{{ t('block.body', { reasons: listOf(blocks) }) }}</OuiBanner>
+      dismissible :dismiss-key="'blocks:' + s.project?.job + ':' + s.project?.blocks.join(',')">{{ t('block.body', { reasons: listOf(blocks) }) + (bothBlocked ? '' : ' ' + t('block.open')) }}</OuiBanner>
 
+    <OuiBanner v-if="working && s.mesh.state === 'error' && s.object != null" tone="error" :title="t('act.mesh')">
+      <template #actions><Button :label="t('common.retry')" size="small" data-test="mesh-retry" @click="selectObject(s.object!)" /></template>
+    </OuiBanner>
     <OuiPanel v-if="s.loading" class="em-solo" flush data-test="loading" role="status">
       <OuiEmpty state="loading" :title="s.loading.total ? t('load.progress', { done: s.loading.done, total: s.loading.total }) : t('load.exporting')">
         <template #actions>
@@ -38,6 +41,11 @@ const working = computed(() => !!s.project && !s.loading && !s.result && s.proje
       </OuiEmpty>
     </OuiPanel>
 
+    <OuiPanel v-else-if="s.loadUnknown" class="em-solo" flush data-test="load-unknown" role="status">
+      <OuiEmpty :icon="warning" :title="t('load.unknown')">
+        <template v-if="!s.project" #actions><Button :label="t('common.retry')" data-test="load" @click="loadProject" /></template>
+      </OuiEmpty>
+    </OuiPanel>
     <OuiPanel v-else-if="!s.project" class="em-solo" flush data-test="embed-empty">
       <OuiEmpty :image="insertArt" :title="t('embed.empty.title')" :text="t('embed.empty.body')">
         <template #actions>

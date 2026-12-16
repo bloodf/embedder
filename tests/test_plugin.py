@@ -245,21 +245,29 @@ class RoundTrip(Base):
         pocket = {"object": 0, "part": 0, "tri": 2, "point": [110, 110, 20], "preset": "magnet-disc-6x3", "mode": "embedded"}
         plan = self.call("pocket.plan", job=r["job"], **pocket)
         self.assertAlmostEqual(plan["pause_z"], 19.2)
+        opened = []
+        plugin._open_in_orca = lambda path: opened.append(path) or True
+        self.addCleanup(setattr, plugin, "_open_in_orca", plugin.open_in_orca)
         applied = self.call("project.apply", job=r["job"], pockets=[pocket], remove=[])
+        self.assertEqual(opened, [], "Apply leaves opening the saved copy to the user")
         self.assertEqual(applied["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet",
-            "items": [{"label": "6x3 magnet", "polarity": None, "n": 1}]}])
+            "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 1}]}])
         self.assertTrue(applied["path"].startswith(self.storage))
         self.assertEqual(audit_guard.denials(), [])
         pkg = threemf.read(applied["path"])
         self.assertEqual(len(pkg.embedder_parts()), 1)
         with open(self.src, "rb") as f, open(os.path.join(self.storage, "jobs", r["job"], "source.3mf"), "rb") as g:
             self.assertEqual(f.read(), g.read(), "the exported copy is used as is; the original is never written")
-        opened = []
-        plugin._open_in_orca = lambda path: opened.append(path) or True
-        self.addCleanup(setattr, plugin, "_open_in_orca", plugin.open_in_orca)
         self.assertEqual(self.call("project.open", path=applied["path"]), {"open": "asked"})
         self.assertEqual(opened, [os.path.realpath(applied["path"])])
         self.assertEqual(self.error("project.open", path=self.src), "bad_request")
+
+    def test_copy_verification_and_removal_run_off_the_ui_thread(self):
+        service = plugin.get_session(self.page)
+        for command, method in (("copies.status", "copies_status"), ("copies.clear", "clear_copies")):
+            with self.subTest(command=command), mock.patch.object(
+                    service, method, side_effect=lambda *a: {"worker": threading.current_thread() is not threading.main_thread()}):
+                self.assertTrue(self.call(command)["worker"])
 
     def test_old_copies_status_and_clear(self):
         old = os.path.join(self.storage, "Cube-embedder-20250101-000000-abcdef.3mf")
@@ -268,8 +276,13 @@ class RoundTrip(Base):
             with open(path, "wb") as f:
                 f.write(b"x" * 300)
             os.utime(path, (t, t))
-        self.assertEqual(self.call("copies.status"), {"count": 1, "bytes": 300, "kept": 1})
-        self.assertEqual(self.call("copies.clear"), {"removed": 1, "freed": 300, "failed": 0, "count": 0, "bytes": 0, "kept": 1})
+            with open(path + ".owner", "w", encoding="ascii") as f:
+                f.write(fixtures.owner_note(path, os.getppid()))
+        status = self.call("copies.status")
+        token = status.pop("confirmation")
+        self.assertEqual(status, {"count": 1, "bytes": 300, "kept": 1})
+        self.assertEqual(self.error("copies.clear"), "bad_request")
+        self.assertEqual(self.call("copies.clear", confirmation=token), {"removed": 1, "freed": 300, "failed": 0, "count": 0, "bytes": 0, "kept": 1})
         self.assertFalse(os.path.exists(old))
         self.assertTrue(os.path.exists(new))
 
@@ -289,8 +302,38 @@ class RoundTrip(Base):
         self.assertEqual((r["config_source"], r["settings"]["layer_height"]), ("preset", 0.12))
 
     def test_failed_export(self):
+        job = self.load()["job"]
         orca.plater.source = None
         self.assertEqual(self.error("project.load"), "export_failed")
+        self.assertTrue(self.call("project.apply", job=job, pockets=[fixtures.OPEN_POCKET])["path"])
+
+    def test_one_writer_per_job_and_lost_reply_retry(self):
+        job = self.load()["job"]
+        first = dict(job=job, pockets=[dict(fixtures.OPEN_POCKET, point=[106, 106, 20])])
+        second = dict(job=job, pockets=[dict(fixtures.OPEN_POCKET, point=[113, 106, 20])])
+        sess = plugin.get_session(self.page)
+        started, finish = threading.Event(), threading.Event()
+        write = sess._write
+
+        def gated(*args):
+            if not started.is_set():
+                started.set()
+                self.assertTrue(finish.wait(5))
+            return write(*args)
+
+        with mock.patch.object(sess, "_write", side_effect=gated) as writes:
+            msg = self.send("project.apply", **first)
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(self.error("project.apply", **second), "apply_busy")
+                self.assertEqual(self.error("project.load"), "apply_busy")
+            finally:
+                finish.set()
+            out = self.reply(msg)["result"]
+            self.assertEqual(self.call("project.apply", **first), out)
+            self.assertEqual(self.error("project.apply", **second), "stale_job")
+            self.assertEqual(writes.call_count, 1)
+        self.assertEqual(len(sess.written), 1)
 
     def test_stale_job(self):
         first = self.load()

@@ -1,4 +1,4 @@
-// PrimeVue 5.0.5 InputNumber takes only its locale's own decimal sign. In de, es and pt-BR "." is the group sign, so
+// The foundation's InputNumber takes only its locale's own decimal sign. In de, es and pt-BR "." is the group sign, so
 // "2.5" typed or pasted into a millimetre field became 25. v-decimal, on an InputNumber that has :locale, reads a
 // typed "." or "," as the decimal sign and a pasted "2.5" or "2,5" as two and a half, in every language. It listens
 // on the field's wrapper in the capture phase, before InputNumber's own handlers on the input, and hands InputNumber

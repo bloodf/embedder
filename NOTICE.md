@@ -10,10 +10,12 @@ Embedder is licensed under the GNU General Public License v3.0 only (see [LICENS
   rewritten without numpy and edits the XML as text.
 - **three.js** (MIT, copyright three.js authors) draws the 3D view. The licence text is in
   [ui/licenses/Three.txt](ui/licenses/Three.txt).
-- **Vue** (MIT), **PrimeVue** (MIT) and **PrimeUIX** (MIT) come in through the shared Orca UI foundation,
-  the `@orca-plugins/ui-foundation` dependency (github.com/bloodf/orca-ui-foundation), together with its icons from **Lucide** (ISC) and the **Manrope** typeface
-  (SIL OFL 1.1), which the page embeds. The licence texts are in that packages `licenses/` (`ui/node_modules/@orca-plugins/ui-foundation/licenses/`)
-  and travel in the wheel.
+- **Vue** (MIT), **Reka UI** (MIT), **Tailwind CSS** (MIT), **tailwind-merge** (MIT) and **clsx** (MIT) come in with
+  the page's UI. Reka UI in turn brings in **Floating UI**, **VueUse**, **TanStack Virtual**, **ohash** and
+  **aria-hidden** (all MIT). The UI primitives are the shared Orca UI foundation's, the `@orca-plugins/ui-foundation`
+  dependency (github.com/bloodf/orca-ui-foundation), together with its icons from **Lucide** (ISC) and the **Manrope**
+  typeface (SIL OFL 1.1), which the page embeds. The licence texts of all of these but three.js are in that package's
+  `licenses/` (`ui/node_modules/@orca-plugins/ui-foundation/licenses/`) and travel in the wheel.
 
 ## Brand art and fonts
 
@@ -35,7 +37,8 @@ shared Orca UI foundation (`ui-foundation/assets/illustrations/`), copied unchan
 this plugin family.
 
 The page is built into one offline, minified HTML file that carries no licence comments. The licence texts of
-everything bundled in it (Vue, PrimeVue, PrimeUIX, three.js, the Lucide icons and the Manrope typeface) ship in the
+Vue, Reka UI, Floating UI, VueUse, TanStack Virtual, ohash, aria-hidden, Tailwind CSS, tailwind-merge, clsx,
+three.js, the Lucide icons and the Manrope typeface ship in the
 wheel, under `embedder-<version>.dist-info/licenses/`, and inside the plugin's own code, as `THIRD_PARTY_NOTICES` in
 `embedder/_assets.py`, since OrcaSlicer installs the package without its dist-info.
 

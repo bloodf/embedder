@@ -284,8 +284,10 @@ def _cmd_project_load(page, args, msg_id):
     try:
         ok = plater.export_3mf_copy(source)
     except Exception as e:
+        sess.cancel_load(job_id)
         raise CommandError("export_failed", str(e)) from None
     if ok is False or not os.path.isfile(source):
+        sess.cancel_load(job_id)
         raise CommandError("export_failed", "OrcaSlicer did not write the project copy")
 
     def progress(done, total):
@@ -387,19 +389,27 @@ def _worker(page, msg_id, fn, start=None):
         threading.Thread(target=run, daemon=True).start()
 
 
+def _copies_cmd(clear=False):
+    def run(page, args, msg_id):
+        job = get_session(page)  # resolve host storage on the UI thread
+        fn = (lambda: job.clear_copies(args.get("confirmation"))) if clear else job.copies_status
+        _worker(page, msg_id, fn, _settings_put)  # serialize listings and clears in request order
+    return run
+
+
 COMMANDS = {
     "hello": _cmd_hello,
     "settings.get": _cmd_settings_get,
     "presets.list": _cmd_presets_list,
     "project.open": _cmd_project_open,
-    "copies.status": lambda page, args: get_session(page).copies_status(),
-    "copies.clear": lambda page, args: get_session(page).clear_copies(),
 }
 # Mesh chunks and plans scan whole meshes: off the UI thread, so a big model and a drag never freeze OrcaSlicer.
 ASYNC_COMMANDS = {"project.load": _cmd_project_load, "project.apply": _cmd_project_apply,
                   "mesh.chunk": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).mesh_chunk(args)),
                   "pocket.plan": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).plan(args)),
                   "pocket.auto_fridge": lambda page, args, msg_id: _worker(page, msg_id, lambda: get_session(page).auto_fridge(args)),
+                  "copies.status": _copies_cmd(),
+                  "copies.clear": _copies_cmd(clear=True),
                   "settings.save": _settings_cmd(_cmd_settings_save),
                   "presets.save": _settings_cmd(_cmd_presets_save),
                   "presets.delete": _settings_cmd(_cmd_presets_delete)}

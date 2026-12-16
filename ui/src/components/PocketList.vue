@@ -1,40 +1,56 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
+import { computed, nextTick, ref, watch } from 'vue';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
+import Checkbox from '@orca-plugins/ui-foundation/src/ui/Checkbox.vue';
 import { OuiBanner, OuiEmpty, OuiHint, OuiIcon, OuiListRow, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { check, layers, pause, trash, warning } from '@orca-plugins/ui-foundation/src/icons';
 import ExistingPockets from './ExistingPockets.vue';
 import { s, tracker } from '../app/store';
-import { apply, autoFridge, removeStaged, selectStaged, settled } from '../app/project';
-import { blockedKept, customComplete, HOLD_WARNINGS, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
+import { apply, applying as isApplying, replanStaged, autoFridge, bothBlocked, removeStaged, selectStaged, settled, targets } from '../app/project';
+import { blockedKept, customComplete, hasPause, HOLD_WARNINGS, insertKey, insertKindOf, insertsNeeded, ownWarnings, pauseSummary, sharedWarnings, splitLead } from '../app/logic';
 import type { Staged } from '../app/types';
 import { locale, t, tn, tMaybe, fmt, insertLabel, listOf } from '../core/i18n';
 
-const pauses = computed(() => pauseSummary(s.staged).map(g => splitLead(t('pause.line', {
-  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
-const inserts = computed(() => insertsNeeded(s.staged));
+const retained = computed(() => s.project?.existing.filter(x => !s.remove.includes(x.id)) ?? []);
+const refresh = computed(() => !s.staged.length && !s.remove.length && !!s.project?.refresh_pauses);
+const pauses = computed(() => pauseSummary(s.staged, retained.value).map(g => splitLead(t('pause.line', {
+  z: fmt.number(g.z, 2), items: g.items.map(i => tn('pause.item', i.n, { label: insertLabel(i.label, i.insert) + (i.polarity ? ` (${t(`polarity.${i.polarity}`)})` : '') })).join(', ') }))));
+const inserts = computed(() => insertsNeeded(s.staged, retained.value));
 const existing = computed(() => s.project?.existing ?? []);
-const several = computed(() => (s.project?.objects.length ?? 0) > 1);
-const applying = computed(() => tracker.isBusy('apply'));   // the list stays as it was sent (EmbedView)
+const several = computed(() => targets.value.count > 1);
+const applying = computed(isApplying);   // the list stays as it was sent (EmbedView)
+
+// Keep a visible action in view when the pending explanation appears, without undoing a manual scroll.
+const applyButton = ref<{ $el: HTMLButtonElement }>();
+watch(() => s.applyUnknown, async pending => {
+  if (!pending || s.tab !== 'embed') return;
+  const button = applyButton.value?.$el;
+  if (!button) return;
+  const before = button.getBoundingClientRect();
+  if (!before.height || before.top < 0 || before.bottom > innerHeight) return;
+  await nextTick();
+  if (s.applyUnknown && s.tab === 'embed' && button.getBoundingClientRect().bottom > innerHeight)
+    button.scrollIntoView({ block: 'nearest' });
+});
+
 const keptBlocked = computed(() => blockedKept(s.project?.existing, s.remove).length > 0);   // the rows say why
-const canApply = computed(() => !!(s.staged.length || s.remove.length) && !applying.value && settled() && !keptBlocked.value);
+const canApply = computed(() => s.applyUnknown ? !tracker.isBusy('apply') : !!(s.staged.length || s.remove.length || refresh.value) && !applying.value && settled() && !keptBlocked.value);
 // A size of one's own with a field cleared has nothing to place.
 // Fridge magnets are magnets: with an NFC tag or a nut in the form the buttons wait, and say why.
 const notMagnet = computed(() => insertKindOf(s.insert, [...s.builtin, ...s.user]) !== 'magnet');
-const noFridge = computed(() => tracker.isBusy('auto-fridge') || notMagnet.value || (!!s.insert.custom && !customComplete(s.insert.custom)));
+const fridgeAll = ref(false);
+const noFridge = computed(() => tracker.isBusy('auto-fridge') || notMagnet.value || (!!s.insert.custom && !customComplete(s.insert.custom))
+  || (!!bothBlocked.value && !(several.value && fridgeAll.value && s.project?.objects.some(o => !o.blocked_for_both))));
 const empty = computed(() => splitLead(t('list.empty')));
 const lower = (text: string) => text.toLocaleLowerCase(locale.value);
-const objectName = (k: number) => {
-  const o = s.project?.objects[k];
-  return !o ? '' : o.instance ? t('obj.instance', { name: o.name, n: o.instance + 1 }) : o.name;
-};
+const objectName = (k: number) => targets.value.options[k]?.label ?? '';
 /** "Fridge tile · top · embedded · pause at Z 7.20 mm". The separator stays with the word before it, so a second line
  *  never starts with a dot. */
 function where(p: Staged): string {
-  return [s.project?.objects[p.args.object]?.name ?? '', p.plan.face ? lower(tMaybe(`face.${p.plan.face}`, p.plan.face)) : '', lower(t(`mode.${p.plan.mode}`)),
+  const target = targets.value.options[p.args.object];
+  return [target?.label, target?.scope, p.plan.face ? lower(tMaybe(`face.${p.plan.face}`, p.plan.face)) : '', lower(t(`mode.${p.plan.mode}`)),
     p.plan.polarity ? t(`polarity.${p.plan.polarity}`) : '',
-    p.plan.pause_z != null ? t('list.pauseAt', { z: fmt.number(p.plan.pause_z, 2) }) : ''].filter(Boolean).join(' · ');
+    hasPause(p.plan) && p.plan.pause_z != null ? t('list.pauseAt', { z: fmt.number(p.plan.pause_z, 2) }) : ''].filter(Boolean).join(' · ');
 }
 // The hold advisories of auto fridge are about all the magnets of an object together: each is said once above the
 // rows (naming the objects when the plate has several), and the rows it covers only carry a mark.
@@ -49,12 +65,19 @@ const heldTitle = (p: Staged) => held(p).map(w => tMaybe(`warn.${w}`, w)).join('
 /** "2 pockets to add and 1 pocket to remove. Apply writes a new copy."; nothing while there is nothing to apply. */
 const summary = computed(() => {
   if (keptBlocked.value) return t('list.keptHold');
+  if (refresh.value) return t('list.scheduleChanged');
   const parts = [s.staged.length ? tn('list.toAdd', s.staged.length) : '', s.remove.length ? tn('list.toRemove', s.remove.length) : ''].filter(Boolean);
   return parts.length ? t('list.summary', { what: listOf(parts) }) : '';
 });
-const fridgeAll = ref(false);
 const fridge = (count: 'auto' | number) => autoFridge(count, several.value && fridgeAll.value);
 const FRIDGE_COUNTS = [1, 2, 4];
+
+async function remove(key: number, index: number) {
+  removeStaged(key);
+  await nextTick();
+  const buttons = document.querySelectorAll<HTMLElement>('[data-test=staged] .oui-listrow-pick');
+  (buttons[index] ?? buttons[index - 1] ?? document.querySelector<HTMLElement>('#em-manual summary') ?? document.getElementById('em-place'))?.focus();
+}
 </script>
 
 <template>
@@ -65,25 +88,30 @@ const FRIDGE_COUNTS = [1, 2, 4];
 
     <!-- With nothing staged yet, what the project already holds is the panel's content: it comes first. -->
     <ExistingPockets v-if="existing.length && !s.staged.length" :inert="applying || undefined" />
-    <OuiEmpty v-if="!s.staged.length" compact :icon="layers" tone="lime" :title="empty[0]" :text="empty[1]" data-test="staged-empty" />
+    <OuiEmpty v-if="!s.staged.length" compact :icon="layers" tone="lime" :title="empty[0]" :text="bothBlocked ? '' : empty[1]" data-test="staged-empty" />
     <template v-else>
       <div v-if="holds.length" class="em-holds" data-test="hold-warnings">
         <OuiBanner v-for="w in holds" :key="w.code" tone="warn" :title="w.lead" data-test="hold-warning"><template v-if="w.rest">{{ w.rest }}</template></OuiBanner>
       </div>
+      <OuiBanner v-if="s.staged.some(x => x.stale)" tone="warn" :title="t('list.stale')" data-test="stale" role="alert">
+        <template #actions><Button :label="t('common.retry')" size="small" severity="secondary" data-test="retry-plan" :disabled="s.replanning || applying" @click="replanStaged" /></template>
+      </OuiBanner>
       <ul class="oui-list em-staged" data-test="staged" :inert="applying || undefined">
         <!-- The row is a toggle: pressed, the pocket is in hand (the form changes it, the 3D view moves it). -->
         <OuiListRow v-for="(p, i) in s.staged" :key="p.key" selectable :selected="s.selected === p.key" @update:selected="selectStaged($event ? p.key : null)">
           <!-- Its number, in the colour of its kind: the pocket in the 3D view carries the same one. -->
           <span class="em-kind em-kind-lg oui-num" :data-kind="p.plan.kind ?? 'magnet'" data-test="row-n">{{ i + 1 }}</span>
           <span class="em-row-id">
-            <span class="oui-strong">{{ insertLabel(p.plan.label) }}</span>
-            <span class="oui-meta">{{ where(p) }}</span>
+            <span class="oui-strong">{{ insertLabel(p.plan.label, p.plan.insert) }}</span>
+            <span v-if="p.stale" class="oui-meta em-warn">{{ objectName(p.args.object) }} · {{ p.plan.blocked ? tMaybe('block.' + p.plan.blocked.code, t('list.stale')) : t('list.stale') }}</span>
+            <span v-else :id="'em-where-' + p.key" class="oui-meta">{{ where(p) }}</span>
             <span v-for="w in ownWarnings(p.plan)" :key="w" class="oui-meta em-warn em-note" data-test="row-warning"><OuiIcon :icon="warning" :size="13" />{{ tMaybe(`warn.${w}`, w) }}</span>
           </span>
           <!-- The hold advice said once above the rows covers this pocket: a mark to see, the sentence to hear. -->
           <span v-if="held(p).length" class="em-row-flag em-warn" :title="heldTitle(p)" data-test="row-hold"><OuiIcon :icon="warning" :size="13" /><span class="oui-sr">{{ heldTitle(p) }}</span></span>
           <template #actions>
-            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label) })" @click="removeStaged(p.key)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
+            <Button text severity="danger" size="small" :aria-label="t('list.remove', { label: (i + 1) + ' · ' + insertLabel(p.plan.label, p.plan.insert) })"
+                    :aria-describedby="p.stale ? undefined : 'em-where-' + p.key" @click="remove(p.key, i)"><template #icon><OuiIcon :icon="trash" :size="14" /></template></Button>
           </template>
         </OuiListRow>
       </ul>
@@ -109,7 +137,7 @@ const FRIDGE_COUNTS = [1, 2, 4];
       <template v-if="inserts.length">
         <p id="em-inserts-l" class="oui-label">{{ t('list.inserts') }}</p>
         <ul class="em-ready-list" aria-labelledby="em-inserts-l" data-test="inserts">
-          <li v-for="i in inserts" :key="i.kind + i.label" class="em-ready-line"><span class="em-kind" :data-kind="i.kind" /><span class="oui-chip oui-num">{{ i.n }}</span> {{ insertLabel(i.label) }}</li>
+          <li v-for="i in inserts" :key="insertKey(i)" class="em-ready-line"><span class="em-kind" :data-kind="i.kind" /><span class="oui-chip oui-num">{{ i.n }}</span> {{ insertLabel(i.label, i.insert) }}</li>
         </ul>
       </template>
       <template v-if="pauses.length">
@@ -124,7 +152,8 @@ const FRIDGE_COUNTS = [1, 2, 4];
 
     <template #footer>
       <span v-if="summary" class="oui-meta em-summary" data-test="summary">{{ summary }}</span>
-      <Button :label="t('list.apply')" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
+      <span v-if="s.applyUnknown" role="status" class="oui-meta" data-test="apply-unknown">{{ t('apply.unknown') }}</span>
+      <Button :label="t(s.applyUnknown ? 'common.retry' : refresh ? 'list.refresh' : 'list.apply')" ref="applyButton" class="em-apply" :disabled="!canApply" :loading="tracker.isBusy('apply')" data-test="apply" @click="apply">
         <template #icon><OuiIcon :icon="check" :size="14" /></template></Button>
     </template>
   </OuiPanel>
@@ -150,5 +179,5 @@ const FRIDGE_COUNTS = [1, 2, 4];
 .em-fridge { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--oui-s2); }
 .em-ready > .em-check { margin-top: var(--oui-s1); }
 .em-summary { flex: 1 1 100%; }
-.em-apply { margin-inline-start: auto; }
+.em-apply { margin-inline-start: auto; scroll-margin-block: var(--oui-s2); }
 </style>

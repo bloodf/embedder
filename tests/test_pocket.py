@@ -386,7 +386,7 @@ class Pauses(unittest.TestCase):
         b = pocket.plan(req(point=(15, 5, 20))._replace(polarity="N"), CTX)
         o = pocket.plan(req(mode="open"), CTX)
         self.assertEqual(pocket.pause_items([a, b, o], copies=[2, 1, 1]), {round(a.pause_z, 6): [
-            {"label": "6x3 magnet", "polarity": None, "n": 2}, {"label": "6x3 magnet", "polarity": "N", "n": 1}]})
+            {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 2}, {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": "N", "n": 1}]})
 
     def test_existing_custom_gcode_at_the_same_layer_is_kept(self):
         a = pocket.plan(req(), CTX)
@@ -459,8 +459,11 @@ class Containment(unittest.TestCase):
         self.assertTrue(self.breaks(req(point=(120, 110, 19), normal=(1, 0, 0))))    # slot above the part
         self.assertTrue(self.breaks(req(point=(120, 101, 10), normal=(1, 0, 0))))     # slot past the corner
 
-    def test_open_pockets_are_not_checked(self):
-        self.assertFalse(self.breaks(req(mode="open", point=(101, 110, 20))))
+    def test_open_pockets_require_sides_and_a_floor_but_not_a_cover(self):
+        self.assertTrue(self.breaks(req(mode="open", point=(101, 110, 20))))
+        self.assertFalse(self.breaks(req(mode="open", point=(110, 110, 20))))
+        self.assertFalse(self.breaks(req(mode="open", point=(120, 110, 10), normal=(1, 0, 0))))
+        self.assertTrue(self.breaks(req(mode="open", point=(120, 110, 2), normal=(1, 0, 0))))
 
 
 def _close(a, b, eps=1e-6):

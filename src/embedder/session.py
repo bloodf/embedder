@@ -3,6 +3,8 @@ plugin's worker threads or the UI thread as plugin.py decides; free of `orca` (t
 values plugin.py passes in)."""
 
 import base64
+import hashlib
+import json
 import math
 import ntpath
 import os
@@ -14,6 +16,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 if os.name == "nt":   # imported with the module: a first import inside the plugin's scope writes bytecode (audited)
     import ctypes
@@ -34,7 +37,7 @@ COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3m
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
-OWNER_SUFFIX = ".owner"      # <copy>.owner: "<pid> <mtime_ns>" of the OrcaSlicer process that wrote the copy, and when
+OWNER_SUFFIX = ".owner"      # <copy>.owner: "<pid> <mtime_ns> <sha256>" for the copy as published
 READER_SUFFIX = ".reader-"   # <copy>.reader-<pid>: an OrcaSlicer process loaded the copy; a lease renewed while it runs
 READ_SLACK = 1e-4            # mm; a height read back from a float32 mesh is off by up to ~3e-5 at 300 mm
 
@@ -55,6 +58,71 @@ class Entry:
     instance: int                # n-th instance of the object
     meshes: tuple                # per part: (positions array('f'), indices array('I')) in the plate frame
 
+    @cached_property
+    def invalid_transform(self):
+        return self.item.inverse_transform() is None
+
+    @cached_property
+    def normal_parts(self):
+        return [(j, pos, idx) for j, (part, (pos, idx)) in enumerate(zip(self.obj.parts, self.meshes))
+                if part.subtype == "normal_part" and len(pos) >= 9]
+
+    @cached_property
+    def bottom(self):
+        return geometry.bottom_triangles(self.normal_parts)
+
+    @cached_property
+    def edges(self):
+        return geometry.bottom_edges(self.bottom)
+
+
+@dataclass(frozen=True)
+class Copy:
+    path: str
+    device: int
+    inode: int
+    changed: int
+    written: int
+    size: int
+    owner: int
+    digest: str = ""
+
+    @classmethod
+    def verified(cls, path, st):
+        pid, written, digest = _note(path, st.st_ctime_ns)
+        if pid and digest and written == st.st_mtime_ns and stat.S_ISREG(st.st_mode):
+            return cls(path, st.st_dev, st.st_ino, st.st_ctime_ns, written, st.st_size, pid, digest)
+        return None
+
+    def unchanged(self):
+        try:
+            return (self.verified(self.path, os.lstat(self.path)) == self
+                    and _file_digest(self.path) == self.digest
+                    and self.verified(self.path, os.lstat(self.path)) == self)
+        except OSError:
+            return False
+
+
+@dataclass(frozen=True)
+class Placement:
+    """One physical insert on the plate. Its key is shared by all printable copies of the same cut."""
+    obj: int
+    insert: presets.Preset
+    mode: str
+    polarity: str
+    point: tuple
+    radius: float
+    key: tuple = None
+    top: float = None
+    row: int = None
+
+    def describe(self, job):
+        e = job.entries[self.obj]
+        return {"id": "%s:%s" % self.key if self.key else None, "object": self.obj, "object_id": e.obj.id,
+                "object_name": e.obj.name, "instance": e.instance, "point": [_round(c) for c in self.point] if self.point else None,
+                "label": self.insert.label, "kind": self.insert.kind, "insert": self.insert.as_dict(),
+                "mode": self.mode, "polarity": self.polarity}
+
 
 @dataclass(frozen=True)
 class Job:
@@ -69,6 +137,47 @@ class Job:
     def copies(self, object_id):
         """How many instances of the object print on this plate (a negative part cuts each of them)."""
         return sum(1 for e in self.entries if e.obj.id == object_id and e.item.printable)
+
+    @cached_property
+    def retained(self):
+        """Measure retained parts once in each instance, including open pockets with no pause."""
+        known = {(p.object_id, p.id): p for p in self.pkg.embedder_parts()}
+        out = []
+        for i, e in enumerate(self.entries):
+            for part, (pos, _) in zip(e.obj.parts, e.meshes):
+                key = e.obj.id, part.id
+                p = known.get(key)
+                if not p:
+                    continue
+                if not pos:
+                    out.append(Placement(i, p.insert, p.mode, p.polarity, (), 0, key))
+                    continue
+                box = self.pkg.meshes[part.file, part.id].bbox
+                local = [(box[a] + box[a + 3]) / 2 for a in range(3)]
+                if p.mode == "open":
+                    local[2] -= pocket.OVERSHOOT / 2
+                point = geometry.apply(geometry.mul(self.pkg.to_plate(e.item), part.matrix), local)
+                radius = max(math.hypot(x - point[0], y - point[1]) for x, y in zip(pos[::3], pos[1::3]))
+                insert = p.insert
+                # Pre-tag projects have ambiguous labels. Never infer a built-in larger than the entire cut.
+                if insert.builtin and max(insert.l, insert.w, insert.t) > math.hypot(2 * radius, max(pos[2::3]) - min(pos[2::3])) + READ_SLACK:
+                    insert = presets.legacy(p.label)
+                out.append(Placement(i, insert, p.mode, p.polarity, point, radius, key, max(pos[2::3])))
+        return tuple(out)
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _preview_key(args):
+    # The bridge sends the revision explicitly. Also protect clients that resubmit a planned row unchanged.
+    return _digest({"spin": 0, "center": False, **{k: v for k, v in args.items()
+                    if k not in ("job", "others", "remove", "revision")}})
+
+
+def _revision(p):
+    return _digest([p.insert.as_dict(), p.mode, p.shape, p.turned, p.size, p.transform, p.pause_z, p.polarity])
 
 
 def _bytes(arr):
@@ -136,9 +245,13 @@ class Session:
         self.lock = threading.Lock()
         self.job = None          # the loaded project; it stays usable until a newer load succeeds
         self.pending = None      # id of the load in flight: its export or parse may still fail
+        self.writing = False
+        self.committed = None  # digest of the job and exact request, and its saved result
+        self.previews = {}
         self.written = set()     # copies applied in this OrcaSlicer session: any of them may be open
         self.mine = set()        # job folders this window made; another window's are its own to clean
         self.reading = None      # the applied copy the loaded project is (any window's): its lease keeps it
+        self.confirmation = None  # only the exact copies last offered to this page can be cleared
 
     # -------------------------------------------------------------- lifecycle
 
@@ -148,6 +261,8 @@ class Session:
         job_id = uuid.uuid4().hex[:12]
         folder = os.path.join(self.storage, "jobs", job_id)
         with self.lock:   # under the lock: a load finishing now must not list this folder as old
+            if self.writing:
+                raise SessionError("apply_busy")
             os.makedirs(folder)
             self.pending = job_id
             self.mine.add(job_id)
@@ -168,7 +283,18 @@ class Session:
         with self.lock:
             return self.pending == job_id
 
+    def cancel_load(self, job_id):
+        with self.lock:
+            if self.pending == job_id:
+                self.pending = None
+
     def load(self, job_id, project_path, plate, live, progress=None):
+        try:
+            return self._load(job_id, project_path, plate, live, progress)
+        finally:
+            self.cancel_load(job_id)
+
+    def _load(self, job_id, project_path, plate, live, progress):
         """Parse the copy in the job folder. `live`: preset values for settings the project does not carry."""
         if not self._is_pending(job_id):
             raise SessionError("stale_job", "a newer load replaced this one")
@@ -190,6 +316,7 @@ class Session:
             if self.pending != job_id:
                 raise SessionError("stale_job", "a newer load replaced this one")
             self.job, self.pending = loaded, None
+            self.previews.clear()
             old = [os.path.join(jobs, n) for n in os.listdir(jobs) if n != job_id and (n in self.mine or _stale(os.path.join(jobs, n)))]
             self.mine = {job_id}
             was, self.reading = self.reading, self._copy_path(project_path)
@@ -263,6 +390,8 @@ class Session:
 
     def _describe(self, job):
         pkg = job.pkg
+        first = {e.obj.id: e for e in job.entries if not e.instance}
+        differing = {oid for oid in first if not pkg.instances_rigid(oid)}
         objects = []
         for k, e in enumerate(job.entries):
             parts = []
@@ -272,20 +401,31 @@ class Session:
                               "embedder": bool(threemf.PART_NAME_RE.match(p.name)) and p.subtype == "negative_part",
                               "vertices": len(pos) // 3, "triangles": len(idx) // 3, "pos_bytes": pb, "idx_bytes": ib,
                               "pos_chunks": max(1, math.ceil(pb / CHUNK_BYTES)), "idx_chunks": max(1, math.ceil(ib / CHUNK_BYTES))})
-            objects.append({"object": k, "id": e.obj.id, "name": e.obj.name, "item": e.item.index, "instance": e.instance,
-                            "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e),
-                            "parts": parts})
-        on_plate = {e.obj.id for e in job.entries}
-        first = {}
-        for e in job.entries:
-            first.setdefault(e.obj.id, e)
+            info = {"object": k, "id": e.obj.id, "name": e.obj.name, "item": e.item.index, "instance": e.instance,
+                    "cut": pkg.has_cut_connectors(e.obj.id), "embedded_block": self._object_block(job, e), "parts": parts}
+            if e.invalid_transform:
+                info["blocked_for_both"] = "invalid_transform"
+            elif e.obj.id in differing:
+                info["blocked_for_both"] = "instances_differ"
+            objects.append(info)
         kept_block = {oid: self._kept_block(job, e, self._grid(job, e)) for oid, e in first.items()}
+        kept = self._kept_pauses(job, set(), skip_blocked=True)
+        existing = []
+        for x in job.retained:
+            e = job.entries[x.obj]
+            if e.instance:
+                continue
+            block = kept_block[e.obj.id] if x.mode == "embedded" else None
+            pair = kept.get(x.key)
+            existing.append({**x.describe(job), "name": next(part.name for part in e.obj.parts if part.id == x.key[1]),
+                             "block": block, "copies": job.copies(e.obj.id),
+                             **(self._pause(job, *pair) if pair else {})})
+        schedule = pocket.pauses([p for p, _ in kept.values()], self._user_layers(job), [n for _, n in kept.values()])[0]
+        refresh = bool(kept) and not any(x["block"] for x in existing) and self._changed(job, schedule)
         return {"job": job.id, "name": job.stem, "plate": job.plate, "plates": pkg.plate_count,
                 "config_source": pkg.config_source, "settings": self._settings(pkg), "blocks": self._global_blocks(job),
                 "objects": objects, "chunk_bytes": CHUNK_BYTES,
-                "existing": [{"id": "%s:%s" % (x.object_id, x.id), "object_id": x.object_id, "name": x.name, "label": x.label, "mode": x.mode,
-                              "block": kept_block[x.object_id] if x.mode == "embedded" else None}
-                             for x in pkg.embedder_parts() if x.object_id in on_plate],
+                "existing": existing, "refresh_pauses": refresh,
                 "pauses": [{"top_z": l.top_z, "type": l.type, "extra": l.extra, "embedder": l.embedder}
                            for l in pkg.layers if l.plate == job.plate]}
 
@@ -325,6 +465,8 @@ class Session:
             raise SessionError("no_model_settings", "the project has no model_settings.config")
         if entry.obj.plain:
             raise SessionError("unsupported_object", entry.obj.name)
+        if entry.invalid_transform:
+            raise pocket.Blocked("invalid_transform")
         return obj_idx, entry
 
     def _request(self, job, args, cfg=None):
@@ -386,9 +528,77 @@ class Session:
         if req.mode == "embedded" and grid is None:
             raise pocket.Blocked("no_layer_height", "the layer height is unknown")
         p = pocket.plan(req, ctx)
-        if scan and pocket.breaks_surface(p, *entry.meshes[j]):
-            p = replace(p, warnings=p.warnings + ("breaks_surface",))
+        wall = pocket.FRIDGE_WALL if args.get("fridge") is True else pocket.INSET
+        if scan:
+            breaks = pocket.breaks_surface(p, *entry.meshes[j], wall)
+            if not breaks and args.get("fridge") is True and p.face == "bottom":
+                outline = geometry.hull(v[:2] for v in p.world_mesh()[0])
+                breaks = any(not geometry.separated(outline, edge, wall) for edge in entry.edges.get(j, ()))
+            if breaks:
+                p = replace(p, warnings=p.warnings + ("breaks_surface",))
         return entry, p, req.point
+
+    @staticmethod
+    def _relative(job, source, target):
+        return geometry.mul(job.pkg.to_plate(target.item), geometry.inverse(job.pkg.to_plate(source.item)))
+
+    def _on_instance(self, job, p, source, target):
+        if source is target:
+            return p
+        relative = self._relative(job, source, target)
+        return replace(p, transform=geometry.mul(relative, p.transform))
+
+    def _placements(self, job, rows, removed):
+        out = []
+        for row, (args, p) in enumerate(rows):
+            source = job.entries[args["object"]]
+            for i, target in enumerate(job.entries):
+                if source.obj.id == target.obj.id and target.item.printable:
+                    centre, radius = pocket.reach(self._on_instance(job, p, source, target))
+                    out.append(Placement(i, p.insert, p.mode, p.polarity, centre, radius, row=row))
+        out.extend(x for x in job.retained if x.point and x.key not in removed and job.entries[x.obj].item.printable)
+        return out
+
+    @staticmethod
+    def _near(placements):
+        pairs = pocket.near_pairs([(x.insert.kind, x.point, x.radius) for x in placements])
+        return {placements[i].row for pair in pairs for i in pair}
+
+    def _cut_block(self, job, entry, p, args, others, removed):
+        fridge = args.get("fridge") is True
+        if (fridge or p.mode == "open") and "breaks_surface" in p.warnings:
+            return "breaks_surface"
+        wall = pocket.FRIDGE_WALL if fridge else pocket.INSET
+        for part, (pos, idx) in zip(entry.obj.parts, entry.meshes):
+            if part.subtype == "negative_part" and (entry.obj.id, part.id) not in removed and pos \
+                    and pocket.intersects_cut(p, pos, idx, wall):
+                return "intersects_cut"
+        for a, other in others:
+            source = job.entries[a["object"]]
+            if source.obj.id == entry.obj.id:
+                q = self._on_instance(job, other, source, entry)
+                if pocket.overlap(p, q, pocket.FRIDGE_WALL if a.get("fridge") is True else wall):
+                    return "intersects_cut"
+        return None
+
+    @staticmethod
+    def _removals(args):
+        remove = args.get("remove", [])
+        if not isinstance(remove, list) or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
+            raise SessionError("bad_request", "remove names <object id>:<part id>")
+        return list(dict.fromkeys(tuple(r.split(":")) for r in remove))
+
+    def _preview(self, job, args, p):
+        revision = _revision(p)
+        with self.lock:
+            if self.job is job:
+                self.previews[_preview_key(args)] = revision
+        source = job.entries[args["object"]]
+        copies = job.copies(source.obj.id)
+        instances = [{"object": i, "matrix": self._relative(job, source, e)} for i, e in enumerate(job.entries)
+                     if e is not source and e.obj.id == source.obj.id and e.item.printable]
+        return {**_describe_pocket(p), "revision": revision, "copies": copies, **self._pause(job, p, copies),
+                "instances": instances}
 
     def plan(self, args):
         job = self._current(args.get("job"))
@@ -397,23 +607,23 @@ class Session:
             entry, p, point = self._plan_at(job, args, cfg)
         except pocket.Blocked as e:
             return {"blocked": {"code": e.code, "detail": e.detail}, "preview": None, "mode": args.get("mode")}
-        warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], self._user_layers(job))[1]]
+        preview = self._preview(job, args, p)
+        warnings = list(p.warnings)
+        if preview["suppressed"]:
+            warnings.append(preview["suppressed"])
         others = args.get("others") or []
         if not isinstance(others, list):
             raise SessionError("bad_request", "others is a list")
         planned = self._plan_quiet(job, others, cfg)   # (args, Pocket): each neighbour once, without the mesh scan
-        if planned:
-            warnings += [w[0] for w in pocket.proximity_warnings([p] + [q for _, q in planned]) if 0 in w[1:]]
+        removed = self._removals(args)
+        block = self._cut_block(job, entry, p, args, planned, removed)
+        if 0 in self._near(self._placements(job, [(args, p)] + planned, removed)):
+            warnings.append("nfc_near_magnet")
         if args.get("fridge") is True:
             marked = [(args, p)] + [(o, q) for o, q in planned if o.get("fridge") is True]
             warnings += self._fridge_warnings(job, marked, cfg)[0]
-        return {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": job.copies(entry.obj.id),
-                "warnings": warnings, "blocked": None}
-
-    @staticmethod
-    def _normal_parts(entry):
-        return [(j, entry.meshes[j][0], entry.meshes[j][1]) for j, p in enumerate(entry.obj.parts)
-                if p.subtype == "normal_part" and len(entry.meshes[j][0]) >= 9]
+        return {**preview, "point": [round(v, 6) for v in point],
+                "warnings": warnings, "blocked": {"code": block, "detail": ""} if block else None}
 
     @staticmethod
     def _hold_choice(args, cfg):
@@ -451,8 +661,7 @@ class Session:
             if p.insert.kind == "magnet":   # an NFC tag or nut edited in has no pull to judge
                 groups.setdefault(a["object"], []).append(i)
         for obj, ids in groups.items():
-            parts = self._normal_parts(job.entries[obj])
-            down = geometry.bottom_triangles(parts)
+            parts, down = job.entries[obj].normal_parts, job.entries[obj].bottom
             if not down:   # no bottom face to size against: say so rather than stay silent
                 for i in ids:
                     out[i] = ["hold_uncertain"]
@@ -476,18 +685,26 @@ class Session:
                 out[i] = ws
         return out
 
-    def _auto_fridge_for_object(self, job, obj_idx, args, raw_count, spread, insert, cfg):
-        _, entry = self._usable_entry(job, {"object": obj_idx})
-        normal_parts = self._normal_parts(entry)
+    def _auto_fridge_for_object(self, job, obj_idx, args, raw_count, spread, insert, cfg, others, removed):
+        try:
+            _, entry = self._usable_entry(job, {"object": obj_idx})
+        except pocket.Blocked as exc:
+            raise SessionError("pocket_blocked", exc.code) from None
+        normal_parts = entry.normal_parts
         if not normal_parts:
             raise SessionError("bad_part", "object has no normal model parts")
-        down_tris = geometry.bottom_triangles(normal_parts)
+        down_tris = entry.bottom
         if not down_tris:
             raise SessionError("bad_part", "no bottom face found on this object")
 
-        mode = args.get("mode") if args.get("mode") in ("embedded", "open") else "embedded"
-        if self._object_block(job, entry) and mode == "embedded":
-            mode = "open"
+        mode = args.get("mode", "embedded")
+        if mode not in pocket.MODES or args.get("pocket_shape") is not None and args["pocket_shape"] not in pocket.SHAPES:
+            raise SessionError("bad_request", "unknown mode or pocket shape")
+        context, grid = self._context(job, entry, cfg)
+        if not context.instances_rigid:
+            raise SessionError("pocket_blocked", "instances_differ")
+        if mode == "embedded" and (context.block or not grid):
+            raise SessionError("pocket_blocked", context.block or "no_layer_height")
         cover = args.get("cover")
         if cover is None:
             cover = min(cfg["cover_magnet"], 0.4)
@@ -499,8 +716,10 @@ class Session:
         cover_eff = 0.0 if mode == "open" else float(cover)
         needed_count, _, _ = pocket.required_fridge_magnets(vol_mm3, z_com_mm, span_mm, insert, cover_eff, infill_pct, grade, surface, density)
 
-        targets = pocket.fridge_targets(down_tris, insert, cfg["xy_clearance"], raw_count, spread, needed_count=needed_count)
-        pocket_r = 0.5 * max(insert.l, insert.w) + cfg["xy_clearance"]
+        reference = pocket.Request(insert, "open", (0, 0, 0), (0, 0, -1), _number(args, "spin", 0), cover, args.get("pocket_shape"))
+        span = pocket.plan(reference, context).span()
+        targets = pocket.fridge_targets(down_tris, insert, cfg["xy_clearance"], span, raw_count, spread, needed_count)
+        pocket_r = max(span) / 2
 
         def build_args(part_j, tri_t, pt, item_mode):
             out = {"object": obj_idx, "part": part_j, "tri": tri_t, "point": pt, "mode": item_mode}
@@ -510,6 +729,8 @@ class Session:
                 out["preset"] = insert.id
             if args.get("spin"):
                 out["spin"] = args["spin"]
+            if args.get("polarity") is not None:
+                out["polarity"] = args["polarity"]
             if item_mode == "embedded" and cover is not None:
                 out["cover"] = float(cover)
             if args.get("pocket_shape"):
@@ -521,60 +742,43 @@ class Session:
                 out["fridge_surface"] = args["fridge_surface"]
             return out
 
-        planned_entries = []
-        nudge_dirs = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))
-        for tx, ty in targets:
-            part_j, tri_t, pt = geometry.snap_to_bottom(tx, ty, down_tris, margin=pocket_r + 1.2)
-            p_args = build_args(part_j, tri_t, pt, mode)
-            p, point = None, None
-            try:
-                _, p, point = self._plan_at(job, p_args, cfg)
-            except pocket.Blocked:
-                pass
-            if p is not None and p_args["mode"] == "embedded" and "breaks_surface" in p.warnings:
-                bx, by = pt[0], pt[1]
-                for step in (pocket_r * 0.85, pocket_r * 1.5):
-                    found_clean = False
-                    for dx, dy in nudge_dirs:
-                        cj, ct, cpt = geometry.snap_to_bottom(bx + dx * step, by + dy * step, down_tris, margin=pocket_r + 1.2)
-                        c_args = build_args(cj, ct, cpt, mode)
-                        try:
-                            _, cp, cpoint = self._plan_at(job, c_args, cfg)
-                        except pocket.Blocked:
-                            continue
-                        if "breaks_surface" not in cp.warnings:
-                            p_args, p, point = c_args, cp, cpoint
-                            part_j, tri_t, pt = cj, ct, cpt
-                            found_clean = True
-                            break
-                    if found_clean:
-                        break
-            if p_args["mode"] == "embedded" and (
-                p is None or (args.get("cover") is None and "breaks_surface" in p.warnings)
-            ):
-                open_args = build_args(part_j, tri_t, pt, "open")
-                try:
-                    _, open_p, open_pt = self._plan_at(job, open_args, cfg)
-                    if p is None or "breaks_surface" not in open_p.warnings:
-                        p_args, p, point = open_args, open_p, open_pt
-                except pocket.Blocked:
-                    pass
-            if p is not None:
-                planned_entries.append((p_args, p, point))
+        planned_entries, occupied = [], list(others)
+        directions = ((1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7))
+        def candidates(tx, ty):
+            margin = pocket_r + pocket.FRIDGE_WALL
+            first = geometry.snap_to_bottom(tx, ty, down_tris, margin)
+            yield first
+            x, y, _ = first[2]
+            for step in (pocket_r * 0.85, pocket_r * 1.5):
+                for dx, dy in directions:
+                    yield geometry.snap_to_bottom(x + dx * step, y + dy * step, down_tris, margin)
 
-        # snapping and nudging may bring two together again: the last guard keeps them apart
-        planned_entries = pocket.spaced(planned_entries, pocket.fridge_gap(insert, cfg["xy_clearance"]), key=lambda e: e[2])
-        all_pockets = [p for _, p, _ in planned_entries]
-        prox = pocket.proximity_warnings(all_pockets) if len(all_pockets) > 1 else ()
-        user_layers = self._user_layers(job)
-        copies = job.copies(entry.obj.id)
+        for tx, ty in targets:
+            for part_j, tri_t, pt in candidates(tx, ty):
+                p_args = build_args(part_j, tri_t, pt, mode)
+                try:
+                    _, p, point = self._plan_at(job, p_args, cfg)
+                except pocket.Blocked:
+                    continue
+                # Snapping and nudging can change both the orientation and the distance to neighbouring cuts.
+                if self._cut_block(job, entry, p, p_args, occupied, removed):
+                    continue
+                planned_entries.append((p_args, p, point))
+                occupied.append((p_args, p))
+                break
+
+        near = self._near(self._placements(job, [(a, p) for a, p, _ in planned_entries] + others, removed))
         hold = self._fridge_warnings(job, [(a, p) for a, p, _ in planned_entries], cfg)
         staged_out = []
         for idx_i, (p_args, p, point) in enumerate(planned_entries):
-            warnings = list(p.warnings) + [w[0] for w in pocket.pauses([p], user_layers)[1]]
-            warnings += [w[0] for w in prox if idx_i in w[1:]]
+            preview = self._preview(job, p_args, p)
+            warnings = list(p.warnings)
+            if preview["suppressed"]:
+                warnings.append(preview["suppressed"])
+            if idx_i in near:
+                warnings.append("nfc_near_magnet")
             warnings += hold[idx_i]
-            plan_res = {**_describe_pocket(p), "point": [round(v, 6) for v in point], "copies": copies,
+            plan_res = {**preview, "point": [round(v, 6) for v in point],
                         "warnings": warnings, "blocked": None}
             staged_out.append({"args": p_args, "plan": plan_res})
         return staged_out
@@ -600,32 +804,36 @@ class Session:
             raise SessionError("not_magnet", insert.label)
 
         self._hold_choice(args, {})   # a named grade or surface that is not one of ours is refused, not replaced
-        if args.get("object") == "all":
-            if not job.entries:
-                raise SessionError("bad_request", "no objects in project")
-            staged_out, first_err, seen, short = [], None, set(), False
-            for obj_idx, e in enumerate(job.entries):
-                if e.obj.id in seen:   # another instance of an object already planned: its pockets cut every copy
-                    continue
-                seen.add(e.obj.id)
-                try:
-                    got = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg)
-                except SessionError as e:
-                    if first_err is None:
-                        first_err = e
-                    continue
-                staged_out.extend(got)
-                short = short or (got and isinstance(raw_count, int) and len(got) < raw_count)
-            if not staged_out and first_err is not None:
-                raise first_err
-        else:
-            staged_out = self._auto_fridge_for_object(job, _index(args, "object", len(job.entries)), args, raw_count,
-                                                      spread, insert, cfg)
-            short = isinstance(raw_count, int) and len(staged_out) < raw_count
-        if not staged_out:   # every spot blocked: said, never an Auto press that does nothing
-            raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
-        # short: a fixed count did not fit (on at least one object); the page says it placed fewer
-        return {"items": staged_out, "count": len(staged_out), "short": bool(short)}
+        others = args.get("others", [])
+        if not isinstance(others, list):
+            raise SessionError("bad_request", "others is a list")
+        planned, removed = self._plan_quiet(job, others, cfg), self._removals(args)
+        all_objects = args.get("object") == "all"
+        objects = range(len(job.entries)) if all_objects else [_index(args, "object", len(job.entries))]
+        if not objects:
+            raise SessionError("bad_request", "no objects in project")
+        staged_out, skipped, first_err, seen = [], [], None, set()
+        for obj_idx in objects:
+            entry = job.entries[obj_idx]
+            if entry.obj.id in seen:   # a pocket cuts every instance
+                continue
+            seen.add(entry.obj.id)
+            try:
+                got = self._auto_fridge_for_object(job, obj_idx, args, raw_count, spread, insert, cfg, planned, removed)
+                if not got:
+                    raise SessionError("no_fridge_spot", "no magnet pocket fits on the bottom")
+            except SessionError as exc:
+                if not all_objects:
+                    raise
+                first_err = first_err or exc
+                skipped.append({"object": obj_idx, "name": entry.obj.name, "code": exc.code, "detail": exc.detail})
+                continue
+            staged_out.extend(got)
+            if isinstance(raw_count, int) and len(got) < raw_count:
+                skipped.append({"object": obj_idx, "name": entry.obj.name, "code": "no_fridge_spot", "placed": len(got)})
+        if not staged_out and first_err:
+            raise first_err
+        return {"items": staged_out, "count": len(staged_out), "short": bool(skipped), "skipped": skipped}
 
     def _plan_quiet(self, job, many, cfg=None):
         """(args, Pocket) for each pocket of `many` that plans; the rest are skipped. No mesh scan."""
@@ -643,33 +851,39 @@ class Session:
         """Heights on the job's plate that carry someone else's custom G-code."""
         return [l.top_z for l in job.pkg.layers if l.plate == job.plate and not l.embedder]
 
-    def _kept_pauses(self, job, removed):
-        """Embedded Embedder parts that stay: ((Pocket, copies), ...); the pause is the first layer that closes the cavity.
-        Their object has to pass what a new embedded pocket there would (raft, layer height, instances...): otherwise the
-        pause written for them would land in the wrong place, or not at all, so Apply refuses until they are removed."""
-        out = []
-        for e in job.entries:
-            if e.instance:
-                continue
-            kept = []
-            for part, (pos, _) in zip(e.obj.parts, e.meshes):
-                m = threemf.PART_NAME_RE.match(part.name)
-                if part.subtype == "negative_part" and m and m.group(3) == "embedded" and (e.obj.id, part.id) not in removed \
-                        and pos:
-                    kept.append((m, pos))
-            if not kept:
+    def _pause(self, job, p, copies):
+        """Only announce a stop the copy can make. Keep the target for diagnostics and future grid changes."""
+        target, reason = _round(p.pause_z), None
+        if target is not None:
+            if not copies:
+                reason = "not_printing"
+            elif pocket.pause_taken(target, self._user_layers(job)):
+                reason = "existing_gcode_at_layer"
+            elif set(self._global_blocks(job)).intersection(IGNORED_PAUSE):
+                reason = "pause_will_not_run"
+        return {"target_z": target, "pause_z": None if reason else target, "suppressed": reason}
+
+    @staticmethod
+    def _changed(job, schedule):
+        saved = sorted((round(l.top_z, 6), l.extra) for l in job.pkg.layers if l.plate == job.plate and l.embedder)
+        return saved != sorted(schedule)
+
+    def _kept_pauses(self, job, removed, skip_blocked=False):
+        """One pause per retained part. The other instances count towards the inserts at that pause."""
+        out = {}
+        for x in job.retained:
+            e = job.entries[x.obj]
+            if e.instance or x.mode != "embedded" or x.top is None or x.key in removed:
                 continue
             grid = self._grid(job, e)
-            # By object or no pause G-code: the pause is written as before and simply never runs, so it is no reason
-            # to stop an Apply that only adds open pockets or removes others. The rest would move or lose it.
             block = self._kept_block(job, e, grid)
             if block:
+                if skip_blocked:
+                    continue
                 raise SessionError("kept_blocked", "%s: %s" % (e.obj.name, block))
-            for m, pos in kept:
-                pause_z = grid.closing(max(pos[2::3]) - READ_SLACK)   # 8.6 reads 8.6000004: not the next layer
-                label = presets.Preset("kept", m.group(1), "magnet", "disc", 0, 0, 0, False)
-                out.append((pocket.Pocket(label, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
-                                          pause_z=pause_z, polarity=m.group(2)), job.copies(e.obj.id)))
+            p = pocket.Pocket(x.insert, "embedded", "", "", (0, 0, 0), geometry.IDENTITY,
+                              pause_z=grid.closing(x.top - READ_SLACK), polarity=x.polarity)
+            out[x.key] = p, job.copies(e.obj.id)
         return out
 
     def _kept_block(self, job, e, grid):
@@ -686,12 +900,17 @@ class Session:
         tail = "-embedder-%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), job.id[:6])
         # budget for the longest name tried (-99.3mf) and its temporary file, so every collision retry fits
         base = os.path.join(self.storage, _fit_stem(job.stem, self.storage, tail + "-99.3mf") + tail)
+        digest = None
+
+        def remember(tmp):
+            nonlocal digest
+            digest = _file_digest(tmp)
+
         for n in range(1, 100):
             out = base + (".3mf" if n == 1 else "-%d.3mf" % n)
             try:
-                threemf.write(job.pkg, out, job.plate, adds, remove, pauses)
-                _note_owner(out)
-                return out
+                ids, cleanup_failed = threemf.write(job.pkg, out, job.plate, adds, remove, pauses, before_publish=remember)
+                return out, ids, cleanup_failed, digest
             except threemf.ThreeMFError as e:
                 if e.code != "exists":
                     raise SessionError(e.code, e.detail) from None
@@ -702,57 +921,110 @@ class Session:
         raise SessionError("exists", base)
 
     def apply(self, args):
-        job = self._current(args.get("job"))
-        many, remove = args.get("pockets", []), args.get("remove", [])
-        if not isinstance(many, list) or not isinstance(remove, list) \
-                or not all(isinstance(r, str) and r.count(":") == 1 for r in remove):
-            raise SessionError("bad_request", "pockets and remove are lists; remove names <object id>:<part id>")
-        remove = list(dict.fromkeys(tuple(r.split(":")) for r in remove))   # the pair names one part; once each
+        request = _digest(args)
+        with self.lock:
+            if self.committed and self.committed[0] == request:
+                return self.committed[1]
+            if self.writing:
+                raise SessionError("apply_busy")
+            job = self.job
+            if job is None or job.id != args.get("job") or job.applied:
+                raise SessionError("stale_job")
+            if self.pending:
+                raise SessionError("load_busy")
+            self.writing = True
+        try:
+            result = self._apply_once(job, args)
+            with self.lock:
+                self.committed = request, result
+            return result
+        finally:
+            with self.lock:
+                self.writing = False
+
+    def _apply_once(self, job, args):
+        many, remove = args.get("pockets", []), self._removals(args)
+        if not isinstance(many, list):
+            raise SessionError("bad_request", "pockets must be a list")
         cfg = self.settings_fn()   # read once: a save from another window mid-Apply never mixes two settings in one copy
-        planned = []
+        planned, earlier = [], []
         for n, a in enumerate(many):
+            if not isinstance(a, dict):
+                raise SessionError("bad_request", "a pocket is an object")
+            with self.lock:
+                revision = a.get("revision")
+                if revision is None:
+                    revision = self.previews.get(_preview_key(a))
             try:
-                planned.append(self._plan_one(job, a, cfg))
+                entry, p = self._plan_one(job, a, cfg)
+            except SessionError as e:
+                if revision is not None and e.code == "unknown_preset":
+                    raise SessionError("stale_preview") from None
+                raise
             except pocket.Blocked as e:
+                # Refreshing an old preview cannot make this build item invertible.
+                if revision is not None and e.code != "invalid_transform":
+                    raise SessionError("stale_preview") from None
                 raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, e.code)) from None
+            if revision is not None and revision != _revision(p):
+                raise SessionError("stale_preview")
+            block = self._cut_block(job, entry, p, a, earlier, remove)
+            if block:
+                raise SessionError("pocket_blocked", "pocket %d: %s" % (n + 1, block))
+            planned.append((entry, p))
+            earlier.append((a, p))
         pockets = [p for _, p in planned]
         kept = self._kept_pauses(job, set(remove))   # first: a kept pocket that blocks is the reason to give
-        if not many and not remove:
-            raise SessionError("bad_request", "nothing to apply")
-        pausing = pockets + [k for k, _ in kept]
-        copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept]
+        pausing = pockets + [k for k, _ in kept.values()]
+        copies = [job.copies(e.obj.id) for e, _ in planned] + [n for _, n in kept.values()]
         pauses, pause_warnings = pocket.pauses(pausing, self._user_layers(job), copies)
+        if not many and not remove and not (kept and self._changed(job, pauses)):
+            raise SessionError("bad_request", "nothing to apply")
         items = pocket.pause_items(pausing, copies)
         adds = [threemf.Addition(e.obj.id, e.item.index, _part_name(p), *p.mesh(), p.transform) for e, p in planned]
         marked = [(a, p) for a, (_, p) in zip(many, planned) if isinstance(a, dict) and a.get("fridge") is True]
         hold = {w for ws in self._fridge_warnings(job, marked, cfg) for w in ws}   # before the write: a bad override must leave no copy
-        out = self._write(job, adds, remove, pauses)
+        # Compute everything that can fail before publishing the copy.
+        schedule = [self._pause(job, p, n) for p, n in zip(pausing, copies)]
+        suppressed = sorted({(r["target_z"], r["suppressed"]) for r in schedule if r["suppressed"]})
+        effective = {r["pause_z"] for r in schedule if r["pause_z"] is not None}
+        placements = self._placements(job, earlier, remove)
+        warnings = {w for p in pockets for w in p.warnings} | hold | {reason for _, reason in suppressed} | {w[0] for w in pause_warnings}
+        if self._near(placements):
+            warnings.add("nfc_near_magnet")
+        result = {"pockets": len(pockets), "removed": len(remove), "pruned": 0,
+                  "placements": [x.describe(job) for x in placements],
+                  "suppressed": [{"target_z": z, "reason": reason} for z, reason in suppressed],
+                  "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses if z in effective]}
+        out, ids, cleanup_failed, digest = self._write(job, adds, remove, pauses)
+        if cleanup_failed:
+            warnings.add("cleanup_failed")
+        for x, data in zip(placements, result["placements"]):
+            if x.row is not None:
+                data["id"] = ids[x.row]
+        result.update(path=out, name=os.path.basename(out))
         with self.lock:
             self.written.add(out)
             if self.job is not None and self.job.id == job.id:
                 self.job = replace(self.job, applied=True)
-        pruned = self._prune()
-        # a kept pause under By object or without pause G-code is written but never runs: the print closes the cavity
-        idle = {"pause_will_not_run"} if kept and set(self._global_blocks(job)) & set(IGNORED_PAUSE) else set()
-        warnings = sorted({w for p in pockets for w in p.warnings} | hold | idle | {w[0] for w in pause_warnings}
-                          | {w[0] for w in pocket.proximity_warnings(pockets)})
-        return {"path": out, "name": os.path.basename(out), "pockets": len(pockets), "removed": len(remove),
-                "pauses": [{"top_z": z, "extra": x, "items": items.get(round(z, 6), [])} for z, x in pauses],
-                "warnings": warnings,
-                "pruned": pruned}
+        try:
+            if not _note_owner(out, digest):
+                warnings.add("cleanup_failed")
+            result["pruned"] = self._prune(warnings)
+        except Exception:   # housekeeping must never hide an already published copy
+            warnings.add("cleanup_failed")
+        return {**result, "warnings": sorted(warnings)}
 
     # -------------------------------------------------------------- applied copies
 
-    def _old_copies(self):
-        """The applied copies that may be deleted, newest first: (path, mtime, size). Kept, since an OrcaSlicer may have
-        them open: the newest copy of each project, every copy this process wrote, and for STALE_JOB_DAYS a copy of
-        another window that is still running (or whose writer is unknown). A copy of an ended session goes at once."""
+    def _old_copies(self, *, verify=True):
+        """Newest first. For automatic pruning, defer hashing until a file is actually due for removal."""
         found, names = [], set(os.listdir(self.storage))
         for name in names:
             m, path = COPY_RE.match(name), os.path.join(self.storage, name)
             base, sep, pid = name.rpartition(READER_SUFFIX)   # a project may be called "nfc.reader-case": not a lease
-            if name.endswith(".3mf" + OWNER_SUFFIX) and name[:-len(OWNER_SUFFIX)] not in names \
-                    or sep and base.endswith(".3mf") and pid.isdigit() and base not in names:
+            if name.endswith(OWNER_SUFFIX) and COPY_RE.fullmatch(name[:-len(OWNER_SUFFIX)]) and name[:-len(OWNER_SUFFIX)] not in names \
+                    or sep and COPY_RE.fullmatch(base) and pid.isdigit() and base not in names:
                 _forget(path)   # its copy was deleted by hand
             if m:
                 try:
@@ -760,92 +1032,134 @@ class Session:
                 except OSError:
                     continue
                 if stat.S_ISREG(st.st_mode):   # a file, not a folder or a link
-                    found.append((path, m.group(1), st.st_mtime, st.st_size))
-        found.sort(key=lambda c: c[2], reverse=True)
+                    found.append((path, m.group(1), st))
+        found.sort(key=lambda c: (c[2].st_mtime_ns, c[0]), reverse=True)
         with self.lock:
             written, reading = set(self.written), self.reading
         if reading:
             _renew(reading)
-        seen, old = set(), []
-        for path, project, mtime, size in found:
+        seen, old, review = set(), [], []
+        for path, project, st in found:
+            copy = Copy.verified(path, st)
+            if not copy:
+                review.append(os.path.basename(path))
             if project not in seen:
                 seen.add(project)
-            elif path not in written and path != reading and not _read(path, names) and not _saved_over(path) \
-                    and _free(path, mtime):
-                old.append((path, mtime, size))
-        return old, len(found) - len(old)
+            elif copy and path not in written and path != reading and not _read(path, names) and _free(copy):
+                if verify and not copy.unchanged():
+                    review.append(os.path.basename(path))
+                else:
+                    old.append(copy)
+        return old, len(found) - len(old), review
 
-    @staticmethod
-    def _delete(copies):
+    def _delete(self, copies):
         """(removed, bytes freed, failed) for deleting these copies."""
         removed = freed = failed = 0
-        for path, _, size in copies:
+        for copy in copies:
+            path = copy.path
             try:
-                os.remove(path)
+                # A save, replacement or reader can arrive even after the final listing.
+                if not _free(copy) or not copy.unchanged() or _read(path, os.listdir(self.storage)):
+                    continue
+                with self.lock:
+                    if path in self.written or path == self.reading or Copy.verified(path, os.lstat(path)) != copy:
+                        continue
+                    os.remove(path)
             except FileNotFoundError:
-                _forget(path + OWNER_SUFFIX)
                 continue
             except OSError:
                 failed += 1
                 continue
             _forget(path + OWNER_SUFFIX)
-            removed, freed = removed + 1, freed + size
+            removed, freed = removed + 1, freed + copy.size
         return removed, freed, failed
 
-    def _prune(self):
+    def _prune(self, warnings=None):
         """After an apply: drop old copies past KEEP_COPIES or KEEP_DAYS. Best effort: a copy that can't be deleted
         now is tried again after the next apply. Returns how many went."""
         try:
-            old, _ = self._old_copies()
+            old, _, _ = self._old_copies(verify=False)
         except OSError:
+            if warnings is not None:
+                warnings.add("cleanup_failed")
             return 0
         cutoff = time.time() - KEEP_DAYS * 86400
-        return self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c[1] < cutoff])[0]
+        removed, _, failed = self._delete([c for n, c in enumerate(old) if n >= KEEP_COPIES or c.written < cutoff * 1e9])
+        if failed and warnings is not None:
+            warnings.add("cleanup_failed")
+        return removed
 
     def copies_status(self):
-        old, kept = self._old_copies()
-        return {"count": len(old), "bytes": sum(c[2] for c in old), "kept": kept}
+        old, kept, review = self._old_copies()
+        status = {"count": len(old), "bytes": sum(c.size for c in old), "kept": kept}
+        if review:
+            status["review"] = review
+        with self.lock:
+            self.confirmation = None
+            if old:
+                status["confirmation"] = uuid.uuid4().hex
+                self.confirmation = (status["confirmation"], set(old))
+        return status
 
-    def clear_copies(self):
-        """Delete every copy that may go; {removed, freed, failed} plus the status afterwards."""
-        removed, freed, failed = self._delete(self._old_copies()[0])
+    def clear_copies(self, confirmation):
+        """Clear only the confirmed snapshot, once. Re-list to protect a newly promoted newest sibling."""
+        with self.lock:
+            if not self.confirmation or confirmation != self.confirmation[0]:
+                raise SessionError("bad_request", "check the list of copies again")
+            _, confirmed = self.confirmation
+            self.confirmation = None
+        removed, freed, failed = self._delete([c for c in self._old_copies(verify=False)[0] if c in confirmed])
         return {"removed": removed, "freed": freed, "failed": failed, **self.copies_status()}
 
 
-def _note_owner(copy):
-    """Best effort: a copy without a note is treated as a live other window's. The write time tells a copy the user
-    saved over in place (OrcaSlicer's Save) from Embedder's own, which the clean-up may delete."""
+def _file_digest(path):
+    """Read one regular file in bounded chunks. An unreadable or replaced file is never eligible."""
+    def open_file(name, flags):
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
     try:
-        written = os.stat(copy).st_mtime_ns
-        with open(copy + OWNER_SUFFIX, "w", encoding="utf-8") as f:
-            f.write("%d %d" % (os.getpid(), written))
+        with open(path, "rb", opener=open_file) as stream:
+            st = os.fstat(stream.fileno())
+            if stat.S_ISREG(st.st_mode) and os.path.samestat(st, os.lstat(path)):
+                return hashlib.file_digest(stream, "sha256").hexdigest()
     except OSError:
         pass
+    return None
 
 
-def _note(copy):
-    """(pid, written mtime_ns) from the copy's note; either None when missing (a note before 0.14 has the pid only)."""
+def _note_owner(copy, digest=None):
+    """Record the private ZIP's hash. A missing note always protects the published copy."""
+    if not digest:
+        return False
     try:
-        with open(copy + OWNER_SUFFIX, encoding="utf-8") as f:
-            words = f.read().split()
-    except OSError:
-        return None, None
-    nums = [int(w) if w.isdigit() else None for w in words[:2]] + [None, None]
-    return nums[0], nums[1]
-
-
-def _saved_over(copy):
-    """The user saved into this copy after Embedder wrote it: it is their work now, never cleaned up."""
-    written = _note(copy)[1]
-    try:
-        return written is not None and os.stat(copy).st_mtime_ns != written
+        written = os.lstat(copy).st_mtime_ns
+        with open(copy + OWNER_SUFFIX, "x", encoding="ascii") as f:
+            f.write("%d %d %s" % (os.getpid(), written, digest))
+        return True
     except OSError:
         return False
 
 
+def _note(copy, changed_ns=None):
+    """Return (pid, mtime_ns, sha256). Older notes lack the digest and cannot authorize removal."""
+    try:
+        note = os.lstat(copy + OWNER_SUFFIX)
+        if not stat.S_ISREG(note.st_mode) or note.st_size > 128:
+            return None, None, None
+        if os.name == "posix" and changed_ns is not None and changed_ns > note.st_mtime_ns:
+            return None, None, None
+        with open(copy + OWNER_SUFFIX, encoding="ascii") as f:
+            match = re.fullmatch(r"([1-9][0-9]{0,9})(?: ([0-9]{1,20})(?: ([0-9a-f]{64}))?)?\s?", f.read(129))
+    except (OSError, UnicodeError):
+        return None, None, None
+    if not match or int(match[1]) > 2**31 - 1:
+        return None, None, None
+    return int(match[1]), int(match[2]) if match[2] else None, match[3]
+
+
 def _part_name(p):
     """Embedder <label>[ (N up)] (<mode>): read back by threemf.PART_NAME_RE when the copy is applied again."""
-    return "Embedder %s%s (%s)" % (p.insert.label, " (%s up)" % p.polarity if p.polarity else "", p.mode)
+    return "Embedder %s%s (%s)" % (p.insert.part_label(), " (%s up)" % p.polarity if p.polarity else "", p.mode)
 
 
 def _lease(copy):
@@ -876,7 +1190,7 @@ def _read(copy, names):
         except ValueError:
             continue
         note = os.path.join(os.path.dirname(copy), name)
-        if pid == os.getpid() or pid > 0 and pid_alive(pid) and not _stale(note):
+        if pid == os.getpid() or pid > 2**31 - 1 or pid > 0 and pid_alive(pid) and not _stale(note):
             return True
         _forget(note)
     return False
@@ -940,14 +1254,14 @@ def pid_alive(pid):
     return True
 
 
-def _free(copy, mtime):
+def _free(copy):
     """A copy that is not this process's may go: its writer ended, or a week passed."""
-    owner = _owner(copy)
+    owner = copy.owner
     if owner == os.getpid():
         return False
     if owner is not None and not pid_alive(owner):
         return True
-    return time.time() - mtime > STALE_JOB_DAYS * 86400
+    return time.time() - copy.written / 1e9 > STALE_JOB_DAYS * 86400
 
 
 def _stale(folder):
@@ -964,8 +1278,8 @@ def _round(v):
 def _describe_pocket(p):
     verts, tris = p.world_mesh()
     return {"mode": p.mode, "face": p.face, "shape": p.shape, "size": [round(v, 6) for v in p.size],
-            "outer": [round(v, 6) for v in p.outer()],
+            "outer": [round(v, 6) for v in p.outer()], "depth": _round(p.depth),
             "transform": [round(v, 9) for v in p.transform], "floor": _round(p.floor), "top": _round(p.top),
-            "pause_z": _round(p.pause_z), "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind,
+            "cover": _round(p.cover), "label": p.insert.label, "kind": p.insert.kind, "insert": p.insert.as_dict(),
             **({"polarity": p.polarity} if p.polarity else {}),
             "preview": {"positions": [round(c, 4) for v in verts for c in v], "indices": [i for t in tris for i in t]}}

@@ -6,6 +6,7 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(__file__))
 import test_session  # noqa: E402
@@ -35,20 +36,42 @@ class SavedOverCopies(test_session.Base):
         r = self.load()
         self.apply(r["job"], [self.pocket()])
         with open(first["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:   # its window has ended
-            f.write("%d %d" % (test_session.Apply.ended_pid(), os.stat(first["path"]).st_mtime_ns))
+            f.write(fixtures.owner_note(first["path"], test_session.Apply.ended_pid()))
         fresh = session.Session(self.storage, self.store.effective)
         self.assertEqual(fresh.copies_status()["count"], 1, "untouched: it may go")
         t = time.time() + 5
         os.utime(first["path"], (t, t))   # OrcaSlicer's Save wrote over it
         self.assertEqual(fresh.copies_status()["count"], 0)
-        fresh.clear_copies()
+        self.assertNotIn("confirmation", fresh.copies_status())
         self.assertTrue(os.path.exists(first["path"]))
 
     def test_the_owner_note_records_the_written_time(self):
         out = self.apply(self.load()["job"], [self.pocket()])
         with open(out["path"] + session.OWNER_SUFFIX, encoding="utf-8") as f:
-            pid, mtime = f.read().split()
+            pid, mtime, digest = f.read().split()
+        self.assertEqual(digest, fixtures.owner_note(out["path"], os.getpid()).split()[-1])
         self.assertEqual((int(pid), int(mtime)), (os.getpid(), os.stat(out["path"]).st_mtime_ns))
+
+    def test_an_edit_at_publication_does_not_become_the_recorded_content(self):
+        publish = session.threemf._publish
+
+        def edited(tmp, out):
+            publish(tmp, out)
+            with open(out, "r+b") as f:
+                f.write(b"edit")
+
+        with mock.patch.object(session.threemf, "_publish", edited):
+            first = self.apply(self.load()["job"], [self.pocket()])
+        self.apply(self.load()["job"], [self.pocket()])
+        path = first["path"]
+        with open(path + session.OWNER_SUFFIX, encoding="ascii") as f:
+            pid, stamp, digest = f.read().split()
+        self.assertNotEqual(digest, fixtures.owner_note(path, int(pid)).split()[-1])
+        with open(path + session.OWNER_SUFFIX, "w", encoding="ascii") as f:
+            f.write("%d %s %s" % (test_session.Apply.ended_pid(), stamp, digest))
+        fresh = session.Session(self.storage, self.store.effective)
+        self.assertIn(os.path.basename(path), fresh.copies_status()["review"])
+        self.assertTrue(os.path.isfile(path))
 
     def test_an_old_note_with_only_a_pid_still_reads(self):
         out = self.apply(self.load()["job"], [self.pocket()])

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import Button from 'primevue/button';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import Button from '@orca-plugins/ui-foundation/src/ui/Button.vue';
 import { OuiIcon, OuiPanel } from '@orca-plugins/ui-foundation/src/components';
 import { box, target } from '@orca-plugins/ui-foundation/src/icons';
 import { s } from '../app/store';
-import { currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectStaged } from '../app/project';
+import { bothBlocked, currentObject, dragEnd, dragStart, meshesOf, moveTo, placeAt, removeInHand, selectedStale, selectStaged, targets } from '../app/project';
 import { hitOf, previewsFor, sizeOf, turn } from '../app/logic';
 import { createScene, type InHand, type SceneApi } from '../core/scene';
 import type { Hit } from '../core/pick';
@@ -43,6 +43,7 @@ function showPockets() {
   if (!s.hit || s.selected !== drawnFor) drawn = null;   // another pocket in hand never wears this one's shape
   drawnFor = s.selected;
   if (s.hit && s.plan?.preview && s.planArgs) drawn = { preview: s.plan.preview, base: hitOf(s.planArgs) };
+  if (selectedStale()) drawn = null;
   const tone = s.plan?.blocked ? 'blocked' : s.plan?.warnings?.length ? 'warn' : 'ok';
   scene?.setPockets(drawn && { ...drawn, tone }, previewsFor(s.staged, s.object, s.selected));
   scene?.pose(s.hit);
@@ -62,11 +63,16 @@ function onKey(e: KeyboardEvent) {
       if (s.selected == null) return;
       selectStaged(null);
     }
+  } else if (e.key === 'Enter' && !s.dragging) {
+    const picker = document.querySelector<HTMLDetailsElement>('#em-manual');
+    if (picker) picker.open = true;
+    void nextTick(() => document.querySelector<HTMLElement>('#em-move, #em-place')?.focus());
   } else if (!s.hit || s.dragging) {
     return;
   } else if (arrow) {
     moveTo(scene?.nudge(inHandAt(s.hit), arrow[0], arrow[1], e.shiftKey ? BIG_STEP_MM : STEP_MM) ?? null);
   } else if (e.key === 'r' || e.key === 'R') {
+    if (s.mode === 'embedded' && s.plan?.face === 'side') return;
     s.spin = turn(s.spin, e.shiftKey ? -TURN_DEG : TURN_DEG);
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
     removeInHand();
@@ -76,7 +82,12 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault();
 }
 
-const lost = () => { s.webgl = false; };
+const lost = () => {
+  const focused = document.activeElement === host.value || s.dragging;
+  scene?.cancel();
+  s.webgl = false;
+  if (focused) void nextTick(() => document.getElementById('em-place')?.focus());
+};
 onMounted(() => {
   if (!host.value) return;
   try {
@@ -127,22 +138,23 @@ onBeforeUnmount(() => {
   host.value?.removeEventListener('webglcontextlost', lost, { capture: true });   // dispose() drops the context itself
   window.removeEventListener('scroll', scrolled);
   pageGrew.disconnect();
+  scene?.cancel();
   scene?.dispose();
   scene = null;
 });
 </script>
 
 <template>
-  <OuiPanel class="em-viewer" :title="object?.name ?? t('view.label')" :icon="box" tone="sky" flush data-test="viewer" :aria-label="t('view.label')">
+  <OuiPanel class="em-viewer" :title="object ? targets.options[object.object].label : t('view.label')" :icon="box" tone="sky" flush data-test="viewer" :aria-label="t('view.label')">
     <template #meta>{{ s.mesh.state === 'loading' ? t('view.loading', { done: s.mesh.done, total: s.mesh.total }) : size }}</template>
     <template #actions>
       <Button :label="t('view.fit')" severity="secondary" text size="small" @click="scene?.fit()"><template #icon><OuiIcon :icon="target" :size="14" /></template></Button>
     </template>
     <div class="em-stage">
-      <div ref="host" class="em-stage-host" tabindex="0" role="application" :aria-label="t('view.label')" aria-describedby="em-view-keys" data-test="stage" @keydown="onKey" />
-      <p id="em-view-keys" class="oui-sr">{{ t('view.keys') }}</p>
+      <div ref="host" class="em-stage-host" tabindex="0" role="application" :aria-label="t('view.label')" :aria-describedby="bothBlocked ? 'em-mode-note' : 'em-view-keys'" data-test="stage" @keydown="onKey" />
+      <p id="em-view-keys" class="oui-sr">{{ t('place.start') }} {{ t('view.keys') }}</p>
       <!-- How to start, until the first pocket is on the list. -->
-      <p v-if="!s.staged.length" class="oui-meta em-hint"><span>{{ t('view.hint') }}</span></p>
+      <p v-if="!bothBlocked && !s.staged.length" class="oui-meta em-hint"><span>{{ t('view.hint') }}</span></p>
     </div>
   </OuiPanel>
 </template>

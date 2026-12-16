@@ -120,13 +120,16 @@ class WriteEdges(Tmp):
         self.assertNotIn("UUID", main.split('type="other"')[0].rsplit("<object", 1)[1])
 
     def test_xml_that_is_not_where_expected_is_xml_layout(self):
-        self.assertEqual(self.code(threemf._object_span, "<config></config>", "1"), "xml_layout")
-        self.assertEqual(self.code(threemf._insert_before, "<a></a>", (0, 7), "</b>", "x"), "xml_layout")
-        self.assertEqual(self.code(threemf._remove, "<a></a>", (0, 7), "<c/>"), "xml_layout")
+        doc = threemf._Xml(b"<config><empty/></config>")
+        self.assertEqual(self.code(doc.root.one, "object"), "xml_layout")
+        self.assertEqual(self.code(doc.before, doc.root.one("empty").close, "x"), "xml_layout")
+        self.assertEqual(self.code(doc.root.one, "part"), "xml_layout")
         self.assertEqual(self.code(threemf.gcode_xml, "<other/>", 1, ((1.0, "Embedder: insert 1 x a"),)), "xml_layout")
 
     def test_one_line_xml_gets_the_block_right_before_the_tag(self):
-        self.assertEqual(threemf._insert_before("<a><b/></a>", (0, 11), "</a>", "<c/>"), "<a><b/><c/></a>")
+        doc = threemf._Xml(b"<a><b/></a>")
+        doc.before(doc.root.close, "<c/>")
+        self.assertEqual(doc.result(), b"<a><b/><c/></a>")
 
     def test_an_addition_to_an_unknown_or_plain_object_is_refused(self):
         pkg = threemf.read(fixtures.build(self.path()))
@@ -256,7 +259,7 @@ class SessionEdges(Tmp):
         self.assertFalse(self.s.job.applied)
 
     def test_deleting_copies_that_are_already_gone_or_cannot_be_listed(self):
-        self.assertEqual(session.Session._delete([(self.path("gone.3mf"), 0, 10)]), (0, 0, 0))
+        self.assertEqual(self.s._delete([session.Copy(self.path("gone.3mf"), 1, 2, 3, 4, 10, 1234)]), (0, 0, 0))
         with mock.patch.object(session.Session, "_old_copies", side_effect=OSError("gone")):
             self.assertEqual(self.s._prune(), 0)
 

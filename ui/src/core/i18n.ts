@@ -7,7 +7,7 @@ import { pl } from './messages-pl';
 import { ru } from './messages-ru';
 import { interpolate, isLocale, parseInsertLabel, pluralKey, resolveLocale, type LangPref, type Locale } from './i18n-core';
 import { boot } from './boot';
-import type { Preset } from '../app/types';
+import type { Placement, Preset, StoredInsert } from '../app/types';
 
 const PREF_KEY = 'embedder.lang';
 const dicts: Record<Locale, Record<MessageKey, string>> = { en, 'pt-BR': ptBR, es, de, 'zh-CN': zhCN, pl, ru };
@@ -56,7 +56,13 @@ export const fmt = {
 };
 
 /** "6x3 magnet" as the page language writes it ("Ø6 × 3 mm disc"); the user's own preset names stay as typed. */
-export function insertLabel(label: string | undefined): string {
+export function insertLabel(label: string | undefined, insert?: StoredInsert): string {
+  if (insert) {
+    if (insert.kind === 'unknown') return insert.name;
+    if (insert.builtin) return presetLabel(insert);
+    const size = sizeLabel(insert);
+    return insert.id === 'custom' ? size : [insert.name, t(`kind.${insert.kind}`), size].join(' · ');
+  }
   if (label == null) return '?';
   const parsed = parseInsertLabel(label);
   if (!parsed) return label;
@@ -69,7 +75,16 @@ export function insertLabel(label: string | undefined): string {
 const dim = (v: number | undefined) => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(v ?? 0);
 /** A preset's size in words, whatever it is called: "Ø6 × 3 mm disc", "20 × 10 × 3 mm block". */
 export function sizeLabel(p: Preset): string {
+  if (p.kind === 'nut' && p.shape === 'disc') return t('preset.nut', { d: dim(p.d), t: dim(p.t) });
+  if (p.kind === 'nfc' && p.shape === 'disc') return t('preset.coin', { d: dim(p.d), t: dim(p.t) });
   return p.shape === 'disc' ? t('preset.disc', { d: dim(p.d), t: dim(p.t) }) : t('preset.block', { l: dim(p.l), w: dim(p.w), t: dim(p.t) });
+}
+
+/** One part can cut several instances. Keep the actual component, copy and plate coordinates together. */
+export function placementText(x: Placement, name = x.instance ? t('obj.instance', { name: x.object_name, n: x.instance + 1 }) : x.object_name): string {
+  const [a, b, c] = (x.point ?? []).map(v => fmt.number(v, 1));
+  return [x.polarity ? t(`polarity.${x.polarity}`) : '', name, x.point ? t('plan.atValue', { x: a, y: b, z: c }) : '',
+    x.object != null ? '#' + x.id : ''].filter(Boolean).join(' · ');
 }
 /** A preset as the picker, the list and Settings name it: the user's own by its name, a built-in by what it is. */
 export function presetLabel(p: Preset): string {

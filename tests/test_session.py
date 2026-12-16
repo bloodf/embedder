@@ -17,6 +17,7 @@ sys.path[:0] = [os.path.join(ROOT, "src", "embedder"), os.path.join(ROOT, "tests
 import fixtures  # noqa: E402
 import geometry  # noqa: E402
 import pocket  # noqa: E402
+import presets  # noqa: E402
 import session  # noqa: E402
 import settings  # noqa: E402
 import threemf  # noqa: E402
@@ -222,15 +223,16 @@ class Load(Base):
         with mock.patch.object(session.time, "strftime", return_value="20261121-180757"):
             first = self.s.apply({"job": job_id, "pockets": [pocket]})
             paths = [first["path"]]
-            for _ in range(2):   # a copy of a copy: the project name stays, no suffix stacks up
+            for n in range(2):   # a copy of a copy: the project name stays, no suffix stacks up
                 job_id, source = self.s.new_job()
                 shutil.copyfile(paths[-1], source)
                 self.s.load(job_id, paths[-1], 1, {})
                 self.assertEqual(self.s.job.stem, first["name"].split("-embedder-")[0])
+                pocket = dict(pocket, point=[105 + 10 * n, 105, 20])
                 paths.append(self.s.apply({"job": job_id, "pockets": [pocket]})["path"])
             # the same second and job id again: the name is taken, so -2 is tried and fits
             self.s.job = replace_job(self.s.job, applied=False)
-            again = self.s.apply({"job": self.s.job.id, "pockets": [pocket]})["path"]
+            again = self.s.apply({"job": self.s.job.id, "pockets": [dict(pocket, point=[115, 115, 20])]})["path"]
         self.assertEqual(len(set(paths + [again])), 4)
         for path in paths + [again]:
             self.assertLessEqual(len(os.path.basename(path).encode("utf-8")), 255 - threemf.TMP_SUFFIX_LEN, path)
@@ -393,7 +395,7 @@ class Plan(Base):
         })
         self.assertEqual(applied["pauses"], [
             {"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet (N up), 1 x 6x3 magnet (S up)",
-             "items": [{"label": "6x3 magnet", "polarity": "N", "n": 1}, {"label": "6x3 magnet", "polarity": "S", "n": 1}]}
+             "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": "N", "n": 1}, {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": "S", "n": 1}]}
         ])
 
     def test_auto_fridge_places_symmetric_bottom_pockets(self):
@@ -441,16 +443,17 @@ class Plan(Base):
         three_y = self.s.auto_fridge({"job": r_y["job"], "object": 0, "count": 3})
         self.assertEqual(three_y["count"], 3)
 
-        # Thin 40x40x2.0 plaque -> embedded 6x2 magnet (2.6mm total) would break surface, so it falls back to open mode
+        # A 2 mm plaque can hold neither a 2.6 mm embedded cut nor a 2.2 mm open recess.
         thin = {"name": "thin", "parts": [fixtures.part("thin", fixtures.box(40, 40, 2.0))]}
         r_thin = self.load(fixtures.build, objects=[thin])
-        thin_res = self.s.auto_fridge({"job": r_thin["job"], "object": 0, "count": 2, "preset": "magnet-disc-6x2"})
-        self.assertEqual(thin_res["count"], 2)
-        self.assertTrue(all(it["args"]["mode"] == "open" for it in thin_res["items"]))
+        for mode in ("embedded", "open"):
+            self.assertEqual(self.error(self.s.auto_fridge, {"job": r_thin["job"], "object": 0, "count": 2,
+                                                           "preset": "magnet-disc-6x2", "mode": mode}), "no_fridge_spot")
 
-        # Object-blocked project (print_sequence="by object") -> automatically switches to open mode
+        # Open mode remains available when explicitly selected.
         r_blk = self.load(fixtures.build, settings=dict(fixtures.SETTINGS, print_sequence="by object"))
-        blk_res = self.s.auto_fridge({"job": r_blk["job"], "object": 0, "count": 1})
+        self.assertEqual(self.error(self.s.auto_fridge, {"job": r_blk["job"], "object": 0, "count": 1}), "pocket_blocked")
+        blk_res = self.s.auto_fridge({"job": r_blk["job"], "object": 0, "count": 1, "mode": "open"})
         self.assertEqual(blk_res["count"], 1)
         self.assertEqual(blk_res["items"][0]["args"]["mode"], "open")
 
@@ -465,8 +468,13 @@ class Plan(Base):
         ]
         r_l = self.load(fixtures.build, objects=[{"name": "L", "parts": [fixtures.part("L", (l_verts, l_tris))]}])
         res_l = self.s.auto_fridge({"job": r_l["job"], "object": 0, "count": 4})
-        # the corner target off the L snaps to within a pocket of its neighbour: it is dropped, and the answer says so
-        self.assertEqual((res_l["count"], res_l["short"]), (3, True))
+        # The corner target is nudged onto an arm. Measure the final clearance, including the inside corner.
+        self.assertEqual((res_l["count"], res_l["short"]), (4, False))
+        for item in res_l["items"]:
+            points = item["plan"]["preview"]["positions"]
+            for x, y in zip(points[::3], points[1::3]):
+                self.assertGreaterEqual(min(x - 100, y - 100, 150 - x, 150 - y), pocket.FRIDGE_WALL - 1e-4)
+                self.assertTrue(x <= 120 - pocket.FRIDGE_WALL or y <= 120 - pocket.FRIDGE_WALL)
 
         # Beveled bottom where the lowest vertex is at z=0 but the flat-ish bottom facet sits at z=0.5..0.8 (exercising fallback)
         bev_verts = [(0, 0, 0), (40, 0, 0.5), (40, 40, 0.5), (0, 40, 0.5),
@@ -589,6 +597,8 @@ class Plan(Base):
         res2 = self.s.auto_fridge({"job": r2["job"], "object": "all", "count": "auto"})
         self.assertEqual(res2["count"], 1)
         self.assertEqual(res2["items"][0]["args"]["object"], 1)
+        self.assertTrue(res2["short"])
+        self.assertEqual([(s["object"], s["name"], s["code"]) for s in res2["skipped"]], [(0, "cut_obj", "cut_object")])
 
     def test_auto_fridge_cover_that_is_not_a_number_is_a_bad_request(self):
         """cover went straight into float(): a string was an internal error, not the page's bad_request."""
@@ -667,8 +677,9 @@ class Plan(Base):
         self.assertTrue(ticks)
         r_no_lh = self.load(fixtures.build, settings={k: v for k, v in fixtures.SETTINGS.items() if k != "layer_height"})
         self.assertEqual(self.plan(r_no_lh["job"])["blocked"]["code"], "no_layer_height")
+        old = Apply.copy(self, "Old-embedder-20250101-000000-ffffff.3mf", days_old=40)
         with mock.patch("os.remove", side_effect=OSError("locked")):
-            self.assertEqual(self.s._delete([(os.path.join(self.storage, "x.3mf"), 0, 100)]), (0, 0, 1))
+            self.assertEqual(self.s._delete([session.Copy.verified(old, os.lstat(old))]), (0, 0, 1))
         # Two instances of one object share its pockets: "all" plans that object once, not once per instance
         r3 = self.load(fixtures.two_instances)
         one = self.s.auto_fridge({"job": r3["job"], "object": 0, "count": 2})
@@ -692,7 +703,7 @@ class Apply(Base):
         self.assertRegex(out["name"], r"^My Part-embedder-\d{8}-\d{6}-[0-9a-f]{6}\.3mf$")
         self.assertEqual(os.path.dirname(out["path"]), self.storage)
         self.assertEqual(out["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 2 x 6x3 magnet",
-            "items": [{"label": "6x3 magnet", "polarity": None, "n": 2}]}])
+            "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 2}]}])
         pkg = threemf.read(out["path"])
         self.assertEqual([e.name for e in pkg.embedder_parts()],
                          ["Embedder 6x3 magnet (embedded)"] * 2 + ["Embedder 6x3 magnet (open)"])
@@ -704,7 +715,7 @@ class Apply(Base):
         calls = []
         real = self.s.settings_fn
         self.s.settings_fn = lambda: calls.append(1) or real()
-        two = [self.pocket(fridge=True), self.pocket(point=[105, 105, 20], fridge=True)]
+        two = [self.pocket(point=[105, 110, 20], fridge=True), self.pocket(point=[115, 110, 20], fridge=True)]
         self.s.plan({"job": r["job"], **two[0], "others": two[1:]})
         self.assertEqual(len(calls), 1, "plan with its neighbours")
         self.s.auto_fridge({"job": r["job"], "object": 0, "count": 2})
@@ -716,7 +727,7 @@ class Apply(Base):
         r = self.load(fixtures.two_instances)
         out = self.apply(r["job"], [self.pocket(point=[70, 110, 20])])
         self.assertEqual(out["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 2 x 6x3 magnet",
-            "items": [{"label": "6x3 magnet", "polarity": None, "n": 2}]}])
+            "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 2}]}])
 
     def test_an_empty_embedded_pocket_is_skipped(self):
         """An Embedder pocket with no vertices left in the project has no top: it gets no pause, not a crash."""
@@ -742,9 +753,10 @@ class Apply(Base):
 
     def test_an_applied_job_is_finished(self):
         r = self.load()
-        self.apply(r["job"], [self.pocket()])
+        out = self.apply(r["job"], [self.pocket()])
         self.assertEqual(self.error(self.plan, r["job"]), "stale_job")
-        self.assertEqual(self.error(self.apply, r["job"], [self.pocket()]), "stale_job")
+        self.assertEqual(self.apply(r["job"], [self.pocket()]), out)
+        self.assertEqual(self.error(self.apply, r["job"], [self.pocket(mode="open")]), "stale_job")
 
     def test_reapply_keeps_and_removes(self):
         r = self.load()
@@ -811,7 +823,8 @@ class Apply(Base):
         self.assertEqual(self.kept_error(r["job"]), ("kept_blocked", "cube: raft"), "a reason that moves the pause wins")
         r = self.reload_applied(first["path"], {"print_sequence": "by object"})
         out = self.apply(r["job"], [self.pocket(mode="open", point=[105, 105, 20])])   # the pause never runs: not moved
-        self.assertEqual([p["top_z"] for p in out["pauses"]], [19.2])
+        self.assertEqual(out["pauses"], [])
+        self.assertEqual([l.top_z for l in threemf.read(out["path"]).layers if l.embedder], [19.2])
 
     def test_a_raft_set_on_the_object_alone_blocks_embedded_pockets(self):
         """OrcaSlicer keeps a per-object raft (Objects > Support > Raft layers) in model_settings.config: it lifts that
@@ -858,7 +871,7 @@ class Apply(Base):
             r = self.load(builder)
             out = self.apply(r["job"], [self.pocket()])
             self.assertEqual(out["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet",
-            "items": [{"label": "6x3 magnet", "polarity": None, "n": 1}]}], builder)
+            "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 1}]}], builder)
             self.assertEqual([e.label for e in threemf.read(out["path"]).embedder_parts()], ["6x3 magnet"])
             job_id, source = self.s.new_job()
             shutil.copyfile(out["path"], source)
@@ -884,6 +897,8 @@ class Apply(Base):
             f.write(b"x" * size)
         t = time.time() - days_old * 86400
         os.utime(path, (t, t))
+        with open(path + session.OWNER_SUFFIX, "w", encoding="ascii") as f:
+            f.write(fixtures.owner_note(path, os.getppid()))
         return path
 
     def names(self):
@@ -919,22 +934,21 @@ class Apply(Base):
         first = self.apply(r["job"], [self.pocket()])
         r = self.load()
         second = self.apply(r["job"], [self.pocket()])
-        older = self.copy("My Part-embedder-20250101-000000-eeeeee.3mf", size=1000)
+        older = self.copy("My Part-embedder-20250101-000000-eeeeee.3mf", days_old=40, size=1000)
         other = self.copy("Other-embedder-20250101-000000-ffffff.3mf", size=7)
-        os.utime(older, (1, 1))
         status = self.s.copies_status()
         self.assertEqual((status["count"], status["bytes"]), (1, 1000))
         self.assertEqual(status["kept"], 3)
-        cleared = self.s.clear_copies()
+        cleared = self.s.clear_copies(status["confirmation"])
         self.assertEqual((cleared["removed"], cleared["freed"], cleared["failed"], cleared["count"]), (1, 1000, 0, 0))
         self.assertEqual(self.names(), sorted([first["name"], second["name"], os.path.basename(other)]))
         # a new OrcaSlicer session: the process that wrote the copies has ended, so they may go at once
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write(str(self.ended_pid()))
+                f.write(fixtures.owner_note(c["path"], self.ended_pid()))
         fresh = session.Session(self.storage, self.store.effective)
         self.assertEqual(fresh.copies_status()["count"], 1)
-        fresh.clear_copies()
+        fresh.clear_copies(fresh.copies_status()["confirmation"])
         self.assertEqual(self.names(), sorted([second["name"], os.path.basename(other)]))
 
     def test_a_copy_another_window_loaded_is_kept(self):
@@ -944,18 +958,18 @@ class Apply(Base):
         second = self.apply(self.load()["job"], [self.pocket()])
         for c in (first, second):
             with open(c["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-                f.write(str(self.ended_pid()))
+                f.write(fixtures.owner_note(c["path"], self.ended_pid()))
         b = session.Session(self.storage, self.store.effective)
         job_id, source = b.new_job()
         shutil.copyfile(first["path"], source)
         b.load(job_id, first["path"], 1, {})
         c = session.Session(self.storage, self.store.effective)
-        self.assertEqual(c.clear_copies()["removed"], 0)
+        self.assertEqual(c.copies_status()["count"], 0)
         self.assertTrue(os.path.exists(first["path"]))
         job_id, source = b.new_job()
         fixtures.cube(source)
         b.load(job_id, "/projects/Other.3mf", 1, {})
-        self.assertEqual(c.clear_copies()["removed"], 1)
+        self.assertEqual(c.clear_copies(c.copies_status()["confirmation"])["removed"], 1)
         self.assertEqual(self.names(), [second["name"]])
         self.assertEqual(sorted(os.listdir(self.storage)), sorted([second["name"], second["name"] + session.OWNER_SUFFIX, "jobs"]))
 
@@ -964,16 +978,16 @@ class Apply(Base):
         self.apply(self.load()["job"], [self.pocket()])
         ended = self.ended_pid()
         with open(first["path"] + session.OWNER_SUFFIX, "w", encoding="utf-8") as f:
-            f.write(str(ended))
+            f.write(fixtures.owner_note(first["path"], ended))
         live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(lambda: (live.kill(), live.wait()))
         lease = first["path"] + session.READER_SUFFIX + str(live.pid)
         open(lease, "w").close()
         fresh = session.Session(self.storage, self.store.effective)
-        self.assertEqual(fresh.clear_copies()["removed"], 0)          # a running window still reads it
+        self.assertEqual(fresh.copies_status()["count"], 0)          # a running window still reads it
         live.kill()
         live.wait()
-        self.assertEqual(fresh.clear_copies()["removed"], 1)          # that window ended: the lease lapsed
+        self.assertEqual(fresh.clear_copies(fresh.copies_status()["confirmation"])["removed"], 1)          # that window ended: the lease lapsed
         self.assertFalse(os.path.exists(lease))
 
     def test_reapply_keeps_magnet_polarity(self):
@@ -985,7 +999,7 @@ class Apply(Base):
         self.assertEqual([e["label"] for e in r2["existing"]], ["6x3 magnet"])
         again = self.apply(r2["job"], [self.pocket(preset="magnet-disc-5x3", point=[105, 105, 20])])
         self.assertEqual(again["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 5x3 magnet, 1 x 6x3 magnet (N up)",
-            "items": [{"label": "5x3 magnet", "polarity": None, "n": 1}, {"label": "6x3 magnet", "polarity": "N", "n": 1}]}])
+            "items": [{"label": "5x3 magnet", "insert": presets.find("magnet-disc-5x3").as_dict(), "polarity": None, "n": 1}, {"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": "N", "n": 1}]}])
 
     def test_a_nonprintable_instance_needs_no_insert(self):
         r = self.load(fixtures.build, items=[(0, "1 0 0 0 1 0 0 0 1 60 100 0"), (0, "0 1 0 -1 0 0 0 0 1 160 100 0")],
@@ -993,7 +1007,7 @@ class Apply(Base):
         self.assertEqual(self.plan(r["job"], point=[70, 110, 20])["copies"], 1)
         out = self.apply(r["job"], [self.pocket(point=[70, 110, 20])])
         self.assertEqual(out["pauses"], [{"top_z": 19.2, "extra": "Embedder: insert 1 x 6x3 magnet",
-            "items": [{"label": "6x3 magnet", "polarity": None, "n": 1}]}])
+            "items": [{"label": "6x3 magnet", "insert": presets.find("magnet-disc-6x3").as_dict(), "polarity": None, "n": 1}]}])
 
     def test_bad_apply_args(self):
         r = self.load()
