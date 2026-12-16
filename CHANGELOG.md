@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-16
+
 ### Added
 - Start a pocket with Enter in the 3D view. Choose the part, face and optional offsets with or without WebGL.
 - Use **Refresh pauses** to save a changed schedule without adding or removing a pocket.
