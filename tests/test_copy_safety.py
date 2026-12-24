@@ -118,3 +118,15 @@ class CopySafety(test_session.Base):
                     else:
                         self.s.clear_copies(token)
                 self.assertTrue(edited.exists() and leased.exists())
+
+    def test_listing_sweeps_only_aged_temporary_writes(self):
+        copy = self.copy(1)
+        aged, fresh, other = (Path("%s.%s.tmp" % (copy, h)) for h in ("0123abcd", "89abcdef", "notahex1"))
+        for p in (aged, fresh, other):
+            p.write_bytes(b"partial")
+        stamp = time.time() - (session.STALE_JOB_DAYS + 1) * 86400
+        for p in (aged, other):
+            os.utime(p, (stamp, stamp))
+        self.s.copies_status()
+        self.assertFalse(aged.exists())
+        self.assertTrue(fresh.exists() and other.exists() and copy.exists())

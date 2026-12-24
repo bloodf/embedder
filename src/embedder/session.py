@@ -34,6 +34,7 @@ GLOBAL_BLOCKS = ("by_object", "no_pause_gcode", "raft")
 IGNORED_PAUSE = ("by_object", "no_pause_gcode")   # blocks under which a pause is not moved, only never run
 # Applied copies: <project>-embedder-<YYYYmmdd-HHMMSS>-<id6>[-n].3mf; a copy of a copy keeps the first project name.
 COPY_RE = re.compile(r"^(.*?)(?:-embedder-\d{8}-\d{6}-[0-9a-f]{6}(?:-\d+)?)+\.3mf$")
+TMP_RE = re.compile(r"\.[0-9a-f]{8}\.tmp")   # threemf.tmp_name: "<copy>.<8 hex>.tmp"
 KEEP_COPIES = 10             # older copies kept after an apply, besides the ones OrcaSlicer may have open
 KEEP_DAYS = 30               # ...and none of them older than this
 STALE_JOB_DAYS = 7           # another window's job folder or applied copy untouched this long is no longer in use
@@ -74,6 +75,11 @@ class Entry:
     @cached_property
     def edges(self):
         return geometry.bottom_edges(self.bottom)
+
+    @cached_property
+    def mass(self):
+        """(volume mm3, centre height mm, open edge count): a pure function of the meshes, so a racing double fill is harmless."""
+        return (*geometry.mesh_mass_props(self.normal_parts), geometry.open_edge_count(self.normal_parts))
 
 
 @dataclass(frozen=True)
@@ -634,7 +640,7 @@ class Session:
                 raise SessionError("bad_request", "%s is one of %s" % (key, ", ".join(table)))
         return args.get("magnet_grade") or cfg.get("magnet_grade", "N35"), args.get("fridge_surface") or cfg.get("fridge_surface", "steel")
 
-    def _hold_inputs(self, job, normal_parts, down_tris):
+    def _hold_inputs(self, job, entry):
         """(volume mm3, centre height mm, span mm, infill %, density g/cm3, uncertain). `uncertain`: the mesh is open or
         has no volume, or the infill or filament density was not in the project and a default stood in."""
         first = lambda v: v[0] if isinstance(v, list) and v else v
@@ -643,11 +649,11 @@ class Session:
         infill = _float(str(raw_infill).rstrip("%").strip()) if raw_infill is not None else None
         raw_density, kind = first(project.get("filament_density")), first(project.get("filament_type"))
         known_density = pocket.filament_density(raw_density, kind, None) is not None
-        vol_mm3, z_com_mm = geometry.mesh_mass_props(normal_parts)
-        xs = [c[0] for _, _, cs, _ in down_tris for c in cs]
-        ys = [c[1] for _, _, cs, _ in down_tris for c in cs]
+        vol_mm3, z_com_mm, open_edges = entry.mass
+        xs = [c[0] for _, _, cs, _ in entry.bottom for c in cs]
+        ys = [c[1] for _, _, cs, _ in entry.bottom for c in cs]
         span_mm = max(1.0, max(xs) - min(xs), max(ys) - min(ys))
-        uncertain = vol_mm3 <= 1e-9 or geometry.open_edge_count(normal_parts) > 0 or infill is None or not known_density
+        uncertain = vol_mm3 <= 1e-9 or open_edges > 0 or infill is None or not known_density
         return vol_mm3, z_com_mm, span_mm, 15.0 if infill is None else infill, pocket.filament_density(raw_density, kind), uncertain
 
     def _fridge_warnings(self, job, marked, cfg=None):
@@ -661,12 +667,11 @@ class Session:
             if p.insert.kind == "magnet":   # an NFC tag or nut edited in has no pull to judge
                 groups.setdefault(a["object"], []).append(i)
         for obj, ids in groups.items():
-            parts, down = job.entries[obj].normal_parts, job.entries[obj].bottom
-            if not down:   # no bottom face to size against: say so rather than stay silent
+            if not job.entries[obj].bottom:   # no bottom face to size against: say so rather than stay silent
                 for i in ids:
                     out[i] = ["hold_uncertain"]
                 continue
-            vol, z_com, span, infill, density, uncertain = self._hold_inputs(job, parts, down)
+            vol, z_com, span, infill, density, uncertain = self._hold_inputs(job, job.entries[obj])
             shear = pull = 0.0   # each pocket counts with its own insert, cover, grade and surface
             thin_strong = False
             req_n = pocket.required_hold_n(vol, z_com, span, infill, density)
@@ -712,7 +717,7 @@ class Session:
             cover = _number(args, "cover", low=0, high=10)
 
         grade, surface = self._hold_choice(args, cfg)
-        vol_mm3, z_com_mm, span_mm, infill_pct, density, _ = self._hold_inputs(job, normal_parts, down_tris)
+        vol_mm3, z_com_mm, span_mm, infill_pct, density, _ = self._hold_inputs(job, entry)
         cover_eff = 0.0 if mode == "open" else float(cover)
         needed_count, _, _ = pocket.required_fridge_magnets(vol_mm3, z_com_mm, span_mm, insert, cover_eff, infill_pct, grade, surface, density)
 
@@ -1026,6 +1031,13 @@ class Session:
             if name.endswith(OWNER_SUFFIX) and COPY_RE.fullmatch(name[:-len(OWNER_SUFFIX)]) and name[:-len(OWNER_SUFFIX)] not in names \
                     or sep and COPY_RE.fullmatch(base) and pid.isdigit() and base not in names:
                 _forget(path)   # its copy was deleted by hand
+            body, tail = name[:-threemf.TMP_SUFFIX_LEN], name[-threemf.TMP_SUFFIX_LEN:]
+            if TMP_RE.fullmatch(tail) and COPY_RE.fullmatch(body) and _stale(path):   # a write cut short by a crash
+                try:
+                    if stat.S_ISREG(os.lstat(path).st_mode):
+                        _forget(path)
+                except OSError:
+                    pass
             if m:
                 try:
                     st = os.lstat(path)   # one look: another window may delete it at any moment

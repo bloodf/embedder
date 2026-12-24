@@ -222,6 +222,15 @@ class SessionEdges(Tmp):
         out = self.s.plan({"job": r["job"], **item["args"], "others": [7, bad, {**item["args"], "fridge": True, "tri": 9999}]})
         self.assertIsNone(out["blocked"])
 
+    def test_planning_a_fridge_pocket_again_reuses_the_mesh_scan(self):
+        r = self.load(fixtures.build, objects=[fixtures.cube_object("c", size=40)])
+        with mock.patch.object(geometry, "open_edge_count", wraps=geometry.open_edge_count) as scan:
+            item = self.s.auto_fridge({"job": r["job"], "object": 0, "count": 1})["items"][0]
+            args = {"job": r["job"], **item["args"], "fridge": True}
+            for _ in range(2):
+                self.assertIsNone(self.s.plan(args)["blocked"])
+        self.assertEqual(scan.call_count, 1)
+
     def test_a_fridge_pocket_on_a_part_with_no_bottom_face_is_uncertain(self):
         tri = ([(90, 90, 5), (110, 90, 5), (90, 110, 5)], [(0, 1, 2)])
         r = self.load(fixtures.build, objects=[{"name": "t", "parts": [fixtures.part("t", tri)]}], items=[(0, fixtures.IDENT)])

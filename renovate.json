@@ -15,15 +15,6 @@
   ],
   "packageRules": [
     {
-      "matchPackageNames": [
-        "@orca-plugins/ui-foundation"
-      ],
-      "automerge": true,
-      "automergeType": "pr",
-      "platformAutomerge": false,
-      "automergeStrategy": "merge-commit"
-    },
-    {
       "description": "Python stays on the version OrcaSlicer bundles for plugins (3.12, deps/python3/python3.cmake).",
       "matchDepNames": [
         "python"
