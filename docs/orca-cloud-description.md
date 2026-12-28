@@ -3,7 +3,7 @@
 The text of the Embedder listing on Orca Cloud. The listing is English only: paste the block below as it is. It fits the
 4000-character limit. It links to [README.md](../README.md) for the full description. The images are the
 four store feature images on `main`, so they show once the commit that adds them is merged. The "More plugins by
-bloodf" line is the same in all six repositories; keep it in step with the README's table.
+bloodf" line is the same in the plugin repositories; keep it in step with the README's table.
 
 ```markdown
 Add pockets for magnets, NFC stickers and nuts to a copy of your OrcaSlicer project. Preview each cut in 3D before you apply it.
@@ -44,4 +44,6 @@ Available in English, Brazilian Portuguese, Spanish, German, Simplified Chinese,
 ## More plugins by bloodf
 
 [Organizer](https://cloud.orcaslicer.com/p/5bf381fd42d4) · [Print Calculator](https://cloud.orcaslicer.com/p/521c07cf6de2) · [Spooler](https://cloud.orcaslicer.com/p/50c35dcbd6f3) · [Kobra Control](https://cloud.orcaslicer.com/p/59c786285255) · [U1 Control](https://cloud.orcaslicer.com/p/55b8c347d443)
+
+Source only · [Flashforge Control](https://github.com/bloodf/flashforgecontrol) · [Creality Control](https://github.com/bloodf/crealitycontrol)
 ```
