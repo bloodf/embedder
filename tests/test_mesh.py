@@ -113,13 +113,13 @@ class Vendored(unittest.TestCase):
         self.assertEqual(read(VENDORED), read(SLIM), "copy ui/node_modules/@orca-plugins/ui-foundation/python/slim/mesh.py")
 
     def test_the_wheel_packs_it_unchanged(self):
-        files = build.wheel_files({"version": "9.9.9"})
+        files = build.wheel_files({"version": "9.9.9"}, build.licence_files())
         self.assertEqual(files["embedder/mesh.py"].decode(), read(VENDORED))
 
     def test_the_built_plugin_names_the_foundation_version(self):
         with open(os.path.join(FOUNDATION, "package.json"), encoding="utf-8") as f:
             version = json.load(f)["version"]
-        files = build.wheel_files({"version": "9.9.9"})
+        files = build.wheel_files({"version": "9.9.9"}, build.licence_files())
         self.assertIn("FOUNDATION = %r" % version, files["embedder/__init__.py"].decode())
         self.assertIn("from . import mesh", files["embedder/__init__.py"].decode())
 

@@ -1765,7 +1765,7 @@
       ],
       "png": "assets/install/embedder-install-01.png",
       "svg_bytes": 91448,
-      "png_bytes": 15840
+      "png_bytes": 14542
     },
     {
       "filename": "assets/install/embedder-install-02.svg",
@@ -1923,7 +1923,7 @@
       ],
       "png": "assets/install/embedder-install-03.png",
       "svg_bytes": 91412,
-      "png_bytes": 46239
+      "png_bytes": 46019
     },
     {
       "filename": "assets/install/embedder-install-04.svg",

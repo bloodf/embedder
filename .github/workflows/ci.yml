@@ -59,6 +59,8 @@ jobs:
       # The wheel takes the bundled licence texts from ui/node_modules/@orca-plugins/ui-foundation/licenses.
       - name: Build the plugin
         run: python scripts/build.py
+      - name: Install Python test dependencies
+        run: python -m pip install -r requirements-dev.txt
       - name: Unit tests
         env:
           CHROME: ${{ steps.mac-chrome.outputs.chrome-path || steps.chrome.outputs.chrome-path }}

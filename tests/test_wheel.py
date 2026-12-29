@@ -20,12 +20,19 @@ import fake_orca  # noqa: E402
 
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
 DIST_INFO = "embedder-%s.dist-info/" % PROJECT["version"]
-# every bundled licence notice: the shared foundation's, and ours (three.js)
-LICENCES = ("AriaHidden", "Clsx", "FloatingUI", "Lucide", "Manrope", "Ohash", "RekaUI", "TailwindCSS", "TailwindMerge",
-            "TanStackVirtual", "Three", "Vue", "VueUse")
+FOUNDATION = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation"
+LICENCES = {
+    "LICENSE": ROOT / "LICENSE",
+    "NOTICE.md": ROOT / "NOTICE.md",
+    "Orca-UI-Foundation.txt": FOUNDATION / "LICENSE",
+    "Three.txt": ROOT / "ui" / "licenses" / "Three.txt",
+    **{name + ".txt": FOUNDATION / "licenses" / (name + ".txt")
+       for name in ("AriaHidden", "Clsx", "FloatingUI", "Lucide", "Manrope", "Ohash", "RekaUI",
+                    "TailwindCSS", "TailwindMerge", "TanStackVirtual", "Vue", "VueUse")},
+}
 EXPECTED = {"embedder/%s.py" % n for n in ("__init__", "_assets") + build.MODULES} | {"embedder/app.html"} | {
-    DIST_INFO + n for n in ("METADATA", "WHEEL", "RECORD", "top_level.txt", "licenses/LICENSE",
-                            *("licenses/%s.txt" % n for n in LICENCES))}
+    DIST_INFO + n for n in ("METADATA", "WHEEL", "RECORD", "top_level.txt",
+                            *("licenses/" + n for n in LICENCES))}
 # (?<![.\w]): a JS method call such as RegExp .exec( in the embedded page is not Python exec().
 FORBIDDEN = re.compile(r"(?<![.\w])exec\(|(?<![.\w])eval\(|__import__|importlib")
 MAX_PY_BYTES = 150_000   # Orca Cloud review rejects files over 150 kB
@@ -57,10 +64,33 @@ class WheelTests(unittest.TestCase):
         tree = ast.parse(self.read("embedder/_assets.py"))
         (notices,) = [ast.literal_eval(n.value) for n in tree.body
                       if isinstance(n, ast.Assign) and [t.id for t in n.targets] == ["THIRD_PARTY_NOTICES"]]
-        shipped = sorted([*(ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "licenses").glob("*.txt"), *(ROOT / "ui" / "licenses").glob("*.txt")])
-        self.assertEqual(set(notices), set(LICENCES))
-        for lic in shipped:
-            self.assertEqual(notices[lic.stem], lic.read_text("utf-8"), lic.name)
+        self.assertEqual(set(notices), {Path(name).stem for name in LICENCES})
+        for name, path in LICENCES.items():
+            expected = path.read_bytes()
+            self.assertTrue(expected.strip(), name)
+            self.assertEqual(self.zip.read(DIST_INFO + "licenses/" + name), expected, name)
+            self.assertEqual(notices[Path(name).stem].encode("utf-8"), expected, name)
+
+    def test_missing_or_empty_notice_stops_build(self):
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(build, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            (root / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
+            for source in LICENCES.values():
+                target = root / source.relative_to(ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(source.read_bytes())
+            for name, source in LICENCES.items():
+                target = root / source.relative_to(ROOT)
+                for content in (None, b"", b"  \n"):
+                    with self.subTest(name=name, content=content):
+                        if content is None:
+                            target.unlink()
+                        else:
+                            target.write_bytes(content)
+                        with self.assertRaisesRegex(SystemExit, "Missing or empty " + re.escape(name)):
+                            build.build(root / "dist")
+                        self.assertFalse((root / "dist").exists())
+                target.write_bytes(source.read_bytes())
 
     def test_exact_file_list(self):
         self.assertEqual(set(self.zip.namelist()), EXPECTED)
@@ -70,7 +100,7 @@ class WheelTests(unittest.TestCase):
         self.assertEqual(build.PAGE_LIMIT, 1_415_577)
         with unittest.mock.patch.object(build, "page_html", return_value="x" * (build.PAGE_LIMIT + 1)):
             with self.assertRaisesRegex(SystemExit, "1415578 bytes, over the 1415577-byte limit"):
-                build.wheel_files(PROJECT)
+                build.wheel_files(PROJECT, build.licence_files())
 
     def test_record_hashes_and_sizes(self):
         rows = {}

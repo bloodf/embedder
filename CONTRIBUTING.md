@@ -16,12 +16,14 @@ Remove anything private from a project before you attach it.
 
 ## Set up
 
-You need Python 3.12 or newer. The plugin uses only the standard library, so there is nothing to
-install for it.
+Use Python 3.12 or newer and Node.js 26. The plugin uses only the Python standard library.
+The build reads licence files from the installed UI dependencies.
 
 ```sh
 git clone https://github.com/bloodf/embedder
 cd embedder
+(cd ui && npm ci --ignore-scripts)
+python3 -m pip install -r requirements-dev.txt  # in a virtual environment
 python3 scripts/build.py                        # writes dist/embedder_any.whl
 python3 -m unittest discover -s tests
 ```
@@ -116,8 +118,8 @@ README, use a `<picture>` with its light and dark variant.
 
 `shots.mjs` drives headless Chrome (with `--use-mock-keychain --password-store=basic` and software WebGL)
 against `ui/tests/page/shots_host.py`, which runs `plugin.py` under the test double of `orca` on a project
-built in code, so every number on a screenshot is the plugin's own answer. Pillow is used only for this step;
-it is not a dependency of the plugin. Orca Cloud images must stay under 2 MB (`marketing.py` checks).
+built in code, so every number on a screenshot is the plugin's own answer. The artwork scripts and the marketing icon test
+use Pillow from `requirements-dev.txt`. Orca Cloud images must stay under 2 MB (`marketing.py` checks).
 
 The fonts used in the artwork (Manrope and IBM Plex Mono, SIL Open Font License) live in `assets/fonts/`
 next to their licence texts; the plugin does not ship them.

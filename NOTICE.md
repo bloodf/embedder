@@ -14,7 +14,8 @@ Embedder is licensed under the GNU General Public License v3.0 only (see [LICENS
   the page's UI. Reka UI in turn brings in **Floating UI**, **VueUse**, **TanStack Virtual**, **ohash** and
   **aria-hidden** (all MIT). The UI primitives are the shared Orca UI foundation's, the `@orca-plugins/ui-foundation`
   dependency (github.com/bloodf/orca-ui-foundation), together with its icons from **Lucide** (ISC) and the **Manrope**
-  typeface (SIL OFL 1.1), which the page embeds. The licence texts of all of these but three.js are in that package's
+  typeface (SIL OFL 1.1), which the page embeds. The Foundation itself uses the MIT licence in its root `LICENSE`, shipped as
+  `Orca-UI-Foundation.txt`. Its dependencies' licence texts are in that package's
   `licenses/` (`ui/node_modules/@orca-plugins/ui-foundation/licenses/`) and travel in the wheel.
 
 ## Brand art and fonts
@@ -38,7 +39,8 @@ this plugin family.
 
 The page is built into one offline, minified HTML file that carries no licence comments. The licence texts of
 Vue, Reka UI, Floating UI, VueUse, TanStack Virtual, ohash, aria-hidden, Tailwind CSS, tailwind-merge, clsx,
-three.js, the Lucide icons and the Manrope typeface ship in the
+three.js, the Lucide icons, the Manrope typeface and Orca UI Foundation ship alongside this notice
+and the project's GPL in the
 wheel, under `embedder-<version>.dist-info/licenses/`, and inside the plugin's own code, as `THIRD_PARTY_NOTICES` in
 `embedder/_assets.py`, since OrcaSlicer installs the package without its dist-info.
 

@@ -91,7 +91,7 @@ const PLANNED = `await until(() => byTest('plan-label') || byTest('plan-blocked'
 const ADD = `await click(byTest('add')); await sleep(300);`;
 const CENTRE = `await click(q('#f-center'));`;
 /** Scroll the page so `test` sits near the top; the 3D view is sticky and stays in sight. */
-const SCROLL = test => `window.scrollTo(0, byTest('${test}').getBoundingClientRect().top + window.scrollY - 90); await sleep(300);`;
+const SCROLL = test => `window.scrollTo(0, byTest('${test}').getBoundingClientRect().top + window.scrollY - 102); await sleep(300);`;
 
 const SHOTS = [
   // For scripts/frames.py: the brand kit's social formats and install cards.
