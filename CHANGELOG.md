@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.15.1] - 2026-12-29
 
 ### Changed
-- Updated the plugin icon in the listing and tab.
+- Updated the plugin icon in the tab, app bar, listing, screenshots and brand kit.
 
 ## [0.15.0] - 2026-12-16
 

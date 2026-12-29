@@ -6,10 +6,21 @@
       "tool": "ChatGPT built-in image generation, image_gen.imagegen",
       "exact_prompt": "Create ONE realistic professional software marketing cover for 'Embedder', matching the approved reference as the next of six coordinated plugin covers. Same16:9 composition, same workshop workbench and photographic studio quality, same upper-left brand and copy hierarchy, same lower-left tactile physical subject, same right-hand EMPTY SQUARE, same bottom six-color family signature and by bloodf. Accent teal #00675b with restrained #79d8c7 reflected material highlights, dark teal graphite background #0b1a1c. Top-left compact rounded-square teal app tile contains WHITE2px ROUND-STROKE identity mark: a simplified rectangular pocket, small central circular insert and a short opening at top, clear 24px-grid geometry with safe margin, rounded stroke ends, not a filled icon. Exact product name 'Embedder' in Manrope semibold #eef1f6. Exact headline 'Place inserts. Pause at the right layer.' on two balanced lines if necessary, keep all text entirely left of square. Exact supporting line 'Magnet and NFC pockets inside your prints.' in Manrope regular muted #b4bcc9. Lower-left photographic subject on graphite workshop surface: two small generic teal3D-printed parts with convincing fine FDM layer lines, one flat teal part with a neat circular recessed magnet pocket holding a real small brushed silver disc magnet, another teal part with a wider shallow circular NFC insert pocket; place one spare small metal magnet beside it and one plain white circular unmarked NFC sticker with a subtle visible copper antenna ring nearby, no words or logos on any objects. Make pockets readable and physical, convincing scale, no impossible floating/exploded objects. A partial unbranded charcoal filament reel in soft focus behind parts. Realistic softbox light and restrained teal reflection, no neon, no fake technical overlays, no illustrative vector objects. Right square same exact position and size as reference, straight-on, thin gray border, gently rounded corners, interior totally empty uniform #13272a, no content or UI, no screenshot, no device bezel, no symbols, no letters, no diagrams, no photographic objects inside square. Real screenshot will be inserted later. Keep bottom-left six small plain rounded-square tiles in order #00628c #00675b #446600 #a3247a #6240c8 #2b55c5, bottom-right exact 'by bloodf'. No pack name, no extra labels, no manufacturer logos or recognizable product shapes. Premium realistic marketing image with coordinated family design.",
       "date": "2026-11-16",
-      "bytes": 1687389,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1687389,
+          "sha256": "e8ee9e352c00e8ca67f35ae319e553cfc0b8ce023a3e6cc5a0c122bb9f25a0c9"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1424369,
       "width": 1672,
       "height": 941,
-      "sha256": "e8ee9e352c00e8ca67f35ae319e553cfc0b8ce023a3e6cc5a0c122bb9f25a0c9",
+      "sha256": "8d5d9592c2497b279f8ba9340c25b938470f041c6aa5162e4d22a9426e406cf2",
       "language": "en",
       "status": "marketing artwork with empty screenshot placeholder",
       "where_used": [
@@ -33,10 +44,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1762722,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1762722,
+          "sha256": "99dfee8d4874f61f132140ad296666a99220efcd6c0d4b30a8a874085c158af6"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1483952,
       "width": 1254,
       "height": 1254,
-      "sha256": "99dfee8d4874f61f132140ad296666a99220efcd6c0d4b30a8a874085c158af6",
+      "sha256": "8b17d67b3592c8a1643b32a52c45b4f765ec50df624123111610110485c3fc02",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / square / en; screenshot insertion and upload deferred"
     },
@@ -56,10 +78,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1795143,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1795143,
+          "sha256": "e1fb158f56937144bdd80f4bd7bcf0625f7c724b93a278f804994d11f8afcec3"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1520155,
       "width": 1672,
       "height": 941,
-      "sha256": "e1fb158f56937144bdd80f4bd7bcf0625f7c724b93a278f804994d11f8afcec3",
+      "sha256": "22aa67af3327e71579faea4a95aa95a297b61ccc62e051b33ff656ee3ba10b99",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / en; screenshot insertion and upload deferred"
     },
@@ -79,10 +112,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1760789,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1760789,
+          "sha256": "1b4e1a253c28c66a4103791abe5337f2a5d7d9904864134c61b301b4186757bf"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1501522,
       "width": 1672,
       "height": 941,
-      "sha256": "1b4e1a253c28c66a4103791abe5337f2a5d7d9904864134c61b301b4186757bf",
+      "sha256": "d461c79b2b915d8a2bbac22b9e677771ad5bc7f238b0321bc50e85b99f989fa2",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / en; screenshot insertion and upload deferred"
     },
@@ -102,10 +146,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1725890,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1725890,
+          "sha256": "cb03715b88937dee75921b2d4f5d5ad018f02efdc8edcfeed709de89bfe1fbda"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1465127,
       "width": 1672,
       "height": 941,
-      "sha256": "cb03715b88937dee75921b2d4f5d5ad018f02efdc8edcfeed709de89bfe1fbda",
+      "sha256": "b115efc5135a1a28e77441a2b1dceaa4dbb305fd10a81065d3ed1780e655d96f",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / en; screenshot insertion and upload deferred"
     },
@@ -125,10 +180,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1792488,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1792488,
+          "sha256": "7f8f653a04af669fe1192e6a52a96dba19a53def3fddf9aa8cb4915782158d7d"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1539277,
       "width": 1672,
       "height": 941,
-      "sha256": "7f8f653a04af669fe1192e6a52a96dba19a53def3fddf9aa8cb4915782158d7d",
+      "sha256": "6c233260a6fd1f80f12a59be3f8534102acf2a5cf65b1331d18304784975a350",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / en; screenshot insertion and upload deferred"
     },
@@ -148,10 +214,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1672529,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1672529,
+          "sha256": "84aabaf35b2093a6286727e02dd391277a8bc642947e3e01ce508e04d8a3c0a4"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1421197,
       "width": 1774,
       "height": 887,
-      "sha256": "84aabaf35b2093a6286727e02dd391277a8bc642947e3e01ce508e04d8a3c0a4",
+      "sha256": "192d33072c4673f43d737c24ce8c395129b7ce39f2c6b9ccfb079f1babd7bb4a",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / social / en; screenshot insertion and upload deferred"
     },
@@ -171,10 +248,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1774067,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1774067,
+          "sha256": "6ef967beccecd290c548ab559b85f251f10254d0d3b82bd8e9b24be7644a6dfa"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1538504,
       "width": 1672,
       "height": 941,
-      "sha256": "6ef967beccecd290c548ab559b85f251f10254d0d3b82bd8e9b24be7644a6dfa",
+      "sha256": "790648a480157306f3efcf25355fdc824fa6eb64dd5c9b4eb1ab810d925fa16f",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / hero-dark / en; screenshot insertion and upload deferred"
     },
@@ -194,10 +282,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1671406,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1671406,
+          "sha256": "b5a502c1dc8e941ae93188e841810a01cc63af55dd035faa85f4757421a1c8e8"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1414436,
       "width": 1672,
       "height": 941,
-      "sha256": "b5a502c1dc8e941ae93188e841810a01cc63af55dd035faa85f4757421a1c8e8",
+      "sha256": "8a2fba76a2ad6e318c240addcb44a18cf6f64d6deba0fb315e6a50b9b6e0b758",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / hero-light / en; screenshot insertion and upload deferred"
     },
@@ -217,10 +316,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1671950,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1671950,
+          "sha256": "f44f6390ef069fff55433a811dfcd0cd70d16851157e06f6f9ae4d501761daa1"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1416119,
       "width": 1672,
       "height": 941,
-      "sha256": "f44f6390ef069fff55433a811dfcd0cd70d16851157e06f6f9ae4d501761daa1",
+      "sha256": "28c67993983483dca2e0011a61fadda69460a02f7e52bb6180f2195f9b567afc",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / main / pt-BR; screenshot insertion and upload deferred"
     },
@@ -240,10 +350,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1779399,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1779399,
+          "sha256": "7e0314339a7c8e7f0b512affd71ab997fd6709cb9ca5fc04d70c854a5ee9597b"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1497051,
       "width": 1254,
       "height": 1254,
-      "sha256": "7e0314339a7c8e7f0b512affd71ab997fd6709cb9ca5fc04d70c854a5ee9597b",
+      "sha256": "58904967e99087c2f2cb128c135433178e30fc263fb599527121481996df9b6d",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / square / pt-BR; screenshot insertion and upload deferred"
     },
@@ -263,10 +384,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1717269,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1717269,
+          "sha256": "8258b1464132b25e8a0b1c9d2c633d03f63aefa37024ce40d97e4fc7f0b6d70f"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1461050,
       "width": 1672,
       "height": 941,
-      "sha256": "8258b1464132b25e8a0b1c9d2c633d03f63aefa37024ce40d97e4fc7f0b6d70f",
+      "sha256": "ed6c585580e105cab6a5dea114bacb1f6ab0912f4b001269845b305d898b27e3",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / pt-BR; screenshot insertion and upload deferred"
     },
@@ -286,10 +418,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1700207,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1700207,
+          "sha256": "ffcd6a87b9fa3b8ee867c9fb4bd8977136a2dee47b55a2f0af029a4532313d53"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1448866,
       "width": 1672,
       "height": 941,
-      "sha256": "ffcd6a87b9fa3b8ee867c9fb4bd8977136a2dee47b55a2f0af029a4532313d53",
+      "sha256": "d874fbaa362f518bf983ffcdcd90ac1c3df2ba7bad49689e514fe495e8c049d2",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / pt-BR; screenshot insertion and upload deferred"
     },
@@ -309,10 +452,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1729759,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1729759,
+          "sha256": "200b8fdcbbd9198fdf41c8ea7c51a4b54d5fb6ce8326ecdfdc58f80ede1bb933"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1472800,
       "width": 1672,
       "height": 941,
-      "sha256": "200b8fdcbbd9198fdf41c8ea7c51a4b54d5fb6ce8326ecdfdc58f80ede1bb933",
+      "sha256": "c411a1afd27ae2451530ea4c93ab6caad1423b0bfd3840e26faefbb31cade1ab",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / pt-BR; screenshot insertion and upload deferred"
     },
@@ -332,10 +486,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1711953,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1711953,
+          "sha256": "64ad017d9aa08eb99f698b8f5e2f9ae72d4753ad94d529b7e8576231bdb6e866"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1445478,
       "width": 1672,
       "height": 941,
-      "sha256": "64ad017d9aa08eb99f698b8f5e2f9ae72d4753ad94d529b7e8576231bdb6e866",
+      "sha256": "dd1e7c47824d7ea6df22e545a6ef01a8d44ac21f890f77f5085abcd03631f8be",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / feature / pt-BR; screenshot insertion and upload deferred"
     },
@@ -355,10 +520,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1683791,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1683791,
+          "sha256": "3f08e8444a3cae18ebf3627a0b97be198e92bd08c3c0b466424f706835711490"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1440519,
       "width": 1774,
       "height": 887,
-      "sha256": "3f08e8444a3cae18ebf3627a0b97be198e92bd08c3c0b466424f706835711490",
+      "sha256": "918293342fc73fa1c4e24b907f28d6a323bbaee4eac0d4c8706a94a8c1f9c52f",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / social / pt-BR; screenshot insertion and upload deferred"
     },
@@ -378,10 +554,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1716576,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1716576,
+          "sha256": "33e4b11ce17e3b97ed348ba36c1f4752e38c40ca57b111ff04951ea5cdae81af"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1468259,
       "width": 1672,
       "height": 941,
-      "sha256": "33e4b11ce17e3b97ed348ba36c1f4752e38c40ca57b111ff04951ea5cdae81af",
+      "sha256": "2f9074a6b6d1a58496361902ed551889073a3ec3613134543026046e61de01f0",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / hero-dark / pt-BR; screenshot insertion and upload deferred"
     },
@@ -401,10 +588,21 @@
       "status": "saved",
       "tool": "ChatGPT built-in image generation / image_gen.imagegen",
       "date": "2026-11-16",
-      "bytes": 1644498,
+      "generation_history": [
+        {
+          "date": "2026-11-16",
+          "bytes": 1644498,
+          "sha256": "ce577c1f3c54052c0a3685849cb31b1f38616e93c313f64ea636c7cacae67be0"
+        }
+      ],
+      "icon_update": {
+        "date": "2026-12-29",
+        "reference": "assets/embedder-icon.svg"
+      },
+      "bytes": 1375358,
       "width": 1672,
       "height": 941,
-      "sha256": "ce577c1f3c54052c0a3685849cb31b1f38616e93c313f64ea636c7cacae67be0",
+      "sha256": "1af9bc95d948460c69e547371fb37095275ea4e316062e070df1bb7e1a8d0484",
       "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
       "where_used": "Workshop campaign / hero-light / pt-BR; screenshot insertion and upload deferred"
     },

@@ -1,5 +1,6 @@
 """Built wheel ships the compiled Vue page, with the shared icon set compiled in and no unresolved placeholders."""
 
+import base64
 import hashlib
 import json
 import re
@@ -125,6 +126,7 @@ class UiAssets(unittest.TestCase):
         self.assertLess(len(data), 8_000)
         self.assertEqual(hashlib.sha256(data).hexdigest(), ICON_SHA256)   # re-exported from the tile: update both together
         self.assertIn("ICON_PNG = %r" % data, self.text)
+        self.assertIn("data:image/png;base64," + base64.b64encode(data).decode("ascii"), page_code())
 
     def test_built_size_reasonable(self):
         size = self.artifact.stat().st_size

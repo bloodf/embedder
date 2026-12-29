@@ -19,12 +19,12 @@ import shutil
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = "assets/marketing/source/"
 MANIFEST = ROOT / "assets" / "asset-manifest.json"
-DATE = "2026-11-16"                 # the day the art was made and exported; a re-run on another day changes nothing
+DATE = "2026-12-29"                 # the day the art was made and exported; a re-run on another day changes nothing
 MAX_BYTES = 2_000_000               # Orca Cloud refuses images of 2 MB or more
 SEED = (0.75, 0.50)                 # a point inside the panel of every source, as a fraction of width and height
 TOLERANCE = 40                      # how far a pixel may be from the seed's colour (summed over RGB) and still be panel
@@ -120,24 +120,6 @@ def _gcd(size):
     return a
 
 
-def tile(source, size):
-    """The rounded square alone: what the white around it can reach from the corners becomes transparent, and so does
-    the square's outermost 3 px, where the art blends into that white."""
-    art = Image.open(source).convert("RGB")
-    reach = ImageOps.expand(art, 1, (255, 255, 255))
-    ImageDraw.floodfill(reach, (0, 0), (255, 0, 255), thresh=120)
-    inside = ImageChops.difference(ImageOps.expand(art, 1, (255, 255, 255)), reach).convert("L").point(lambda v: 0 if v else 255)
-    inside = inside.crop((1, 1, inside.width - 1, inside.height - 1)).filter(ImageFilter.MinFilter(7))
-    box = inside.getbbox()
-    side = max(box[2] - box[0], box[3] - box[1])
-    cx, cy = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
-    square = (cx - side // 2, cy - side // 2, cx - side // 2 + side, cy - side // 2 + side)
-    out = art.convert("RGBA")
-    out.putalpha(inside)
-    return out.crop(square).resize(size, Image.LANCZOS), "crop to the rounded square at %s, white outside it made transparent, scale to %dx%d" % (
-        ",".join(map(str, square)), size[0], size[1])
-
-
 def screenshot(shot, size):
     return Image.open(shot).convert("RGB").resize(size, Image.LANCZOS), "scale to %dx%d" % size
 
@@ -147,14 +129,13 @@ def main():
     records = []
     for target, (source, size, shot) in EXPORTS.items():
         if not shot:
+            shutil.copyfile(ROOT / SOURCE / source, ROOT / target)
             operation = "copy the supplied 512 px icon"
         elif not source:
             image, operation = screenshot(shots / (shot + ".png"), size)
         else:
             image, operation = composite(ROOT / SOURCE / source, size, shots / (shot + ".png"))
-        if not shot:
-            shutil.copyfile(ROOT / SOURCE / source, ROOT / target)
-        else:
+        if shot:
             image.save(ROOT / target, optimize=True)
         nbytes = (ROOT / target).stat().st_size
         if nbytes >= MAX_BYTES:

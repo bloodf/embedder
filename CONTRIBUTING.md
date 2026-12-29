@@ -81,8 +81,8 @@ Images live in `assets/` and the tab icon in `src/embedder/ui/icon.png` (the sto
 
 **The marketing art** is what the README, the Orca Cloud listing and the GitHub social preview show: the store tile,
 the main, square and four feature images, the social preview and the README heroes, in English (the feature and
-README images also in Brazilian Portuguese, for README.pt-BR.md). The generated originals are in `assets/marketing/source/`, untouched, each with one empty panel for a
-screenshot. `scripts/marketing.py` crops and scales each one to its listing size (512x512 tile, 1600x900 main,
+README images also in Brazilian Portuguese, for README.pt-BR.md). The artwork in `assets/marketing/source/` carries the family icon and an empty screenshot panel.
+`scripts/marketing.py` copies the 512x512 tile unchanged and fits the other images to their listing size (1600x900 main,
 feature and hero images, 900x900 square, 1280x640 social preview), finds the panel from the pixels, pastes a real
 render of the page inside it, and records every export (source, operation, size, bytes, date) under `exports` in
 `assets/asset-manifest.json`. It also scales the README's plain screenshots (`assets/readme/embedder-screen-*`):
@@ -93,13 +93,13 @@ uv run --no-project --with pillow python scripts/marketing.py     # the exports,
 ```
 
 Look at every export at full size before committing: no text of the art may be cut by a crop, and the screenshot must
-be readable. The art's tile is for listings and the README only; the mark inside the plugin stays the vector one.
+be readable.
 
 **The brand kit** is the rest: the identity marks, diagrams, install cards, the other social formats and the release
 banner, made from [docs/brand-images-prompt.md](docs/brand-images-prompt.md); each image has an SVG master and a PNG.
 The icons inside the page come from the shared Orca UI foundation (`@orca-plugins/ui-foundation/src/icons.ts`), and the no-project
 illustration (`ui/src/assets/embedder-insert.webp`) is the foundation's Embedder illustration; neither is drawn
-here. The app bar carries the brand kit's micro mark (`assets/embedder-micro-24.svg`), inlined in `ui/src/App.vue`.
+here. The app bar in `ui/src/App.vue` embeds the same 40x40 PNG as the tab.
 
 Screenshots inside images are real renders of the built page, never drawn or edited by hand. The kit's SVG masters
 keep their 16:10 screenshot frames empty; the PNGs get the renders:

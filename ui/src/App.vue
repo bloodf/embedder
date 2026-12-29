@@ -10,6 +10,7 @@ import SettingsView from './components/SettingsView.vue';
 import { s, start, tracker } from './app/store';
 import { reloadProject, targets } from './app/project';
 import { t, tn } from './core/i18n';
+import brandMark from '../../src/embedder/ui/icon.png?inline';
 
 const stop = start();
 onBeforeUnmount(stop);
@@ -28,12 +29,7 @@ const state = computed<{ kind: OuiState; label: string } | null>(() =>
 <template>
   <OuiAppBar v-model="s.tab" :name="t('app.brand')" :tabs="tabs" :tabs-label="t('nav.label')">
     <template #mark>
-      <!-- The brand kit's micro mark (assets/embedder-micro-24.svg): the bars are white on the teal tile, the insert its ink. -->
-      <svg viewBox="0 0 24 24" fill="currentColor"><title>{{ t('about.text', { version: s.version || '—' }) }}</title>
-        <rect x="3" y="3" width="18" height="3" rx=".5" /><rect x="3" y="18" width="18" height="3" rx=".5" />
-        <rect x="3" y="8" width="4" height="3" rx=".5" /><rect x="17" y="8" width="4" height="3" rx=".5" />
-        <rect x="3" y="13" width="4" height="3" rx=".5" /><rect x="17" y="13" width="4" height="3" rx=".5" />
-        <circle class="em-mark-insert" cx="12" cy="12" r="3" /></svg>
+      <img :src="brandMark" alt="" :title="t('about.text', { version: s.version || '—' })" />
     </template>
     <template #status>
       <OuiStatus v-if="state" :state="state.kind" data-test="state">{{ state.label }}</OuiStatus>
@@ -69,7 +65,8 @@ html:lang(zh-CN) { --oui-font: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK 
 :root.orca-dark { --em-magnet: #f2bc7a; --em-nfc: #c7b5ff; --em-nut: #9cc3ef; }
 /* A classic scrollbar (Windows) appearing when the page grows must not narrow the page and flip the Embed layout. */
 html { scrollbar-gutter: stable; }
-.em-mark-insert { fill: var(--em-ink); }
+.oui-appbar-mark:has(img) { background: none; }
+.oui-appbar-mark img { width: 26px; height: 26px; }
 /* Under 520 px the project line (its name is the 3D view's title) leaves and the chip stays. */
 @container oui-appbar (max-width: 520px) { .em-project { display: none; } }
 /* The view takes the page's height under the notices: the Embed panels fill it as one screen, and Settings keeps its

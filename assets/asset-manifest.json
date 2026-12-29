@@ -66,7 +66,7 @@
       "width": 1024,
       "height": 1024,
       "category": "01 Identity",
-      "title": "Monochrome symbol · white",
+      "title": "Monochrome symbol \u00b7 white",
       "use": "Single-color printing, engraving and monochrome layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -75,8 +75,8 @@
       "viewbox": [
         0,
         0,
-        256,
-        256
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
@@ -87,15 +87,15 @@
       ],
       "text_strings": [],
       "png": "assets/embedder-symbol-white.png",
-      "svg_bytes": 664,
-      "png_bytes": 14880
+      "svg_bytes": 528,
+      "png_bytes": 38150
     },
     {
       "filename": "assets/embedder-symbol-dark.svg",
       "width": 1024,
       "height": 1024,
       "category": "01 Identity",
-      "title": "Monochrome symbol · dark",
+      "title": "Monochrome symbol \u00b7 dark",
       "use": "Single-color printing, engraving and monochrome layouts.",
       "theme": "light",
       "background": "transparent",
@@ -104,8 +104,8 @@
       "viewbox": [
         0,
         0,
-        256,
-        256
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
@@ -116,15 +116,15 @@
       ],
       "text_strings": [],
       "png": "assets/embedder-symbol-dark.png",
-      "svg_bytes": 664,
-      "png_bytes": 19409
+      "svg_bytes": 528,
+      "png_bytes": 38765
     },
     {
       "filename": "assets/embedder-wordmark.svg",
       "width": 1000,
       "height": 280,
       "category": "01 Identity",
-      "title": "Wordmark · for light backgrounds",
+      "title": "Wordmark \u00b7 for light backgrounds",
       "use": "Standalone outlined wordmark; the suffix identifies the intended background.",
       "theme": "light",
       "background": "transparent",
@@ -167,7 +167,7 @@
       "width": 1000,
       "height": 280,
       "category": "01 Identity",
-      "title": "Horizontal lockup · for light backgrounds",
+      "title": "Horizontal lockup \u00b7 for light backgrounds",
       "use": "Primary horizontal signature with original symbol and outlined wordmark.",
       "theme": "light",
       "background": "transparent",
@@ -196,23 +196,30 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#00675b",
-        "#202731"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#202731",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder"
       ],
       "png": "assets/embedder-lockup.png",
-      "svg_bytes": 6147,
-      "png_bytes": 17791
+      "svg_bytes": 7814,
+      "png_bytes": 52351
     },
     {
       "filename": "assets/embedder-micro-16.svg",
       "width": 16,
       "height": 16,
       "category": "02 Interface",
-      "title": "16px micro mark · light",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "16px micro mark \u00b7 light",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "light",
       "background": "transparent",
       "intended_background": "#f5f6f8",
@@ -220,29 +227,35 @@
       "viewbox": [
         0,
         0,
-        16,
-        16
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#00675b",
-        "#202731"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-16.png",
-      "svg_bytes": 527,
-      "png_bytes": 196
+      "svg_bytes": 2280,
+      "png_bytes": 863
     },
     {
       "filename": "assets/embedder-micro-20.svg",
       "width": 20,
       "height": 20,
       "category": "02 Interface",
-      "title": "20px micro mark · light",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "20px micro mark \u00b7 light",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "light",
       "background": "transparent",
       "intended_background": "#f5f6f8",
@@ -250,29 +263,35 @@
       "viewbox": [
         0,
         0,
-        20,
-        20
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#00675b",
-        "#202731"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-20.png",
-      "svg_bytes": 531,
-      "png_bytes": 189
+      "svg_bytes": 2280,
+      "png_bytes": 1183
     },
     {
       "filename": "assets/embedder-micro-24.svg",
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "24px micro mark · light",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "24px micro mark \u00b7 light",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "light",
       "background": "transparent",
       "intended_background": "#f5f6f8",
@@ -280,28 +299,34 @@
       "viewbox": [
         0,
         0,
-        24,
-        24
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#00675b",
-        "#202731"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-24.png",
-      "svg_bytes": 531,
-      "png_bytes": 273
+      "svg_bytes": 2280,
+      "png_bytes": 1599
     },
     {
       "filename": "assets/embedder-wordmark-dark.svg",
       "width": 1000,
       "height": 280,
       "category": "01 Identity",
-      "title": "Wordmark · for dark backgrounds",
+      "title": "Wordmark \u00b7 for dark backgrounds",
       "use": "Standalone outlined wordmark; the suffix identifies the intended background.",
       "theme": "dark",
       "background": "transparent",
@@ -344,7 +369,7 @@
       "width": 1000,
       "height": 280,
       "category": "01 Identity",
-      "title": "Horizontal lockup · for dark backgrounds",
+      "title": "Horizontal lockup \u00b7 for dark backgrounds",
       "use": "Primary horizontal signature with original symbol and outlined wordmark.",
       "theme": "dark",
       "background": "transparent",
@@ -373,23 +398,30 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#79d8c7",
-        "#edf1f5"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#edf1f5",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder"
       ],
       "png": "assets/embedder-lockup-dark.png",
-      "svg_bytes": 6147,
-      "png_bytes": 17429
+      "svg_bytes": 7814,
+      "png_bytes": 52278
     },
     {
       "filename": "assets/embedder-micro-dark-16.svg",
       "width": 16,
       "height": 16,
       "category": "02 Interface",
-      "title": "16px micro mark · dark",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "16px micro mark \u00b7 dark",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "dark",
       "background": "transparent",
       "intended_background": "#181c22",
@@ -397,29 +429,35 @@
       "viewbox": [
         0,
         0,
-        16,
-        16
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#79d8c7",
-        "#edf1f5"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-dark-16.png",
-      "svg_bytes": 527,
-      "png_bytes": 204
+      "svg_bytes": 2280,
+      "png_bytes": 863
     },
     {
       "filename": "assets/embedder-micro-dark-20.svg",
       "width": 20,
       "height": 20,
       "category": "02 Interface",
-      "title": "20px micro mark · dark",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "20px micro mark \u00b7 dark",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "dark",
       "background": "transparent",
       "intended_background": "#181c22",
@@ -427,29 +465,35 @@
       "viewbox": [
         0,
         0,
-        20,
-        20
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#79d8c7",
-        "#edf1f5"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-dark-20.png",
-      "svg_bytes": 531,
-      "png_bytes": 193
+      "svg_bytes": 2280,
+      "png_bytes": 1183
     },
     {
       "filename": "assets/embedder-micro-dark-24.svg",
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "24px micro mark · dark",
-      "use": "Hand-adjusted small symbol; use at its native pixel size.",
+      "title": "24px micro mark \u00b7 dark",
+      "use": "Family icon for display at its native pixel size.",
       "theme": "dark",
       "background": "transparent",
       "intended_background": "#181c22",
@@ -457,21 +501,27 @@
       "viewbox": [
         0,
         0,
-        24,
-        24
+        128,
+        128
       ],
       "root_attrs": "",
       "text_records": [],
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
-        "#79d8c7",
-        "#edf1f5"
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
+        "#b0f0d7",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [],
       "png": "assets/embedder-micro-dark-24.png",
-      "svg_bytes": 531,
-      "png_bytes": 284
+      "svg_bytes": 2280,
+      "png_bytes": 1599
     },
     {
       "filename": "assets/embedder-icon.svg",
@@ -505,7 +555,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · magnet",
+      "title": "UI icon \u00b7 magnet",
       "use": "Magnet presets and magnet pockets.",
       "theme": "light",
       "background": "transparent",
@@ -532,7 +582,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · nfc",
+      "title": "UI icon \u00b7 nfc",
       "use": "NFC presets and NFC pockets.",
       "theme": "light",
       "background": "transparent",
@@ -559,7 +609,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · pause",
+      "title": "UI icon \u00b7 pause",
       "use": "Pause height.",
       "theme": "light",
       "background": "transparent",
@@ -586,7 +636,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · layers",
+      "title": "UI icon \u00b7 layers",
       "use": "Layer height and cover thickness.",
       "theme": "light",
       "background": "transparent",
@@ -613,7 +663,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · fit-view",
+      "title": "UI icon \u00b7 fit-view",
       "use": "Fit the part in the 3D view.",
       "theme": "light",
       "background": "transparent",
@@ -640,7 +690,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · add",
+      "title": "UI icon \u00b7 add",
       "use": "Add a pocket or save a preset.",
       "theme": "light",
       "background": "transparent",
@@ -667,7 +717,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · delete",
+      "title": "UI icon \u00b7 delete",
       "use": "Remove a pocket or saved preset.",
       "theme": "light",
       "background": "transparent",
@@ -694,7 +744,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · check",
+      "title": "UI icon \u00b7 check",
       "use": "Plan valid or apply finished.",
       "theme": "light",
       "background": "transparent",
@@ -721,7 +771,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · warning",
+      "title": "UI icon \u00b7 warning",
       "use": "Pocket warning or blocked plan.",
       "theme": "light",
       "background": "transparent",
@@ -748,7 +798,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · folder",
+      "title": "UI icon \u00b7 folder",
       "use": "Open the new copy in OrcaSlicer.",
       "theme": "light",
       "background": "transparent",
@@ -775,7 +825,7 @@
       "width": 24,
       "height": 24,
       "category": "02 Interface",
-      "title": "UI icon · settings",
+      "title": "UI icon \u00b7 settings",
       "use": "Clearances and defaults.",
       "theme": "light",
       "background": "transparent",
@@ -802,7 +852,7 @@
       "width": 160,
       "height": 120,
       "category": "02 Interface",
-      "title": "Empty state · no-project",
+      "title": "Empty state \u00b7 no-project",
       "use": "Build plate and dashed part: no project loaded.",
       "theme": "light",
       "background": "transparent",
@@ -829,7 +879,7 @@
       "width": 160,
       "height": 120,
       "category": "02 Interface",
-      "title": "Empty state · no-3d",
+      "title": "Empty state \u00b7 no-3d",
       "use": "Crossed orbit: 3D view unavailable; numeric fields remain usable.",
       "theme": "light",
       "background": "transparent",
@@ -856,7 +906,7 @@
       "width": 160,
       "height": 120,
       "category": "02 Interface",
-      "title": "Empty state · done",
+      "title": "Empty state \u00b7 done",
       "use": "Sealed insert and check: new copy written and opened.",
       "theme": "light",
       "background": "transparent",
@@ -883,7 +933,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · 3d-placement",
+      "title": "Feature \u00b7 3d-placement",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -914,7 +964,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · magnets",
+      "title": "Feature \u00b7 magnets",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -944,7 +994,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · nfc",
+      "title": "Feature \u00b7 nfc",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -974,7 +1024,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · auto-pause",
+      "title": "Feature \u00b7 auto-pause",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -1005,7 +1055,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · pocket-modes",
+      "title": "Feature \u00b7 pocket-modes",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -1036,7 +1086,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · custom-sizes",
+      "title": "Feature \u00b7 custom-sizes",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -1067,7 +1117,7 @@
       "width": 96,
       "height": 96,
       "category": "03 Features",
-      "title": "Feature · safe-copy",
+      "title": "Feature \u00b7 safe-copy",
       "use": "Feature tile for documentation, store and social layouts.",
       "theme": "dark",
       "background": "transparent",
@@ -1098,7 +1148,7 @@
       "width": 1600,
       "height": 900,
       "category": "05 Diagrams",
-      "title": "How it works · light",
+      "title": "How it works \u00b7 light",
       "use": "Editable workflow showing the new-copy boundary and printer pauses.",
       "theme": "light",
       "background": "#f5f6f8",
@@ -1215,11 +1265,18 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
+        "#003029",
         "#00675b",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#202731",
         "#526171",
+        "#b0f0d7",
         "#ccd3dc",
         "#f5f6f8",
+        "#ffb23b",
+        "#ffef96",
         "#ffffff"
       ],
       "text_strings": [
@@ -1234,15 +1291,15 @@
         "Your original project is never changed"
       ],
       "png": "assets/diagrams/how-it-works-light.png",
-      "svg_bytes": 95468,
-      "png_bytes": 54371
+      "svg_bytes": 97135,
+      "png_bytes": 88661
     },
     {
       "filename": "assets/diagrams/pocket-types-light.svg",
       "width": 1600,
       "height": 900,
       "category": "05 Diagrams",
-      "title": "Pocket types · light",
+      "title": "Pocket types \u00b7 light",
       "use": "Editable 2D sections explain an embedded insert and a pocket left open.",
       "theme": "light",
       "background": "#f5f6f8",
@@ -1363,7 +1420,7 @@
       "width": 1600,
       "height": 900,
       "category": "05 Diagrams",
-      "title": "How it works · dark",
+      "title": "How it works \u00b7 dark",
       "use": "Editable workflow showing the new-copy boundary and printer pauses.",
       "theme": "dark",
       "background": "#181c22",
@@ -1480,12 +1537,20 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#181c22",
         "#222831",
         "#566273",
         "#79d8c7",
+        "#b0f0d7",
         "#b6c0cd",
-        "#edf1f5"
+        "#edf1f5",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Your project",
@@ -1499,15 +1564,15 @@
         "Your original project is never changed"
       ],
       "png": "assets/diagrams/how-it-works-dark.png",
-      "svg_bytes": 95468,
-      "png_bytes": 55277
+      "svg_bytes": 97135,
+      "png_bytes": 88443
     },
     {
       "filename": "assets/diagrams/pocket-types-dark.svg",
       "width": 1600,
       "height": 900,
       "category": "05 Diagrams",
-      "title": "Pocket types · dark",
+      "title": "Pocket types \u00b7 dark",
       "use": "Editable 2D sections explain an embedded insert and a pocket left open.",
       "theme": "dark",
       "background": "#181c22",
@@ -1628,7 +1693,7 @@
       "width": 800,
       "height": 500,
       "category": "07 Install",
-      "title": "Step 1 · Install",
+      "title": "Step 1 \u00b7 Install",
       "use": "Editable instruction card; place a real screenshot in the lower 16:10 frame.",
       "theme": "light",
       "background": "transparent",
@@ -1707,7 +1772,7 @@
       "width": 800,
       "height": 500,
       "category": "07 Install",
-      "title": "Step 2 · Load",
+      "title": "Step 2 \u00b7 Load",
       "use": "Editable instruction card; place a real screenshot in the lower 16:10 frame.",
       "theme": "light",
       "background": "transparent",
@@ -1779,14 +1844,14 @@
       ],
       "png": "assets/install/embedder-install-02.png",
       "svg_bytes": 91412,
-      "png_bytes": 17475
+      "png_bytes": 44340
     },
     {
       "filename": "assets/install/embedder-install-03.svg",
       "width": 800,
       "height": 500,
       "category": "07 Install",
-      "title": "Step 3 · Place",
+      "title": "Step 3 \u00b7 Place",
       "use": "Editable instruction card; place a real screenshot in the lower 16:10 frame.",
       "theme": "light",
       "background": "transparent",
@@ -1858,14 +1923,14 @@
       ],
       "png": "assets/install/embedder-install-03.png",
       "svg_bytes": 91412,
-      "png_bytes": 16875
+      "png_bytes": 46239
     },
     {
       "filename": "assets/install/embedder-install-04.svg",
       "width": 800,
       "height": 500,
       "category": "07 Install",
-      "title": "Step 4 · Print",
+      "title": "Step 4 \u00b7 Print",
       "use": "Editable instruction card; place a real screenshot in the lower 16:10 frame.",
       "theme": "light",
       "background": "transparent",
@@ -1937,14 +2002,14 @@
       ],
       "png": "assets/install/embedder-install-04.png",
       "svg_bytes": 91436,
-      "png_bytes": 17416
+      "png_bytes": 54861
     },
     {
       "filename": "assets/social/embedder-social-wide.svg",
       "width": 1200,
       "height": 675,
       "category": "08 Social",
-      "title": "Social image · wide",
+      "title": "Social image \u00b7 wide",
       "use": "Transparent promotional composition for a dark background; seven features and a real-screenshot slot.",
       "theme": "dark",
       "background": "transparent",
@@ -2017,13 +2082,21 @@
       ],
       "png_color": null,
       "colors": [
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#222831",
         "#566273",
         "#79d8c7",
+        "#b0f0d7",
         "#b6c0cd",
         "#c7b5ff",
         "#edf1f5",
-        "#f2bc7a"
+        "#f2bc7a",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder",
@@ -2031,15 +2104,15 @@
         "Free and open source"
       ],
       "png": "assets/social/embedder-social-wide.png",
-      "svg_bytes": 38906,
-      "png_bytes": 45800
+      "svg_bytes": 40573,
+      "png_bytes": 83443
     },
     {
       "filename": "assets/social/embedder-social-square.svg",
       "width": 1080,
       "height": 1080,
       "category": "08 Social",
-      "title": "Social image · square",
+      "title": "Social image \u00b7 square",
       "use": "Transparent promotional composition for a dark background; seven features and a real-screenshot slot.",
       "theme": "dark",
       "background": "transparent",
@@ -2099,13 +2172,21 @@
       ],
       "png_color": null,
       "colors": [
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#222831",
         "#566273",
         "#79d8c7",
+        "#b0f0d7",
         "#b6c0cd",
         "#c7b5ff",
         "#edf1f5",
-        "#f2bc7a"
+        "#f2bc7a",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder",
@@ -2113,15 +2194,15 @@
         "Free and open source"
       ],
       "png": "assets/social/embedder-social-square.png",
-      "svg_bytes": 38760,
-      "png_bytes": 48096
+      "svg_bytes": 40427,
+      "png_bytes": 111420
     },
     {
       "filename": "assets/social/embedder-social-vertical.svg",
       "width": 1080,
       "height": 1350,
       "category": "08 Social",
-      "title": "Social image · vertical",
+      "title": "Social image \u00b7 vertical",
       "use": "Transparent promotional composition for a dark background; seven features and a real-screenshot slot.",
       "theme": "dark",
       "background": "transparent",
@@ -2181,13 +2262,21 @@
       ],
       "png_color": null,
       "colors": [
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#222831",
         "#566273",
         "#79d8c7",
+        "#b0f0d7",
         "#b6c0cd",
         "#c7b5ff",
         "#edf1f5",
-        "#f2bc7a"
+        "#f2bc7a",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder",
@@ -2195,8 +2284,8 @@
         "Free and open source"
       ],
       "png": "assets/social/embedder-social-vertical.png",
-      "svg_bytes": 38763,
-      "png_bytes": 50823
+      "svg_bytes": 40430,
+      "png_bytes": 127332
     },
     {
       "filename": "assets/releases/embedder-release-template.svg",
@@ -2243,17 +2332,25 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
+        "#003029",
+        "#014641",
+        "#058b68",
+        "#15c98b",
         "#181c22",
         "#79d8c7",
-        "#edf1f5"
+        "#b0f0d7",
+        "#edf1f5",
+        "#ffb23b",
+        "#ffef96",
+        "#ffffff"
       ],
       "text_strings": [
         "Embedder",
         "vX.Y.Z"
       ],
       "png": "assets/releases/embedder-release-template.png",
-      "svg_bytes": 97024,
-      "png_bytes": 19118
+      "svg_bytes": 98691,
+      "png_bytes": 42790
     },
     {
       "filename": "assets/embedder-brand-sheet.svg",
@@ -2575,8 +2672,12 @@
       "screenshot_frames": [],
       "png_color": null,
       "colors": [
+        "#003029",
         "#00675b",
+        "#014641",
+        "#058b68",
         "#0b6b3a",
+        "#15c98b",
         "#181c22",
         "#202731",
         "#222831",
@@ -2587,6 +2688,7 @@
         "#7fdbab",
         "#805300",
         "#8c4b08",
+        "#b0f0d7",
         "#b42318",
         "#b6c0cd",
         "#c7b5ff",
@@ -2596,6 +2698,8 @@
         "#f3cc70",
         "#f5f6f8",
         "#ffaaa4",
+        "#ffb23b",
+        "#ffef96",
         "#ffffff"
       ],
       "text_strings": [
@@ -2627,8 +2731,8 @@
         "#7fdbab"
       ],
       "png": "assets/embedder-brand-sheet.png",
-      "svg_bytes": 131267,
-      "png_bytes": 105269
+      "svg_bytes": 129644,
+      "png_bytes": 261927
     }
   ],
   "notes": {
@@ -2647,7 +2751,7 @@
       "width": 512,
       "height": 512,
       "bytes": 188830,
-      "date": "2026-11-16"
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-main-en.png",
@@ -2655,8 +2759,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-en.png in the panel at 846,96,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1201368,
-      "date": "2026-11-16"
+      "bytes": 1203776,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-main-square-en.png",
@@ -2664,8 +2768,8 @@
       "operation": "crop to 1:1, scale to 900x900, panel-main-dark-en.png in the panel at 490,292,865,667",
       "width": 900,
       "height": 900,
-      "bytes": 794506,
-      "date": "2026-11-16"
+      "bytes": 796546,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-01-placement-en.png",
@@ -2673,8 +2777,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-placement-dark-en.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1232692,
-      "date": "2026-11-16"
+      "bytes": 1234693,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-02-magnets-en.png",
@@ -2682,8 +2786,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-magnets-dark-en.png in the panel at 847,96,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1264075,
-      "date": "2026-11-16"
+      "bytes": 1266783,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-03-nfc-en.png",
@@ -2691,8 +2795,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-nfc-dark-en.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1232774,
-      "date": "2026-11-16"
+      "bytes": 1235714,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-04-pause-en.png",
@@ -2700,8 +2804,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-pause-dark-en.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1290127,
-      "date": "2026-11-16"
+      "bytes": 1293946,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/social/embedder-social-preview-en.png",
@@ -2709,8 +2813,8 @@
       "operation": "crop to 2:1, scale to 1280x640, panel-main-dark-en.png in the panel at 723,60,1209,545",
       "width": 1280,
       "height": 640,
-      "bytes": 740740,
-      "date": "2026-11-16"
+      "bytes": 743567,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-hero-dark-en.png",
@@ -2718,8 +2822,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-en.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1298936,
-      "date": "2026-11-16"
+      "bytes": 1301614,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-hero-light-en.png",
@@ -2727,8 +2831,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-light-en.png in the panel at 845,95,1530,755",
       "width": 1600,
       "height": 900,
-      "bytes": 1233364,
-      "date": "2026-11-16"
+      "bytes": 1236819,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-pockets-dark-en.png",
@@ -2736,8 +2840,8 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 231559,
-      "date": "2026-11-16"
+      "bytes": 228432,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-pockets-light-en.png",
@@ -2745,8 +2849,8 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 204343,
-      "date": "2026-11-16"
+      "bytes": 204014,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-applied-dark-en.png",
@@ -2754,8 +2858,8 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 108430,
-      "date": "2026-11-16"
+      "bytes": 109714,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-applied-light-en.png",
@@ -2763,8 +2867,8 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 104765,
-      "date": "2026-11-16"
+      "bytes": 105654,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-01-placement-pt-BR.png",
@@ -2772,8 +2876,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-placement-dark-pt-BR.png in the panel at 846,95,1527,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1246203,
-      "date": "2026-11-16"
+      "bytes": 1249118,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-02-magnets-pt-BR.png",
@@ -2781,8 +2885,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-magnets-dark-pt-BR.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1226004,
-      "date": "2026-11-16"
+      "bytes": 1229083,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-03-nfc-pt-BR.png",
@@ -2790,8 +2894,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-nfc-dark-pt-BR.png in the panel at 847,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1253721,
-      "date": "2026-11-16"
+      "bytes": 1257520,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/orca-cloud/embedder-feature-04-pause-pt-BR.png",
@@ -2799,8 +2903,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-pause-dark-pt-BR.png in the panel at 846,95,1528,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1224968,
-      "date": "2026-11-16"
+      "bytes": 1228910,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-hero-dark-pt-BR.png",
@@ -2808,8 +2912,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-dark-pt-BR.png in the panel at 846,95,1527,754",
       "width": 1600,
       "height": 900,
-      "bytes": 1243690,
-      "date": "2026-11-16"
+      "bytes": 1246357,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-hero-light-pt-BR.png",
@@ -2817,8 +2921,8 @@
       "operation": "crop to 16:9, scale to 1600x900, panel-main-light-pt-BR.png in the panel at 846,95,1527,753",
       "width": 1600,
       "height": 900,
-      "bytes": 1216523,
-      "date": "2026-11-16"
+      "bytes": 1219447,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-pockets-dark-pt-BR.png",
@@ -2826,8 +2930,8 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 253201,
-      "date": "2026-11-16"
+      "bytes": 250086,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-pockets-light-pt-BR.png",
@@ -2835,8 +2939,8 @@
       "operation": "scale to 1440x900",
       "width": 1440,
       "height": 900,
-      "bytes": 225986,
-      "date": "2026-11-16"
+      "bytes": 225655,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-applied-dark-pt-BR.png",
@@ -2844,8 +2948,8 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 124280,
-      "date": "2026-11-16"
+      "bytes": 125608,
+      "date": "2026-12-29"
     },
     {
       "file": "assets/readme/embedder-screen-applied-light-pt-BR.png",
@@ -2853,8 +2957,8 @@
       "operation": "scale to 960x600",
       "width": 960,
       "height": 600,
-      "bytes": 118848,
-      "date": "2026-11-16"
+      "bytes": 119947,
+      "date": "2026-12-29"
     }
   ],
   "sources": [
@@ -2862,127 +2966,127 @@
       "file": "assets/marketing/source/embedder-workshop-cover-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1687389,
-      "sha256": "e8ee9e352c00e8ca67f35ae319e553cfc0b8ce023a3e6cc5a0c122bb9f25a0c9"
+      "bytes": 1424369,
+      "sha256": "8d5d9592c2497b279f8ba9340c25b938470f041c6aa5162e4d22a9426e406cf2"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-01-placement-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1795143,
-      "sha256": "e1fb158f56937144bdd80f4bd7bcf0625f7c724b93a278f804994d11f8afcec3"
+      "bytes": 1520155,
+      "sha256": "22aa67af3327e71579faea4a95aa95a297b61ccc62e051b33ff656ee3ba10b99"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-01-placement-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1717269,
-      "sha256": "8258b1464132b25e8a0b1c9d2c633d03f63aefa37024ce40d97e4fc7f0b6d70f"
+      "bytes": 1461050,
+      "sha256": "ed6c585580e105cab6a5dea114bacb1f6ab0912f4b001269845b305d898b27e3"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-02-magnets-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1760789,
-      "sha256": "1b4e1a253c28c66a4103791abe5337f2a5d7d9904864134c61b301b4186757bf"
+      "bytes": 1501522,
+      "sha256": "d461c79b2b915d8a2bbac22b9e677771ad5bc7f238b0321bc50e85b99f989fa2"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-02-magnets-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1700207,
-      "sha256": "ffcd6a87b9fa3b8ee867c9fb4bd8977136a2dee47b55a2f0af029a4532313d53"
+      "bytes": 1448866,
+      "sha256": "d874fbaa362f518bf983ffcdcd90ac1c3df2ba7bad49689e514fe495e8c049d2"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-03-nfc-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1725890,
-      "sha256": "cb03715b88937dee75921b2d4f5d5ad018f02efdc8edcfeed709de89bfe1fbda"
+      "bytes": 1465127,
+      "sha256": "b115efc5135a1a28e77441a2b1dceaa4dbb305fd10a81065d3ed1780e655d96f"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-03-nfc-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1729759,
-      "sha256": "200b8fdcbbd9198fdf41c8ea7c51a4b54d5fb6ce8326ecdfdc58f80ede1bb933"
+      "bytes": 1472800,
+      "sha256": "c411a1afd27ae2451530ea4c93ab6caad1423b0bfd3840e26faefbb31cade1ab"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-04-pause-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1792488,
-      "sha256": "7f8f653a04af669fe1192e6a52a96dba19a53def3fddf9aa8cb4915782158d7d"
+      "bytes": 1539277,
+      "sha256": "6c233260a6fd1f80f12a59be3f8534102acf2a5cf65b1331d18304784975a350"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-feature-04-pause-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1711953,
-      "sha256": "64ad017d9aa08eb99f698b8f5e2f9ae72d4753ad94d529b7e8576231bdb6e866"
+      "bytes": 1445478,
+      "sha256": "dd1e7c47824d7ea6df22e545a6ef01a8d44ac21f890f77f5085abcd03631f8be"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-hero-dark-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1774067,
-      "sha256": "6ef967beccecd290c548ab559b85f251f10254d0d3b82bd8e9b24be7644a6dfa"
+      "bytes": 1538504,
+      "sha256": "790648a480157306f3efcf25355fdc824fa6eb64dd5c9b4eb1ab810d925fa16f"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-hero-dark-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1716576,
-      "sha256": "33e4b11ce17e3b97ed348ba36c1f4752e38c40ca57b111ff04951ea5cdae81af"
+      "bytes": 1468259,
+      "sha256": "2f9074a6b6d1a58496361902ed551889073a3ec3613134543026046e61de01f0"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-hero-light-en.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1671406,
-      "sha256": "b5a502c1dc8e941ae93188e841810a01cc63af55dd035faa85f4757421a1c8e8"
+      "bytes": 1414436,
+      "sha256": "8a2fba76a2ad6e318c240addcb44a18cf6f64d6deba0fb315e6a50b9b6e0b758"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-hero-light-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1644498,
-      "sha256": "ce577c1f3c54052c0a3685849cb31b1f38616e93c313f64ea636c7cacae67be0"
+      "bytes": 1375358,
+      "sha256": "1af9bc95d948460c69e547371fb37095275ea4e316062e070df1bb7e1a8d0484"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-main-pt-BR.png",
       "width": 1672,
       "height": 941,
-      "bytes": 1671950,
-      "sha256": "f44f6390ef069fff55433a811dfcd0cd70d16851157e06f6f9ae4d501761daa1"
+      "bytes": 1416119,
+      "sha256": "28c67993983483dca2e0011a61fadda69460a02f7e52bb6180f2195f9b567afc"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-main-square-en.png",
       "width": 1254,
       "height": 1254,
-      "bytes": 1762722,
-      "sha256": "99dfee8d4874f61f132140ad296666a99220efcd6c0d4b30a8a874085c158af6"
+      "bytes": 1483952,
+      "sha256": "8b17d67b3592c8a1643b32a52c45b4f765ec50df624123111610110485c3fc02"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-main-square-pt-BR.png",
       "width": 1254,
       "height": 1254,
-      "bytes": 1779399,
-      "sha256": "7e0314339a7c8e7f0b512affd71ab997fd6709cb9ca5fc04d70c854a5ee9597b"
+      "bytes": 1497051,
+      "sha256": "58904967e99087c2f2cb128c135433178e30fc263fb599527121481996df9b6d"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-social-preview-en.png",
       "width": 1774,
       "height": 887,
-      "bytes": 1672529,
-      "sha256": "84aabaf35b2093a6286727e02dd391277a8bc642947e3e01ce508e04d8a3c0a4"
+      "bytes": 1421197,
+      "sha256": "192d33072c4673f43d737c24ce8c395129b7ce39f2c6b9ccfb079f1babd7bb4a"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-social-preview-pt-BR.png",
       "width": 1774,
       "height": 887,
-      "bytes": 1683791,
-      "sha256": "3f08e8444a3cae18ebf3627a0b97be198e92bd08c3c0b466424f706835711490"
+      "bytes": 1440519,
+      "sha256": "918293342fc73fa1c4e24b907f28d6a323bbaee4eac0d4c8706a94a8c1f9c52f"
     },
     {
       "file": "assets/marketing/source/embedder-workshop-tile.png",

@@ -346,8 +346,11 @@ test('Spanish decimals in a custom size: "2.5" typed is two and a half', `
 test('icons come from the shared set; the bar carries the brand mark', `
   await ready();
   eq(qa('.oui-appbar [role=tab] svg.oui-icon').length, 2, 'tab icons drawn');
-  eq(qa('.oui-appbar-mark svg rect').length, 6, 'the micro mark: six bars');
-  eq(qa('.oui-appbar-mark svg circle').length, 1, 'and the insert');
+  const mark = q('.oui-appbar-mark img');
+  await mark.decode();
+  eq([mark.naturalWidth, mark.naturalHeight], [40, 40], 'the embedded tab icon');
+  eq([mark.width, mark.height], [26, 26], 'the mark fills the app bar tile');
+  assert(mark.title.includes('0.1.0'), 'the mark shows the plugin version on hover');
   assert(q('[data-test=load] svg.oui-icon'), 'the primary action carries its icon');
   eq(q('[data-test=embed-empty] img').naturalWidth > 0, true, 'the illustration is in the page');
   assert(!q('#embedder-icons') && !document.documentElement.innerHTML.includes('__ICONS__'), 'no icon map is injected any more');
@@ -370,12 +373,12 @@ test('theme follows the host colour while the page runs', `
   eq(getComputedStyle(document.body).backgroundColor, 'rgb(36, 36, 40)', "dark palette background: OrcaSlicer's grey, not tinted");
   eq(document.documentElement.dataset.orcaUiAccent, 'teal', 'Embedder accent');
   eq(getComputedStyle(q('.oui-appbar')).backgroundColor, 'rgb(45, 45, 49)', 'the bar is neutral');
-  eq(getComputedStyle(q('.oui-appbar-mark')).backgroundColor, 'rgb(0, 103, 91)', 'the accent is the mark tile');
+  eq(getComputedStyle(q('.oui-appbar-mark')).backgroundColor, 'rgba(0, 0, 0, 0)', 'no second tile behind the mark');
   root.style.setProperty('--orca-bg', '#f4f4f4');
   await until(() => !root.classList.contains('orca-dark'), 'light again', 15000);
   eq(getComputedStyle(document.body).backgroundColor, 'rgb(240, 240, 240)', 'light palette background');
   eq(getComputedStyle(q('.oui-appbar')).backgroundColor, 'rgb(255, 255, 255)', 'neutral bar');
-  eq(getComputedStyle(q('.oui-appbar-mark')).backgroundColor, 'rgb(0, 103, 91)', 'same mark tile in both themes');
+  eq(getComputedStyle(q('.oui-appbar-mark')).backgroundColor, 'rgba(0, 0, 0, 0)', 'transparent surround in both themes');
 `);
 
 test('load shows the progress of reading the project', `
