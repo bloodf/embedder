@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-29
+
+### Changed
+- Updated the plugin icon in the listing and tab.
+
 ## [0.15.0] - 2026-12-16
 
 ### Added

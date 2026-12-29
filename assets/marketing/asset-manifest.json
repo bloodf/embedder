@@ -419,10 +419,10 @@
         512,
         512
       ],
-      "reference": "assets/marketing/source/embedder-workshop-cover-en.png",
-      "prompt": "Use case: logo-brand. Create ONE clean finished STORE APP ICON for 'Embedder', square1:1. Reference image is for identity ONLY. This is a flat graphic icon, not a realistic scene. An opaque pure white background, no transparency or cutout processing. A large perfectly smooth rounded square almost fills the canvas with only tiny white corners at its outer radius, consistent radius18% of side. Fill the rounded square with ONE UNIFORM SOLID color #00675b. Inside, centered and optically balanced, draw ONLY this approved identity mark in pure white: a rectangular pocket with an opening at top and a small central circular insert, white 2px round-cap strokes. All strokes the same2px round-cap round-join weight on a24grid,2px safe area. The icon mark and tile must be crisp and evenly proportioned. No text, no letters, no numbers, no footer, no additional symbol, no photograph, no texture, no grain, no mottling, NO GRADIENT, no shading or lighting, no shadow, no bevel, no glow. Every pixel inside the colored tile away from the white mark must have the same solid color. Especially the upper and lower areas must be perfectly uniform with no bands, dirty patches, cutouts or holes. Deliver clean opaque artwork on white, no alpha channel processing. A single icon, not a board or mockup. Intended final use512x512 store tile.",
+      "reference": "assets/embedder-icon.svg",
+      "prompt": "",
       "status": "saved",
-      "transparent": false,
+      "transparent": true,
       "replace_generated": true,
       "generation_history": [
         {
@@ -448,16 +448,41 @@
           "sha256": "6df1c6cde0eabc9d3a6215c7d974be709aa1eb315397c30f5405beb910528263",
           "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
           "where_used": "Workshop campaign / tile / none; screenshot insertion and upload deferred"
+        },
+        {
+          "id": "embedder-tile",
+          "repo": "embedder",
+          "plugin": "Embedder",
+          "category": "tile",
+          "language": "none",
+          "filename": "assets/marketing/source/embedder-workshop-tile.png",
+          "target_size": [
+            512,
+            512
+          ],
+          "reference": "assets/marketing/source/embedder-workshop-cover-en.png",
+          "prompt": "Use case: logo-brand. Create ONE clean finished STORE APP ICON for 'Embedder', square1:1. Reference image is for identity ONLY. This is a flat graphic icon, not a realistic scene. An opaque pure white background, no transparency or cutout processing. A large perfectly smooth rounded square almost fills the canvas with only tiny white corners at its outer radius, consistent radius18% of side. Fill the rounded square with ONE UNIFORM SOLID color #00675b. Inside, centered and optically balanced, draw ONLY this approved identity mark in pure white: a rectangular pocket with an opening at top and a small central circular insert, white 2px round-cap strokes. All strokes the same2px round-cap round-join weight on a24grid,2px safe area. The icon mark and tile must be crisp and evenly proportioned. No text, no letters, no numbers, no footer, no additional symbol, no photograph, no texture, no grain, no mottling, NO GRADIENT, no shading or lighting, no shadow, no bevel, no glow. Every pixel inside the colored tile away from the white mark must have the same solid color. Especially the upper and lower areas must be perfectly uniform with no bands, dirty patches, cutouts or holes. Deliver clean opaque artwork on white, no alpha channel processing. A single icon, not a board or mockup. Intended final use512x512 store tile.",
+          "status": "saved",
+          "transparent": false,
+          "replace_generated": true,
+          "tool": "ChatGPT built-in image generation / image_gen.imagegen",
+          "date": "2026-11-16",
+          "bytes": 1186903,
+          "width": 1254,
+          "height": 1254,
+          "sha256": "7850361887010f25fab2ab779f6bf51240eaeb4d4d6b00cb43f171d206bd559b",
+          "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
+          "where_used": "Workshop campaign / tile / none; screenshot insertion and upload deferred"
         }
       ],
-      "tool": "ChatGPT built-in image generation / image_gen.imagegen",
-      "date": "2026-11-16",
-      "bytes": 1186903,
-      "width": 1254,
-      "height": 1254,
-      "sha256": "7850361887010f25fab2ab779f6bf51240eaeb4d4d6b00cb43f171d206bd559b",
-      "review_note": "Displayed and visually reviewed as a native ChatGPT image. Screenshot placeholders intentionally empty. Original generated pixels preserved without resizing or compositing. Intended production size is recorded separately from actual native dimensions. Exact font and palette fidelity are not certified by image generation.",
-      "where_used": "Workshop campaign / tile / none; screenshot insertion and upload deferred"
+      "tool": "Supplied original icon",
+      "date": "2026-12-29",
+      "bytes": 188830,
+      "width": 512,
+      "height": 512,
+      "sha256": "f8453aff2113c73c2ab3c3fa7a0dc968d646c8625b50e688f5dc748d3706d31f",
+      "review_note": "Replaced with the supplied original 512 px icon.",
+      "where_used": "Orca Cloud tile source"
     }
   ]
 }

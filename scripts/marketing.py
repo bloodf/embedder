@@ -6,7 +6,7 @@ Each source image has one empty rounded panel for a screenshot. For every export
   3. scales a real render of the built page (node ui/tests/page/shots.mjs) to cover that area and pastes it only there,
      so the frame, the rounded corners and the rest of the image stay as they were,
   4. writes the PNG and records it under "exports" in assets/asset-manifest.json, next to the "sources" it came from.
-The tile has no panel: it is cropped to its rounded square, the white outside the square made transparent, and scaled.
+The tile has no panel: the supplied 512 px icon is copied without changes.
 
 Running it again gives the same bytes. Pillow is a dev-only tool here, not a dependency of the plugin:
 
@@ -15,6 +15,7 @@ Running it again gives the same bytes. Pillow is a dev-only tool here, not a dep
 
 import hashlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -146,12 +147,15 @@ def main():
     records = []
     for target, (source, size, shot) in EXPORTS.items():
         if not shot:
-            image, operation = tile(ROOT / SOURCE / source, size)
+            operation = "copy the supplied 512 px icon"
         elif not source:
             image, operation = screenshot(shots / (shot + ".png"), size)
         else:
             image, operation = composite(ROOT / SOURCE / source, size, shots / (shot + ".png"))
-        image.save(ROOT / target, optimize=True)
+        if not shot:
+            shutil.copyfile(ROOT / SOURCE / source, ROOT / target)
+        else:
+            image.save(ROOT / target, optimize=True)
         nbytes = (ROOT / target).stat().st_size
         if nbytes >= MAX_BYTES:
             raise SystemExit("%s is %d bytes; Orca Cloud takes less than 2 MB" % (target, nbytes))
@@ -159,9 +163,13 @@ def main():
                         "operation": operation, "width": size[0], "height": size[1], "bytes": nbytes, "date": DATE})
         print("%-58s %4dx%-4d %7d bytes" % (target, size[0], size[1], nbytes))
     manifest = json.loads(MANIFEST.read_text("utf-8"))
-    manifest["sources"] = [{"file": SOURCE + f.name, "width": Image.open(f).width, "height": Image.open(f).height,
-                            "bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
-                           for f in sorted((ROOT / SOURCE).glob("*.png"))]
+    sources = []
+    for f in sorted((ROOT / SOURCE).glob("*.png")):
+        with Image.open(f) as image:
+            width, height = image.size
+        sources.append({"file": SOURCE + f.name, "width": width, "height": height,
+                        "bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()})
+    manifest["sources"] = sources
     manifest["exports"] = records
     MANIFEST.write_text(json.dumps(manifest, indent=2), "utf-8")   # the layout the brand kit wrote it in
 

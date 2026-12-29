@@ -18,7 +18,7 @@ import pack_page  # noqa: E402
 UI = ROOT / "src" / "embedder" / "ui"
 MAX_BUILT_BYTES = 500_000   # the wheel measures ~476 kB with three.js, OrbitControls, the panel and seven languages (page ~1.32 MB of script, served deflated as ~548 kB; scripts/pack_page.py)
 SHARED_ICONS = ROOT / "ui" / "node_modules" / "@orca-plugins" / "ui-foundation" / "src" / "icons.ts"
-ICON_SHA256 = "584571402c06e72fb4bcc1da62ed6433cfd1b085a11a5a87d87071a290c408a6"   # src/embedder/ui/icon.png
+ICON_SHA256 = "485cdc816e4a2cc8bcd82d25f87fa4acab8e2ebf7b1673530e49a12b7c30a1a1"   # src/embedder/ui/icon.png
 
 
 def page_code():
